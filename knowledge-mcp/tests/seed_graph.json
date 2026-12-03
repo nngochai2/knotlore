@@ -1,0 +1,732 @@
+{
+ "nodes": [
+  {
+   "id": "05056541536f027d",
+   "labels": [
+    "SOURCE_FILE"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "05056541536f027d",
+    "name": "src/Billing/Legacy.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Legacy.cs",
+    "schema_version": "1.2.0"
+   }
+  },
+  {
+   "id": "07ad05c1e981eea3",
+   "labels": [
+    "BUSINESS_TERM"
+   ],
+   "properties": {
+    "content_hash": "f210a97dbcb961517cd1a95991635c0d",
+    "header_created_at": "",
+    "id": "07ad05c1e981eea3",
+    "name": "Session Glossary Term",
+    "origin": "extracted",
+    "rule_id": "subfolder:business",
+    "schema_version": "1.2.0",
+    "source_doc": "07ad05c1e981eea3",
+    "status": "",
+    "subfolder": "Business"
+   }
+  },
+  {
+   "id": "1f106a48950782e5",
+   "labels": [
+    "SOURCE_FILE"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "1f106a48950782e5",
+    "name": "src/Billing/Rounding.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Rounding.cs",
+    "schema_version": "1.2.0"
+   }
+  },
+  {
+   "id": "265ec5af730767b7",
+   "labels": [
+    "REQUIREMENT"
+   ],
+   "properties": {
+    "body": "The system must read invoice data from VW_INVOICE_HDR during the nightly batch job. Field \"INVOICE_DATE\" must be captured.",
+    "candidate_categories": [
+     "SQLView",
+     "BatchJob"
+    ],
+    "content_hash": "7385bc4b03bb8d5a95b1766eb540f0f4",
+    "id": "265ec5af730767b7",
+    "name": "The system must read invoice data from VW_INVOICE_HDR during the nightly batch job. Field \"INVOICE_DATE\" must be captured.",
+    "named_extractions": "{\"fields\": [\"INVOICE_DATE\"], \"views\": [\"VW_INVOICE_HDR\"]}",
+    "origin": "extracted",
+    "req_id": "BR01",
+    "rule_id": "id-pattern-match",
+    "schema_version": "1.2.0",
+    "source_doc": "7047ac7c6991f752",
+    "source_file": "Billing spec.docx"
+   }
+  },
+  {
+   "id": "2f7ba5bc7be549be",
+   "labels": [
+    "ARCHITECTURE"
+   ],
+   "properties": {
+    "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
+    "header_created_at": "",
+    "id": "2f7ba5bc7be549be",
+    "name": "API Gateway",
+    "origin": "extracted",
+    "rule_id": "subfolder:architecture",
+    "schema_version": "1.2.0",
+    "source_doc": "2f7ba5bc7be549be",
+    "status": "",
+    "subfolder": "Architecture"
+   }
+  },
+  {
+   "id": "33a88beda3586cb0",
+   "labels": [
+    "COMMIT"
+   ],
+   "properties": {
+    "author": "Dev Two",
+    "comment": "Fix rounding",
+    "committed_at": "2026-11-21T09:30:00Z",
+    "content_hash": "cs:2002|102@2",
+    "id": "33a88beda3586cb0",
+    "name": "C2002",
+    "native_id": "2002",
+    "origin": "explicit",
+    "project_url": "https://ado.example.test/DefaultCollection/Sample",
+    "requirement_ids": [],
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
+    "vcs": "tfvc"
+   }
+  },
+  {
+   "id": "33bab1127c23aa47",
+   "labels": [
+    "CONVENTION"
+   ],
+   "properties": {
+    "content_hash": "9583b10b3a76338d431a06026b17d7fc",
+    "header_created_at": "",
+    "id": "33bab1127c23aa47",
+    "name": "Token Format Convention",
+    "origin": "extracted",
+    "rule_id": "subfolder:conventions",
+    "schema_version": "1.2.0",
+    "source_doc": "33bab1127c23aa47",
+    "status": "",
+    "subfolder": "Conventions"
+   }
+  },
+  {
+   "id": "457f0034828cadfb",
+   "labels": [
+    "COMMIT"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "comment": "Tax on invoice totals (BR-01)",
+    "committed_at": "2026-11-20T10:00:00Z",
+    "content_hash": "cs:2001|101@3,102@2",
+    "id": "457f0034828cadfb",
+    "name": "C2001",
+    "native_id": "2001",
+    "origin": "explicit",
+    "project_url": "https://ado.example.test/DefaultCollection/Sample",
+    "requirement_ids": [
+     "BR01"
+    ],
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "vcs": "tfvc"
+   }
+  },
+  {
+   "id": "4ea4e8cef5a0dba8",
+   "labels": [
+    "ISSUE"
+   ],
+   "properties": {
+    "acceptance_criteria": "Totals match BR-01\nTax rounding per BR-02",
+    "area_path": "Sample\\Billing",
+    "attachment_md5s": [
+     "e9e9f3c82345e26f4c7a0bdd155b5fd2",
+     "d244c44f3c583b216e62b9b04be0f60f"
+    ],
+    "attachment_names": [
+     "fix-101.diff",
+     "Billing spec.docx"
+    ],
+    "content_hash": "rev:3",
+    "description": "Implements BR-01 & touches br 3.\nSee attached spec.",
+    "estimate": 5,
+    "id": "4ea4e8cef5a0dba8",
+    "iteration_path": "Sample\\Release 1\\Sprint 2",
+    "kind": "User Story",
+    "name": "Invoice totals include tax",
+    "origin": "explicit",
+    "parent_id": 100,
+    "project_url": "https://ado.example.test/DefaultCollection/Sample",
+    "related_ids": [],
+    "requirement_ids": [
+     "BR01",
+     "BR02",
+     "BR03"
+    ],
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
+    "state": "Resolved",
+    "tracker": "azure-devops",
+    "work_item_id": 101
+   }
+  },
+  {
+   "id": "61e6f8ff245aa497",
+   "labels": [
+    "ARCHITECTURE"
+   ],
+   "properties": {
+    "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
+    "header_created_at": "",
+    "id": "61e6f8ff245aa497",
+    "name": "Auth Service",
+    "origin": "extracted",
+    "rule_id": "subfolder:architecture",
+    "schema_version": "1.2.0",
+    "source_doc": "61e6f8ff245aa497",
+    "status": "",
+    "subfolder": "Architecture"
+   }
+  },
+  {
+   "id": "7313e87fbf0782bb",
+   "labels": [
+    "ARCHITECTURE"
+   ],
+   "properties": {
+    "content_hash": "7161ed8c05de3d0a210af648cfe8c5f3",
+    "header_created_at": "",
+    "id": "7313e87fbf0782bb",
+    "name": "User Database",
+    "origin": "extracted",
+    "rule_id": "subfolder:architecture",
+    "schema_version": "1.2.0",
+    "source_doc": "7313e87fbf0782bb",
+    "status": "",
+    "subfolder": "Architecture"
+   }
+  },
+  {
+   "id": "7ecc93de4205be8b",
+   "labels": [
+    "TASK"
+   ],
+   "properties": {
+    "content_hash": "b310860f6220a47cac7ba12f5ccf90a6",
+    "header_created_at": "",
+    "id": "7ecc93de4205be8b",
+    "name": "Standup Notes",
+    "origin": "extracted",
+    "rule_id": "keyword-signal:TASK",
+    "schema_version": "1.2.0",
+    "source_doc": "7ecc93de4205be8b",
+    "status": "",
+    "subfolder": "Notes"
+   }
+  },
+  {
+   "id": "949668a89e5de112",
+   "labels": [
+    "ISSUE"
+   ],
+   "properties": {
+    "acceptance_criteria": "",
+    "area_path": "Sample\\Billing",
+    "attachment_md5s": [
+     "971cd0e385c48fdf2dbd1f5e095745eb",
+     ""
+    ],
+    "attachment_names": [
+     "rounding.PATCH",
+     "huge.diff"
+    ],
+    "content_hash": "rev:2",
+    "description": "Totals are off by a cent, violating BR-02.",
+    "estimate": 2.5,
+    "id": "949668a89e5de112",
+    "iteration_path": "Sample\\Release 1\\Sprint 2",
+    "kind": "Bug",
+    "name": "Rounding error on totals",
+    "origin": "explicit",
+    "project_url": "https://ado.example.test/DefaultCollection/Sample",
+    "related_ids": [
+     101
+    ],
+    "requirement_ids": [
+     "BR02"
+    ],
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:102",
+    "state": "Closed",
+    "tracker": "azure-devops",
+    "work_item_id": 102
+   }
+  },
+  {
+   "id": "b80e5e08ad6af335",
+   "labels": [
+    "TASK"
+   ],
+   "properties": {
+    "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
+    "header_created_at": "",
+    "id": "b80e5e08ad6af335",
+    "name": "Migrate Database",
+    "origin": "extracted",
+    "rule_id": "subfolder:tasks",
+    "schema_version": "1.2.0",
+    "source_doc": "b80e5e08ad6af335",
+    "status": "",
+    "subfolder": "Tasks"
+   }
+  },
+  {
+   "id": "bea6ea30885ed51a",
+   "labels": [
+    "ISSUE"
+   ],
+   "properties": {
+    "acceptance_criteria": "",
+    "area_path": "Sample\\Billing",
+    "attachment_md5s": [],
+    "attachment_names": [],
+    "content_hash": "rev:1",
+    "description": "Everything about invoices.",
+    "id": "bea6ea30885ed51a",
+    "iteration_path": "Sample\\Release 1",
+    "kind": "Feature",
+    "name": "Billing",
+    "origin": "explicit",
+    "project_url": "https://ado.example.test/DefaultCollection/Sample",
+    "related_ids": [],
+    "requirement_ids": [],
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:100",
+    "state": "Active",
+    "tracker": "azure-devops",
+    "work_item_id": 100
+   }
+  },
+  {
+   "id": "c72c31223db4c294",
+   "labels": [
+    "TAG"
+   ],
+   "properties": {
+    "content_hash": "8ff271ce9de4cf5ecd3c917d2515342f",
+    "id": "c72c31223db4c294",
+    "name": "urgent",
+    "origin": "extracted",
+    "rule_id": "tag-folder",
+    "schema_version": "1.2.0",
+    "source_doc": "c72c31223db4c294"
+   }
+  },
+  {
+   "id": "cf12bb4cfaf26753",
+   "labels": [
+    "TASK"
+   ],
+   "properties": {
+    "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
+    "header_created_at": "",
+    "id": "cf12bb4cfaf26753",
+    "name": "Fix Login Bug",
+    "origin": "extracted",
+    "rule_id": "subfolder:tasks",
+    "schema_version": "1.2.0",
+    "source_doc": "cf12bb4cfaf26753",
+    "status": "",
+    "subfolder": "Tasks"
+   }
+  },
+  {
+   "id": "d2c5d435d1fb2bc2",
+   "labels": [
+    "SOURCE_FILE"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "d2c5d435d1fb2bc2",
+    "name": "src/Billing/Invoice.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Invoice.cs",
+    "schema_version": "1.2.0"
+   }
+  },
+  {
+   "id": "d4552810e56f6225",
+   "labels": [
+    "TAG"
+   ],
+   "properties": {
+    "content_hash": "b43fdd98b1fd705ae4c3a10cf25aad8a",
+    "id": "d4552810e56f6225",
+    "name": "backend",
+    "origin": "extracted",
+    "rule_id": "tag-folder",
+    "schema_version": "1.2.0",
+    "source_doc": "d4552810e56f6225"
+   }
+  },
+  {
+   "id": "e4df8890d2cc4b22",
+   "labels": [
+    "REQUIREMENT"
+   ],
+   "properties": {
+    "body": "The system must expose a Java REST API for downstream posting systems to consume.",
+    "candidate_categories": [
+     "Java"
+    ],
+    "content_hash": "7385bc4b03bb8d5a95b1766eb540f0f4",
+    "id": "e4df8890d2cc4b22",
+    "name": "The system must expose a Java REST API for downstream posting systems to consume.",
+    "named_extractions": "{\"fields\": [], \"views\": []}",
+    "origin": "extracted",
+    "req_id": "BR02",
+    "rule_id": "id-pattern-match",
+    "schema_version": "1.2.0",
+    "source_doc": "7047ac7c6991f752",
+    "source_file": "Billing spec.docx"
+   }
+  },
+  {
+   "id": "e687108574a9139d",
+   "labels": [
+    "SOURCE_FILE"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "e687108574a9139d",
+    "name": "src/Billing/TaxRule.cs",
+    "origin": "explicit",
+    "path": "src/Billing/TaxRule.cs",
+    "schema_version": "1.2.0"
+   }
+  }
+ ],
+ "relationships": [
+  {
+   "from": "07ad05c1e981eea3",
+   "type": "LINKS_TO",
+   "to": "33bab1127c23aa47",
+   "properties": {
+    "alias": "Token Format Convention",
+    "content_hash": "f210a97dbcb961517cd1a95991635c0d",
+    "context": "finition of a \"session\" as used across [[Auth Service]] and [[Token Format Convention]].",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "07ad05c1e981eea3"
+   }
+  },
+  {
+   "from": "07ad05c1e981eea3",
+   "type": "LINKS_TO",
+   "to": "61e6f8ff245aa497",
+   "properties": {
+    "alias": "Auth Service",
+    "content_hash": "f210a97dbcb961517cd1a95991635c0d",
+    "context": "Domain glossary definition of a \"session\" as used across [[Auth Service]] and [[Token Format Convention]].",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "07ad05c1e981eea3"
+   }
+  },
+  {
+   "from": "2f7ba5bc7be549be",
+   "type": "CONNECTS_TO",
+   "to": "61e6f8ff245aa497",
+   "properties": {
+    "alias": "Auth Service",
+    "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
+    "context": "The gateway connects to [[Auth Service]] and to [[User Database]].",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "2f7ba5bc7be549be"
+   }
+  },
+  {
+   "from": "2f7ba5bc7be549be",
+   "type": "CONNECTS_TO",
+   "to": "7313e87fbf0782bb",
+   "properties": {
+    "alias": "User Database",
+    "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
+    "context": "The gateway connects to [[Auth Service]] and to [[User Database]].",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "2f7ba5bc7be549be"
+   }
+  },
+  {
+   "from": "33a88beda3586cb0",
+   "type": "CHANGES",
+   "to": "1f106a48950782e5",
+   "properties": {
+    "change": "edit",
+    "content_hash": "cs:2002|102@2",
+    "origin": "explicit",
+    "raw_path": "$/Sample/Dev/src/Billing/Rounding.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
+    "via": "changeset 2002"
+   }
+  },
+  {
+   "from": "33a88beda3586cb0",
+   "type": "REFERENCES",
+   "to": "949668a89e5de112",
+   "properties": {
+    "content_hash": "cs:2002|102@2",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
+    "via": "changeset 2002"
+   }
+  },
+  {
+   "from": "33bab1127c23aa47",
+   "type": "LINKS_TO",
+   "to": "61e6f8ff245aa497",
+   "properties": {
+    "alias": "Auth Service",
+    "content_hash": "9583b10b3a76338d431a06026b17d7fc",
+    "context": "g convention and format standard for session tokens used by [[Auth Service]].",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "33bab1127c23aa47"
+   }
+  },
+  {
+   "from": "457f0034828cadfb",
+   "type": "CHANGES",
+   "to": "05056541536f027d",
+   "properties": {
+    "change": "delete",
+    "content_hash": "cs:2001|101@3,102@2",
+    "origin": "explicit",
+    "raw_path": "$/Sample/Main/src/Billing/Legacy.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "via": "changeset 2001"
+   }
+  },
+  {
+   "from": "457f0034828cadfb",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "cs:2001|101@3,102@2",
+    "origin": "explicit",
+    "raw_path": "$/Sample/Main/src/Billing/Invoice.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "via": "changeset 2001"
+   }
+  },
+  {
+   "from": "457f0034828cadfb",
+   "type": "CHANGES",
+   "to": "e687108574a9139d",
+   "properties": {
+    "change": "add",
+    "content_hash": "cs:2001|101@3,102@2",
+    "origin": "explicit",
+    "raw_path": "$/Sample/Main/src/Billing/TaxRule.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "via": "changeset 2001"
+   }
+  },
+  {
+   "from": "457f0034828cadfb",
+   "type": "REFERENCES",
+   "to": "4ea4e8cef5a0dba8",
+   "properties": {
+    "content_hash": "cs:2001|101@3,102@2",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "via": "changeset 2001"
+   }
+  },
+  {
+   "from": "457f0034828cadfb",
+   "type": "REFERENCES",
+   "to": "949668a89e5de112",
+   "properties": {
+    "content_hash": "cs:2001|101@3,102@2",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
+    "via": "changeset 2001"
+   }
+  },
+  {
+   "from": "4ea4e8cef5a0dba8",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "rev:3",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
+    "via": "attachment fix-101.diff"
+   }
+  },
+  {
+   "from": "4ea4e8cef5a0dba8",
+   "type": "CHANGES",
+   "to": "e687108574a9139d",
+   "properties": {
+    "change": "add",
+    "content_hash": "rev:3",
+    "origin": "explicit",
+    "raw_path": "src/Billing/TaxRule.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
+    "via": "attachment fix-101.diff"
+   }
+  },
+  {
+   "from": "61e6f8ff245aa497",
+   "type": "DEPENDS_ON",
+   "to": "2f7ba5bc7be549be",
+   "properties": {
+    "alias": "API Gateway",
+    "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
+    "context": "This service depends on [[API Gateway]] for request routing and implements the [[Token Format Conve",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "61e6f8ff245aa497"
+   }
+  },
+  {
+   "from": "61e6f8ff245aa497",
+   "type": "IMPLEMENTS",
+   "to": "33bab1127c23aa47",
+   "properties": {
+    "alias": "Token Format Convention",
+    "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
+    "context": "s on [[API Gateway]] for request routing and implements the [[Token Format Convention]] for issuing session tokens.",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "61e6f8ff245aa497"
+   }
+  },
+  {
+   "from": "7ecc93de4205be8b",
+   "type": "RELATES_TO",
+   "to": "cf12bb4cfaf26753",
+   "properties": {
+    "alias": "Fix Login Bug",
+    "content_hash": "b310860f6220a47cac7ba12f5ccf90a6",
+    "context": " note: opened a ticket to track the login issue, related to [[Fix Login Bug]]. Will follow up with the on-call engineer tomorrow.",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "7ecc93de4205be8b"
+   }
+  },
+  {
+   "from": "949668a89e5de112",
+   "type": "CHANGES",
+   "to": "1f106a48950782e5",
+   "properties": {
+    "change": "edit",
+    "content_hash": "rev:2",
+    "origin": "explicit",
+    "raw_path": "$/Sample/Main/src/Billing/Rounding.cs",
+    "schema_version": "1.2.0",
+    "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:102",
+    "via": "attachment rounding.PATCH"
+   }
+  },
+  {
+   "from": "b80e5e08ad6af335",
+   "type": "DEPENDS_ON",
+   "to": "2f7ba5bc7be549be",
+   "properties": {
+    "alias": "API Gateway",
+    "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
+    "context": "ask depends on [[User Database]] being available before the [[API Gateway]] cutover, and follows [[Fix Login Bug]] in the rollout plan.",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "b80e5e08ad6af335"
+   }
+  },
+  {
+   "from": "b80e5e08ad6af335",
+   "type": "DEPENDS_ON",
+   "to": "7313e87fbf0782bb",
+   "properties": {
+    "alias": "User Database",
+    "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
+    "context": "This task depends on [[User Database]] being available before the [[API Gateway]] cutover, and fol",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "b80e5e08ad6af335"
+   }
+  },
+  {
+   "from": "b80e5e08ad6af335",
+   "type": "FOLLOWS",
+   "to": "cf12bb4cfaf26753",
+   "properties": {
+    "alias": "Fix Login Bug",
+    "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
+    "context": "g available before the [[API Gateway]] cutover, and follows [[Fix Login Bug]] in the rollout plan.",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "b80e5e08ad6af335"
+   }
+  },
+  {
+   "from": "cf12bb4cfaf26753",
+   "type": "FIXES",
+   "to": "61e6f8ff245aa497",
+   "properties": {
+    "alias": "Auth Service",
+    "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
+    "context": "This bug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See ",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "cf12bb4cfaf26753"
+   }
+  },
+  {
+   "from": "cf12bb4cfaf26753",
+   "type": "RELATES_TO",
+   "to": "2f7ba5bc7be549be",
+   "properties": {
+    "alias": "API Gateway",
+    "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
+    "context": "ug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See also [[Ghost Note]], which does no",
+    "origin": "explicit",
+    "schema_version": "1.2.0",
+    "source_doc": "cf12bb4cfaf26753"
+   }
+  }
+ ]
+}

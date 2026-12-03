@@ -20,6 +20,7 @@ semantics for `rule_id` (explicit/curated) and `source_doc`/`content_hash`
 from __future__ import annotations
 
 import importlib
+import json
 import re
 from datetime import UTC, datetime
 from itertools import groupby
@@ -73,6 +74,18 @@ def _sanitize_rel_type(rel_type: str) -> str:
     return _REL_TYPE_RE.sub("_", rel_type.upper())
 
 
+def _property_map(properties: dict[str, object]) -> dict[str, object]:
+    # Neo4j properties hold scalars and homogeneous lists, never maps. A
+    # map-valued property (the docx rule engine's `named_extractions`,
+    # dict[str, list[str]]) is stored as JSON with sorted keys, as NAA's
+    # writer did; extraction results, previews and golden fixtures keep the
+    # dict. Without this the whole document's write fails with a TypeError.
+    return {
+        key: json.dumps(value, sort_keys=True) if isinstance(value, dict) else value
+        for key, value in properties.items()
+    }
+
+
 def _entity_row(entity: Entity, result: ExtractionResult, now: str) -> dict[str, object]:
     # A shared node (ADR-0036) is linked to by many documents and owned by
     # none. Stamping the current writer as its source_doc would let that
@@ -90,7 +103,7 @@ def _entity_row(entity: Entity, result: ExtractionResult, now: str) -> dict[str,
         "content_hash": None if shared else result.content_hash,
         "schema_version": _kg_schema.SCHEMA_VERSION,
         "now": now,
-        "properties": dict(entity.properties),
+        "properties": _property_map(entity.properties),
     }
 
 
@@ -104,7 +117,7 @@ def _relationship_row(rel: Relationship, result: ExtractionResult, now: str) -> 
         "content_hash": result.content_hash,
         "schema_version": _kg_schema.SCHEMA_VERSION,
         "now": now,
-        "properties": dict(rel.properties),
+        "properties": _property_map(rel.properties),
     }
 
 

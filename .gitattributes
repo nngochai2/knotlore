@@ -1,2 +1,6 @@
 # Attachment fixtures are byte-exact (tests assert their MD5s).
 backend/tests/fixtures/azure_devops/attachments/* binary
+
+# Vault notes are hashed as text; keep their bytes identical on every OS so
+# content hashes (and the knowledge MCP seed graph) match across platforms.
+backend/tests/fixtures/vault/** text eol=lf
