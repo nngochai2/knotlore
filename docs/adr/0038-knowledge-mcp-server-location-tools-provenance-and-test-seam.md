@@ -16,7 +16,7 @@ Resolved in a `/grilling` session on 2026-12-03.
 
 **Location and packaging.** The server lives in a top-level `knowledge-mcp/` next to `backend/` and `kg-schema/`, as the package `knowledge_mcp` with its own `pyproject.toml`, virtualenv, `mypy --strict` run and CI job. It loads `kg-schema` with `importlib`, as the backend does. Not `mcp/`: that is the SDK's package name. Future plugin servers (#33) go under `plugins/`.
 
-**Runtime.** The `mcp` Python SDK (`>=1.27,<2`), FastMCP, `streamable-http` transport at `/mcp`, stateless with JSON responses: the tools are read-only request/response calls and need no session or server-sent stream. Settings come from the environment:
+**Runtime.** The `mcp` Python SDK (`>=1.30,<2`; the tests use its `streamable_http_client`), FastMCP, `streamable-http` transport at `/mcp`, stateless with JSON responses: the tools are read-only request/response calls and need no session or server-sent stream. Settings come from the environment:
 - `KNOTLORE_BIND` (default `127.0.0.1`): the one bind setting ADR-0032 calls for, which other services adopt later;
 - `KNOTLORE_MCP_PORT` (default `8765`), clear of the backend's `8000`;
 - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
