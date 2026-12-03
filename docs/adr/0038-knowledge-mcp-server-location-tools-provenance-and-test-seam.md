@@ -38,6 +38,7 @@ Resolved in a `/grilling` session on 2026-12-03.
 **Output and provenance.** Every tool returns structured output (an `outputSchema` and `structuredContent`, with a JSON text fallback). Every link in an answer carries `via: list[str]`:
 - a stored edge's `via`, split on `"; "`, so a file reached both through a changeset and an attached diff lists both (ADR-0035);
 - for a link joined at query time, a description of the join, such as `requirement_ids of work item 101` or `attachment 'Billing spec.docx' (md5)`.
+- for a node reached through another link, the hop that reached it: `trace_requirement` lists a commit that references a citing work item as `references work item 101`, because that edge's own `via` (`changeset 2001`) wouldn't say why the commit is relevant.
 
 Each answer has an `unresolved` section listing requirement IDs with no `REQUIREMENT` node, attachments that match no ingested document, and parent or related ids that aren't in the graph. A missing link is information, as a disagreeing one is.
 
@@ -49,7 +50,7 @@ Each answer has an `unresolved` section listing requirement IDs with no `REQUIRE
 **Ambiguity is returned, not guessed.** A work item id or path present in more than one project or code root returns every candidate with its `project_url` or `code_root`. A path is matched exactly on the normalised repo-relative path first; failing that, by suffix (`ENDS WITH '/' + path`), flagged `match: "suffix"`.
 
 **Test seam: a committed graph snapshot and a real Neo4j.** CI gains a Neo4j service container.
-- A backend test marked `neo4j` ingests the Azure DevOps fixture project, the docx fixtures and the vault through the real `Neo4jSink`, then dumps the graph to `knowledge-mcp/tests/seed_graph.json`. The dump leaves out `created_at`/`updated_at`, sorts nodes by id and edges by `(from, type, to)`, and is asserted equal to the committed file, like the golden fixtures, with a regenerate flag.
+- A backend test marked `neo4j` ingests the Azure DevOps fixture project, the vault, and one spec document (a copy of the docx table fixture named after work item 101's attachment, `Billing spec.docx`) through the real `Neo4jSink`, then dumps the graph to `knowledge-mcp/tests/seed_graph.json`. The dump leaves out `created_at`/`updated_at`, sorts nodes by id and edges by `(from, type, to)`, and is asserted equal to the committed file, like the golden fixtures, with a regenerate flag.
 - The MCP tests load that file into Neo4j with generic Cypher, so they never import backend code. They exercise the tools through the SDK's in-memory client, plus one HTTP smoke test against `/mcp`.
 - Neo4j-marked tests skip locally when `NEO4J_TEST_URI` is unset, and fail in CI instead of skipping.
 

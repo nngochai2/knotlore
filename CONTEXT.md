@@ -62,4 +62,7 @@ A file path that traceability links point at. Its identity is **code root + norm
 An entity type listed in `kg-schema`'s `shared_entity_types` (v1.2.0: `SOURCE_FILE` only). Its nodes are linked to by many documents and **owned by none**: they're written without `source_doc`/`content_hash`, so no document's [[delete_non_curated_for_doc]] can delete them, and they're garbage-collected once no relationship is left on them. The edges into a shared node are still owned by the documents that wrote them. See ADR-0036.
 
 ## Link provenance
-Where a traceability link came from, recorded as the `via` property on the edge: `changeset <n>` or `attachment <file>.diff`. When a changeset and an attached diff both link an [[issue]] to files, both links are kept and MCP tools show each one's provenance. See ADR-0035, ADR-0036.
+Where a traceability link came from, recorded as the `via` property on the edge: `changeset <n>` or `attachment <file>.diff`. When a changeset and an attached diff both link an [[issue]] to files, both links are kept and MCP tools show each one's provenance. A link the knowledge MCP joins at query time (from `requirement_ids`, `parent_id`/`related_ids` or attachments) carries a `via` naming the property it came from, such as `requirement_ids of work item 101`. See ADR-0035, ADR-0036, ADR-0038.
+
+## Unresolved link
+A link a source names that the graph can't follow: a requirement ID that no ingested spec defines, an attachment that matches no ingested document, or a parent/related work item that isn't in the graph. Knowledge MCP answers list them under `unresolved`, with their `via`, rather than dropping them, because a missing link is information. See ADR-0038.

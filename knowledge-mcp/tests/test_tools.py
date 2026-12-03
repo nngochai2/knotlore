@@ -74,6 +74,12 @@ async def test_find_rejects_a_type_outside_kg_schema(graph: GraphReader) -> None
     assert result.isError
 
 
+async def test_find_rejects_an_empty_query_instead_of_listing_everything(graph: GraphReader) -> None:
+    async with create_connected_server_and_client_session(build_server(graph, Settings())) as client:
+        result = await client.call_tool("find", {"query": "   "})
+    assert result.isError
+
+
 # ── trace_requirement ───────────────────────────────────────────────────
 
 
@@ -246,6 +252,22 @@ async def test_an_ambiguous_work_item_id_returns_every_project(graph: GraphReade
     one = await call(graph, "issue_history", work_item_id=101, project_url=PROJECT)
     assert [m["title"] for m in one["matches"]] == ["Invoice totals include tax"]
     assert (await call(graph, "issue_history", work_item_id=999))["matches"] == []
+
+
+async def test_issues_without_a_project_still_find_their_parent_and_related(
+    graph: GraphReader, neo4j_driver: Any
+) -> None:
+    write(
+        neo4j_driver,
+        "CREATE (:ISSUE {id: 'np-1', name: 'Parent', work_item_id: 1, origin: 'explicit'}), "
+        "(:ISSUE {id: 'np-2', name: 'Child', work_item_id: 2, parent_id: 1, related_ids: [3], origin: 'explicit'}), "
+        "(:ISSUE {id: 'np-3', name: 'Sibling', work_item_id: 3, origin: 'explicit'})",
+    )
+
+    [child] = (await call(graph, "issue_history", work_item_id=2))["matches"]
+    assert child["parent"]["work_item_id"] == 1
+    assert [r["work_item_id"] for r in child["related"]] == [3]
+    assert child["unresolved"] == []
 
 
 # ── get_node and graph_overview ─────────────────────────────────────────

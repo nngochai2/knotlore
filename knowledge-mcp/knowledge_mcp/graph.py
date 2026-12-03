@@ -111,16 +111,19 @@ class GraphReader:
             project=project_url,
         )
 
-    def issues_in_project(self, project_url: str | None, work_item_ids: list[int]) -> list[Row]:
+    # "Same project" is null-safe: an issue written without a project_url
+    # still finds the parent and related items written without one.
+
+    def issues_in_project(self, project_url: str | None, work_item_ids: list[object]) -> list[Row]:
         return self._read(
-            "MATCH (i:ISSUE) WHERE i.project_url = $project AND i.work_item_id IN $ids RETURN properties(i) AS props",
+            "MATCH (i:ISSUE) WHERE coalesce(i.project_url, '') = coalesce($project, '') AND i.work_item_id IN $ids RETURN properties(i) AS props",
             project=project_url,
             ids=work_item_ids,
         )
 
     def children(self, project_url: str | None, work_item_id: int) -> list[Row]:
         return self._read(
-            "MATCH (i:ISSUE) WHERE i.project_url = $project AND i.parent_id = $wid RETURN properties(i) AS props",
+            "MATCH (i:ISSUE) WHERE coalesce(i.project_url, '') = coalesce($project, '') AND i.parent_id = $wid RETURN properties(i) AS props",
             project=project_url,
             wid=work_item_id,
         )
@@ -128,7 +131,7 @@ class GraphReader:
     def related_to(self, project_url: str | None, work_item_id: int) -> list[Row]:
         """Issues whose own `related_ids` name this work item."""
         return self._read(
-            "MATCH (i:ISSUE) WHERE i.project_url = $project AND $wid IN coalesce(i.related_ids, []) "
+            "MATCH (i:ISSUE) WHERE coalesce(i.project_url, '') = coalesce($project, '') AND $wid IN coalesce(i.related_ids, []) "
             "RETURN properties(i) AS props",
             project=project_url,
             wid=work_item_id,

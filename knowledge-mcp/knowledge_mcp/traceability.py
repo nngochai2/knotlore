@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from .graph import GraphReader, Row
 from .kg import kg_schema
@@ -272,6 +272,8 @@ class Traceability:
             unknown = sorted(set(types) - set(kg_schema().ENTITY_TYPES))
             if unknown:
                 raise ValueError(f"unknown entity types {unknown}; known: {sorted(kg_schema().ENTITY_TYPES)}")
+        if not query.strip():
+            raise ValueError("query is empty; give a keyword, requirement ID, path or work item id")
         limit = max(1, min(limit, MAX_FIND_LIMIT))
         rows = self._graph.find(query.strip(), types or None, limit)
         return FindResult(query=query, matches=[node_ref(r["labels"], r["props"]) for r in rows])
@@ -318,14 +320,14 @@ class Traceability:
 
     def trace_file(self, path: str, code_root: str | None = None) -> TraceFileResult:
         normalised = normalise_path(path)
-        match = "exact"
+        match: Literal["exact", "suffix"] = "exact"
         rows = self._graph.files(normalised, code_root, suffix=False) if normalised else []
         if not rows and normalised:
             match = "suffix"
             rows = self._graph.files(normalised, code_root, suffix=True)
         return TraceFileResult(path=path, files=[self._trace_one_file(r["props"], match) for r in rows])
 
-    def _trace_one_file(self, file_props: Row, match: str) -> FileTrace:
+    def _trace_one_file(self, file_props: Row, match: Literal["exact", "suffix"]) -> FileTrace:
         issues, commits = _Links(), _Links()
         for row in self._graph.changers_of(file_props["id"]):
             via = split_via(row["via"])
@@ -347,7 +349,7 @@ class Traceability:
             id=file_props["id"],
             code_root=file_props.get("code_root"),
             path=file_props.get("path"),
-            match="exact" if match == "exact" else "suffix",
+            match=match,
             issues=_issue_refs(issues),
             commits=_commit_refs(commits),
             requirements=requirements,
@@ -381,7 +383,7 @@ class Traceability:
                 children.add(row["props"], [f"parent_id of {issue_label(row['props'])}"])
 
         related = _Links()
-        related_ids = [int(r) for r in props.get("related_ids") or []]
+        related_ids = list(props.get("related_ids") or [])
         found_related = {r["props"].get("work_item_id"): r["props"] for r in self._graph.issues_in_project(project, related_ids)}
         for rid in related_ids:
             if rid in found_related:
