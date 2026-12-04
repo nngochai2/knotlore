@@ -25,6 +25,11 @@ uv venv && uv pip install -e ".[dev]"
 mypy                 # strict; must stay clean
 pytest
 
+# Azure DevOps plugin
+cd plugins/azure-devops
+uv venv && uv pip install -e ".[dev]"
+pytest
+
 # Frontend
 cd frontend
 npm install
@@ -42,11 +47,38 @@ export NEO4J_TEST_URI=bolt://127.0.0.1:17687   # NEO4J_TEST_USER/NEO4J_TEST_PASS
 
 The knowledge MCP's tests load `knowledge-mcp/tests/seed_graph.json`, a snapshot of the sample project as the real sink writes it. If you change what the sink writes, `backend/tests/test_seed_graph.py` fails: rerun it with `REGEN_SEED_GRAPH=1`, review the diff and commit the new snapshot (ADR-0038).
 
+## Adding an MCP plugin
+
+A plugin is a folder under `plugins/` with a `plugin.yml` ([ADR-0039](docs/adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md)). The backend finds it at startup; no backend change is needed.
+
+```yaml
+manifest_version: 1
+id: my-tracker                 # lowercase, digits and dashes; must be unique
+label: My Tracker
+description: What an assistant can do with it.
+tier: example                  # core | maintained | example
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "my_tracker_mcp"]
+  port: 8770                   # must not clash with another plugin
+  mcp_path: /mcp
+health_path: /health           # optional: answers 2xx when healthy
+credentials:
+  - {key: TRACKER_URL, label: Base URL, secret: false, required: true, placeholder: https://tracker.example.test}
+  - {key: TRACKER_TOKEN, label: Token, secret: true, required: true}
+```
+
+- Validate it against `plugins/manifest.schema.v1.json`. `backend/tests/test_plugin_manifest.py` checks every manifest in the repo.
+- The server must speak Streamable HTTP and bind to `KNOTLORE_BIND` on port `KNOTLORE_MCP_PORT`; the backend sets both.
+- Credentials reach the process as environment variables. Nothing else from the backend's environment does, apart from `PATH`, the home and temp directories, proxy settings and `UV_*`.
+- Give it its own `pyproject.toml`, tests and a CI job. Commit its `uv.lock`.
+- New plugins start at `tier: example`. A plugin becomes `maintained` once a real user depends on it and tests cover it (ADR-0031).
+
 ## Pull requests
 
 - One logical change per PR, linked to its issue (`Closes #123`).
 - Add or update tests. Bug fixes come with a test that fails without the fix.
-- CI (backend and knowledge MCP tests, `mypy --strict`) must pass.
+- CI (backend, knowledge MCP and plugin tests, `mypy --strict`) must pass.
 - Update the spec, the ADRs or `CONTEXT.md` when the change affects them.
 
 ## Keep public material generic

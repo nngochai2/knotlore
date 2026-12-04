@@ -8,6 +8,7 @@ import { Rules } from "@/pages/Rules";
 import { Graph } from "@/pages/Graph";
 import { Instances } from "@/pages/Instances";
 import { InstanceDetail } from "@/pages/InstanceDetail";
+import { Plugins } from "@/pages/Plugins";
 
 // One shared QueryClientProvider at the app root (ADR-0015) — every page's
 // server state, including job-status polling, goes through this client.
@@ -18,7 +19,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ConfirmDialogProvider>
         <BrowserRouter>
-          {/* Desktop-only persistent top nav (ADR-0013), 4 tabs (ADR-0026) */}
+          {/* Desktop-only persistent top nav (ADR-0013), tabs per ADR-0026 and ADR-0033 */}
           <TopNav />
           <main className="mx-auto max-w-[1180px] px-6 pt-5">
             <Routes>
@@ -28,6 +29,7 @@ function App() {
               <Route path="/graph" element={<Graph />} />
               <Route path="/instances" element={<Instances />} />
               <Route path="/instances/:id" element={<InstanceDetail />} />
+              <Route path="/plugins" element={<Plugins />} />
             </Routes>
           </main>
         </BrowserRouter>
