@@ -160,6 +160,7 @@ loom/
 │   │   │   ├── rules/{engine,schema}.py
 │   │   │   └── sinks/{base,neo4j,vector,dryrun}.py
 │   │   ├── jobs/{runner,store}.py
+│   │   ├── plugins/{manifest,catalog,supervisor,credentials,health}.py   # ADR-0039
 │   │   └── db/neo4j_client.py      # the ONLY module importing the bolt driver
 │   ├── cli.py                      # Phase 1 entry point: run pipeline without API/UI
 │   └── tests/
@@ -169,7 +170,10 @@ loom/
 │       ├── pages/{Landing,Ingest,Rules,Graph,Instances,Plugins}.tsx
 │       ├── components/
 │       └── api/                    # generated from OpenAPI (ADR-0033)
-├── mcp/                            # knowledge MCP server + plugin manifests (exact layout decided at the move, ADR-0028)
+├── knowledge-mcp/                  # the core plugin: knowledge MCP server + plugin.yml (ADR-0038)
+├── plugins/
+│   ├── manifest.schema.v1.json     # plugin manifest JSON Schema (ADR-0039)
+│   └── azure-devops/               # one folder per plugin, each with its plugin.yml
 └── kg-schema/
     ├── schema.json                 # source of truth (§5)
     ├── __init__.py                 # Python constants derived from schema.json
@@ -299,18 +303,24 @@ POST   /graph/relationships       {from_id, to_id, type} → MERGE on (from_id, 
 PUT    /graph/relationships/{id}  {type} → retype; origin becomes curated              (logs §6.4)
 DELETE /graph/relationships/{id}  → logs §6.4 first (tombstones the edge, ADR-0010), then deletes
 
-GET    /plugins                   → every plugin manifest (ADR-0031): id, label, support tier
-                                    (core | maintained | example), local or external, status/health,
-                                    and the connection details an AI assistant needs
-GET    /plugins/{id}              → one plugin: manifest, status, credential fields (secret values never returned)
-POST   /plugins                   {manifest} → register a plugin; an external server needs only its URL
-                                    (manifest validated against its versioned JSON Schema)
-POST   /plugins/{id}/start        → local plugins only
-POST   /plugins/{id}/stop         → local plugins only
-PUT    /plugins/{id}/credentials  {fields} → writes the plugin's own env file (never committed)
+GET    /plugins                   → {plugins[], errors[]} (ADR-0031, ADR-0039). Each plugin: id, label,
+                                    description, tier (core | maintained | example; null = third-party),
+                                    kind (local | unmanaged | external), status, enabled, port + mcp_path
+                                    (local) or url (unmanaged/external), stderr tail when crashed,
+                                    credentials_ready. errors[]: {path, message} per rejected manifest
+GET    /plugins/{id}              → one plugin as above, plus its credential fields: non-secret values,
+                                    and only is_set for secrets
+POST   /plugins                   {id, label, url, description?, health_url?} → register an external
+                                    server by URL (409 on a taken id); local plugins come only from
+                                    plugin.yml files on disk, never from the API
+DELETE /plugins/{id}              → registered external plugins only
+POST   /plugins/{id}/start        → local, managed plugins only; 409 while a required credential is unset
+POST   /plugins/{id}/stop         → local, managed plugins only
+PUT    /plugins/{id}/credentials  {fields} → writes <data dir>/plugins/<id>.env (never committed);
+                                    only declared keys; an empty secret keeps its value
 ```
 
-The `/plugins` block is the v0.1 surface for MCP/plugin status and management; exact request/response shapes are fixed by #33. The knowledge MCP's own traceability tools are MCP tools served on its Streamable HTTP endpoint, not REST routes of the backend.
+The `/plugins` block is the v0.1 surface for MCP/plugin status and management; its shapes are fixed by [ADR-0039](adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md). The knowledge MCP's own traceability tools are MCP tools served on its Streamable HTTP endpoint, not REST routes of the backend.
 
 Jobs run in-process via async task + a runner that supports progress reporting and cancellation. No external queue (no Celery/Redis) — single-user/small-team tool; SQLite job store is enough.
 
@@ -349,7 +359,7 @@ No node creation, no node property editing, no bulk operations in v1. Requiremen
 Fourth persistent nav tab (ADR-0026). List view (`/instances`): name, source type + path, sink(s), config in use, most recent run's status + timestamp, job count — sorted most-recently-run first. Row click → detail view (`/instances/{id}`): full job history (`GET /jobs?instance_id=`), rename, "Run again" (navigates to Ingest pre-filled from the instance's last run), delete (catalog-only, ADR-0025).
 
 ### MCP/Plugins
-Nav tab (ADR-0033). Lists every plugin from its manifest (`GET /plugins`): label, **support tier** (core / maintained / example), local or external, status/health, and the connection details users need to configure their AI assistant. Start/stop for local plugins, credential entry, and registering an external server by URL. v0.1 tiers (ADR-0035): **core** — the knowledge MCP; **maintained** — Azure DevOps; **example** — Jira, Git, Jenkins, Oracle.
+Nav tab (ADR-0033). Lists every plugin from its manifest (`GET /plugins`): label, **support tier** (core / maintained / example), local or external, status/health, and the connection details users need to configure their AI assistant. Start/stop for local plugins, credential entry, and registering an external server by URL; external servers show as **third-party** (ADR-0039). v0.1 tiers (ADR-0035): **core** — the knowledge MCP; **maintained** — Azure DevOps; **example** — Jira, Git, Jenkins, Oracle.
 
 ---
 
