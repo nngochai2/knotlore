@@ -47,3 +47,6 @@ __pycache__/
 # agent skills (kept local, not published)
 /.claude/
 /skills-lock.json
+
+# Git Bash crash dumps
+*.stackdump

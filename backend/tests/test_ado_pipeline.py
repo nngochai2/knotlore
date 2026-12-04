@@ -34,7 +34,7 @@ PROJECT = "https://ado.example.test/DefaultCollection/Sample"
 CONFIG = azure_devops_config_from_dict(
     {
         "name": "Sample project",
-        "requirement_id": {"pattern": r"\bBR[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "BR-{:02d}"},
+        "requirement_id": {"pattern": r"\bBR[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "BR{:02d}"},
         "code_roots": [{"name": "billing", "prefixes": ["$/Sample/Main/", "$/Sample/Dev/"]}],
     }
 )

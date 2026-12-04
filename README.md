@@ -6,7 +6,7 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: pre-release, working toward v0.1.** Document ingestion, the job API and the Ingest/Instances UI work today. The Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart are in progress; see the [v0.1 milestone](https://github.com/nngochai2/knotlore/milestones). The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: pre-release, working toward v0.1.** Document ingestion, the job API and the Ingest/Instances UI work today. The Azure DevOps Server adapter and the knowledge MCP server work; the one-command quickstart is in progress; see the [v0.1 milestone](https://github.com/nngochai2/knotlore/milestones). The project was renamed from its working name, `loom`, which the code still uses in places.
 
 ## How it works
 
@@ -48,6 +48,16 @@ npm install
 npm run dev
 ```
 
+Serve the graph to an AI assistant with the knowledge MCP server (Streamable HTTP at `http://127.0.0.1:8765/mcp`):
+
+```bash
+cd knowledge-mcp
+uv venv && uv pip install -e .
+NEO4J_PASSWORD=... python -m knowledge_mcp    # also KNOTLORE_BIND, KNOTLORE_MCP_PORT, NEO4J_URI, NEO4J_USER
+```
+
+Its tools are `find`, `trace_requirement`, `trace_file`, `issue_history`, `get_node` and `graph_overview`. Every link in an answer says where it came from (`via`), and links the sources name but the graph can't follow are listed as `unresolved` ([ADR-0038](docs/adr/0038-knowledge-mcp-server-location-tools-provenance-and-test-seam.md)).
+
 Or ingest from the CLI without the API or UI:
 
 ```bash
@@ -58,7 +68,7 @@ python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./loom.sqlite3
 ```
 
-Run the checks with `mypy app cli.py` and `pytest` in `backend/`. They need no live Neo4j. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Run the checks with `mypy app cli.py` and `pytest` in `backend/`, and `mypy` and `pytest` in `knowledge-mcp/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation
 
@@ -71,6 +81,7 @@ Run the checks with `mypy app cli.py` and `pytest` in `backend/`. They need no l
 ```
 backend/      FastAPI app, ingestion pipeline (sources, rules, sinks), job runner, CLI
 frontend/     React + Vite + TypeScript UI
+knowledge-mcp/ the knowledge MCP server: read-only traceability tools over the graph
 kg-schema/    versioned entity/relationship schema, the contract between ingestion and the MCP server
 docs/         spec, ADRs, agent workflow conventions
 ```

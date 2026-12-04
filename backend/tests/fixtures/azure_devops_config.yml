@@ -8,7 +8,7 @@ area_paths:
 requirement_id:
   pattern: '\bBR[-\s]?(\d+)\b'
   flags: IGNORECASE
-  format: 'BR-{:02d}'
+  format: 'BR{:02d}'
 code_roots:
   - name: billing
     prefixes:

@@ -22,7 +22,7 @@ PROJECT = "https://ado.example.test/DefaultCollection/Sample"
 
 CONFIG = {
     "name": "Sample project",
-    "requirement_id": {"pattern": r"\bBR[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "BR-{:02d}"},
+    "requirement_id": {"pattern": r"\bBR[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "BR{:02d}"},
     "code_roots": [{"name": "billing", "prefixes": ["$/Sample/Main/", "$/Sample/Dev/"]}],
 }
 
@@ -134,7 +134,7 @@ def test_a_work_item_becomes_a_read_only_issue_node() -> None:
 def test_requirement_ids_are_found_in_title_description_and_acceptance_criteria() -> None:
     issue = only(extract(make_adapter(), f"fixture:{FIXTURE}", wi(101)), "ISSUE")
 
-    assert issue.properties["requirement_ids"] == ["BR-01", "BR-02", "BR-03"]
+    assert issue.properties["requirement_ids"] == ["BR01", "BR02", "BR03"]
 
 
 def test_field_fallbacks_cover_other_process_templates() -> None:
@@ -208,7 +208,7 @@ def test_a_changeset_becomes_a_tfvc_commit_referencing_its_work_items() -> None:
     assert commit.properties["author"] == "Dev One"
     assert commit.properties["committed_at"] == "2026-11-20T10:00:00Z"
     assert commit.properties["comment"] == "Tax on invoice totals (BR-01)"
-    assert commit.properties["requirement_ids"] == ["BR-01"]
+    assert commit.properties["requirement_ids"] == ["BR01"]
 
     issues = {
         wi_id: only(extract(make_adapter(), f"fixture:{FIXTURE}", wi(wi_id)), "ISSUE").id

@@ -1,0 +1,41 @@
+[project]
+name = "knotlore-knowledge-mcp"
+version = "0.1.0"
+description = "Knotlore's knowledge MCP server: read-only traceability tools over the graph (ADR-0028, ADR-0038)"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.30,<2",
+    "neo4j>=5.24",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.11",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+knotlore-knowledge-mcp = "knowledge_mcp.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "neo4j: needs a live, throwaway Neo4j at NEO4J_TEST_URI (ADR-0038)",
+]
+
+[tool.mypy]
+python_version = "3.11"
+packages = ["knowledge_mcp"]
+strict = true
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["knowledge_mcp*"]

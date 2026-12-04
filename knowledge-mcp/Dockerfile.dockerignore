@@ -1,0 +1,6 @@
+# Build context is the repo root; send only what the image copies.
+*
+!kg-schema/
+!knowledge-mcp/pyproject.toml
+!knowledge-mcp/knowledge_mcp/
+**/__pycache__

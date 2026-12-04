@@ -17,7 +17,13 @@ Requires Python 3.11+, [`uv`](https://github.com/astral-sh/uv), Node.js 22+ and 
 cd backend
 uv venv && uv pip install -e ".[dev]"
 mypy app cli.py      # strict; must stay clean
-pytest               # no live Neo4j needed: sinks are tested against fakes
+pytest               # tests marked `neo4j` skip unless NEO4J_TEST_URI is set (see below)
+
+# Knowledge MCP server
+cd knowledge-mcp
+uv venv && uv pip install -e ".[dev]"
+mypy                 # strict; must stay clean
+pytest
 
 # Frontend
 cd frontend
@@ -27,11 +33,20 @@ npx tsc -b --noEmit && npx oxlint && npx vite build
 
 `docker compose up -d` starts a local Neo4j for manual end-to-end runs.
 
+Tests marked `neo4j` need a **throwaway** Neo4j, because each test deletes everything in it. They skip locally without one, and CI runs them against a service container. To run them:
+
+```bash
+docker run -d --name knotlore-test-neo4j -p 127.0.0.1:17687:7687 -e NEO4J_AUTH=neo4j/password neo4j:5-community
+export NEO4J_TEST_URI=bolt://127.0.0.1:17687   # NEO4J_TEST_USER/NEO4J_TEST_PASSWORD default to neo4j/password
+```
+
+The knowledge MCP's tests load `knowledge-mcp/tests/seed_graph.json`, a snapshot of the sample project as the real sink writes it. If you change what the sink writes, `backend/tests/test_seed_graph.py` fails: rerun it with `REGEN_SEED_GRAPH=1`, review the diff and commit the new snapshot (ADR-0038).
+
 ## Pull requests
 
 - One logical change per PR, linked to its issue (`Closes #123`).
 - Add or update tests. Bug fixes come with a test that fails without the fix.
-- CI (backend tests, `mypy --strict`) must pass.
+- CI (backend and knowledge MCP tests, `mypy --strict`) must pass.
 - Update the spec, the ADRs or `CONTEXT.md` when the change affects them.
 
 ## Keep public material generic

@@ -27,6 +27,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "neo4j: needs a live, throwaway Neo4j at NEO4J_TEST_URI (ADR-0038)",
+]
 
 [tool.mypy]
 python_version = "3.11"

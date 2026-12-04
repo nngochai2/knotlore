@@ -381,3 +381,30 @@ def test_owned_node_delete_never_matches_a_shared_node():
     # Shared nodes carry no source_doc, so the owned-node delete -- keyed on
     # source_doc -- can't reach them.
     assert "{source_doc: $doc_id}" in detach_query
+
+
+def test_map_properties_are_written_as_sorted_json_on_nodes_and_edges():
+    # Neo4j can't store a map property (the docx engine's named_extractions
+    # is one); test_neo4j_live.py checks the real database accepts the result.
+    driver = FakeDriver()
+    entity = Entity(
+        id="r1",
+        type="REQUIREMENT",
+        name="BR01",
+        origin="extracted",
+        rule_id="row",
+        properties={"named_extractions": {"views": ["VW_A"], "fields": []}, "req_id": "BR01"},
+    )
+    rel = Relationship(
+        from_id="r1", to_id="r2", type="RELATES_TO", origin="explicit", properties={"meta": {"b": 1, "a": 2}}
+    )
+    Neo4jSink(driver=driver).write(
+        "d", ExtractionResult(doc_id="d", content_hash="h", entities=(entity,), relationships=(rel,))
+    )
+
+    (_, node_params), (_, rel_params) = driver.session_obj.queries
+    assert node_params["rows"][0]["properties"] == {
+        "named_extractions": '{"fields": [], "views": ["VW_A"]}',
+        "req_id": "BR01",
+    }
+    assert rel_params["rows"][0]["properties"] == {"meta": '{"a": 2, "b": 1}'}
