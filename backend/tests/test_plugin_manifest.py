@@ -1,0 +1,181 @@
+"""Plugin manifest v1 loading and discovery (ADR-0039)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.plugins.manifest import ManifestError, discover_manifests, load_manifest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+VALID = """\
+manifest_version: 1
+id: demo
+label: Demo MCP
+description: A demo plugin.
+tier: example
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "demo_mcp"]
+  port: 8800
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - {key: DEMO_URL, label: Base URL, secret: false, required: true, placeholder: "https://demo.example.test"}
+  - {key: DEMO_TOKEN, label: Token, secret: true}
+"""
+
+
+def _write(folder: Path, text: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "plugin.yml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_loads_a_valid_manifest(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID)
+
+    m = load_manifest(path)
+
+    assert m.id == "demo"
+    assert m.label == "Demo MCP"
+    assert m.tier == "example"
+    assert m.run.command == ("uv", "run", "--project", ".", "python", "-m", "demo_mcp")
+    assert m.run.port == 8800
+    assert m.run.mcp_path == "/mcp"
+    assert m.health_path == "/health"
+    assert m.folder == tmp_path / "demo"
+    assert [(c.key, c.secret, c.required) for c in m.credentials] == [
+        ("DEMO_URL", False, True),
+        ("DEMO_TOKEN", True, False),
+    ]
+    assert m.credentials[0].placeholder == "https://demo.example.test"
+
+
+def test_missing_manifest_version_is_named(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID.replace("manifest_version: 1\n", ""))
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert exc.value.path == path
+    assert "manifest_version" in exc.value.message
+    assert "missing" in exc.value.message
+
+
+def test_unknown_manifest_version_is_rejected_before_the_schema(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID.replace("manifest_version: 1", "manifest_version: 2"))
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert "unsupported manifest_version 2" in exc.value.message
+    assert "1" in exc.value.message
+
+
+def test_schema_violation_names_the_field(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID.replace("tier: example", "tier: gold"))
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert "tier" in exc.value.message
+    assert "gold" in exc.value.message
+
+
+def test_third_party_is_not_a_manifest_tier(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID.replace("tier: example", "tier: third-party"))
+
+    with pytest.raises(ManifestError):
+        load_manifest(path)
+
+
+def test_invalid_yaml_is_a_manifest_error(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", "id: [unclosed\n")
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert "YAML" in exc.value.message
+
+
+def test_duplicate_credential_keys_are_rejected(tmp_path: Path) -> None:
+    text = VALID.replace("key: DEMO_TOKEN", "key: DEMO_URL")
+    path = _write(tmp_path / "demo", text)
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert "DEMO_URL" in exc.value.message
+
+
+@pytest.mark.parametrize("reserved", ["KNOTLORE_BIND", "KNOTLORE_MCP_PORT"])
+def test_reserved_credential_keys_are_rejected(tmp_path: Path, reserved: str) -> None:
+    path = _write(tmp_path / "demo", VALID.replace("key: DEMO_TOKEN", f"key: {reserved}"))
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert reserved in exc.value.message
+
+
+def test_discovery_reads_a_root_that_is_itself_a_plugin_and_subfolders(tmp_path: Path) -> None:
+    _write(tmp_path / "core", VALID.replace("id: demo", "id: core").replace("8800", "8801"))
+    _write(tmp_path / "plugins" / "a", VALID.replace("id: demo", "id: a").replace("8800", "8802"))
+    _write(tmp_path / "plugins" / "b", VALID.replace("id: demo", "id: b").replace("8800", "8803"))
+    (tmp_path / "plugins" / "not-a-plugin").mkdir()
+
+    manifests, errors = discover_manifests([tmp_path / "core", tmp_path / "plugins"])
+
+    assert [m.id for m in manifests] == ["core", "a", "b"]
+    assert errors == []
+
+
+def test_discovery_skips_invalid_manifests_and_reports_them(tmp_path: Path) -> None:
+    _write(tmp_path / "plugins" / "good", VALID)
+    bad = _write(tmp_path / "plugins" / "bad", VALID.replace("tier: example", "tier: gold"))
+
+    manifests, errors = discover_manifests([tmp_path / "plugins"])
+
+    assert [m.id for m in manifests] == ["demo"]
+    assert [e.path for e in errors] == [bad]
+
+
+def test_discovery_rejects_both_manifests_sharing_an_id(tmp_path: Path) -> None:
+    first = _write(tmp_path / "plugins" / "a", VALID)
+    second = _write(tmp_path / "plugins" / "b", VALID.replace("8800", "8801"))
+
+    manifests, errors = discover_manifests([tmp_path / "plugins"])
+
+    assert manifests == []
+    assert sorted(e.path for e in errors) == sorted([first, second])
+    for e in errors:
+        assert "demo" in e.message
+        assert str(first) in e.message and str(second) in e.message
+
+
+def test_discovery_rejects_both_manifests_sharing_a_port(tmp_path: Path) -> None:
+    _write(tmp_path / "plugins" / "a", VALID.replace("id: demo", "id: a"))
+    _write(tmp_path / "plugins" / "b", VALID.replace("id: demo", "id: b"))
+
+    manifests, errors = discover_manifests([tmp_path / "plugins"])
+
+    assert manifests == []
+    assert len(errors) == 2
+    assert all("8800" in e.message for e in errors)
+
+
+def test_missing_root_is_ignored(tmp_path: Path) -> None:
+    assert discover_manifests([tmp_path / "nope"]) == ([], [])
+
+
+def test_the_repos_own_manifests_are_valid() -> None:
+    manifests, errors = discover_manifests([REPO_ROOT / "knowledge-mcp", REPO_ROOT / "plugins"])
+
+    assert errors == []
+    tiers = {m.id: m.tier for m in manifests}
+    assert tiers["knowledge"] == "core"
+    assert tiers["azure-devops"] == "maintained"

@@ -116,6 +116,9 @@ def test_generate_uses_singleton_client_when_none_passed(monkeypatch, ollama_env
 _TRACKER_HTTP_MODULES = {
     "pipeline/sources/azure_devops/client.py",
     "pipeline/sources/azure_devops/fixtures.py",
+    # Plugin health probes (ADR-0039): bodiless GETs to MCP servers' health
+    # URLs; no document content, no LLM.
+    "plugins/health.py",
 }
 
 

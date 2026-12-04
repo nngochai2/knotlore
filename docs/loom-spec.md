@@ -160,7 +160,7 @@ loom/
 │   │   │   ├── rules/{engine,schema}.py
 │   │   │   └── sinks/{base,neo4j,vector,dryrun}.py
 │   │   ├── jobs/{runner,store}.py
-│   │   ├── plugins/{manifest,catalog,supervisor,credentials,health}.py   # ADR-0039
+│   │   ├── plugins/{manifest,catalog,supervisor,credentials,health,store}.py   # ADR-0039
 │   │   └── db/neo4j_client.py      # the ONLY module importing the bolt driver
 │   ├── cli.py                      # Phase 1 entry point: run pipeline without API/UI
 │   └── tests/
@@ -303,11 +303,12 @@ POST   /graph/relationships       {from_id, to_id, type} → MERGE on (from_id, 
 PUT    /graph/relationships/{id}  {type} → retype; origin becomes curated              (logs §6.4)
 DELETE /graph/relationships/{id}  → logs §6.4 first (tombstones the edge, ADR-0010), then deletes
 
-GET    /plugins                   → {plugins[], errors[]} (ADR-0031, ADR-0039). Each plugin: id, label,
+GET    /plugins                   → {plugins[], errors[], bind} (ADR-0031, ADR-0039). Each plugin: id, label,
                                     description, tier (core | maintained | example; null = third-party),
                                     kind (local | unmanaged | external), status, enabled, port + mcp_path
                                     (local) or url (unmanaged/external), stderr tail when crashed,
-                                    credentials_ready. errors[]: {path, message} per rejected manifest
+                                    missing_credentials. errors[]: {path, message} per rejected manifest;
+                                    bind: KNOTLORE_BIND, for the UI's "teammates can't reach this" warning
 GET    /plugins/{id}              → one plugin as above, plus its credential fields: non-secret values,
                                     and only is_set for secrets
 POST   /plugins                   {id, label, url, description?, health_url?} → register an external

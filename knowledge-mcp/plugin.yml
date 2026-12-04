@@ -1,0 +1,27 @@
+manifest_version: 1
+id: knowledge
+label: Knowledge MCP
+description: >-
+  Read-only traceability tools over the knowledge graph: where a requirement
+  is specified, which work items and commits cite it, and which files they
+  changed (ADR-0038).
+tier: core
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "knowledge_mcp"]
+  port: 8765
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - key: NEO4J_URI
+    label: Neo4j URI
+    secret: false
+    placeholder: bolt://localhost:7687
+  - key: NEO4J_USER
+    label: Neo4j user
+    secret: false
+    placeholder: neo4j
+  - key: NEO4J_PASSWORD
+    label: Neo4j password
+    secret: true
+    required: true
