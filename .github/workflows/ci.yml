@@ -88,3 +88,24 @@ jobs:
       - name: Build the Docker image
         working-directory: .
         run: docker build -f knowledge-mcp/Dockerfile -t knotlore-knowledge-mcp .
+
+  azure-devops-plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/azure-devops
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install the plugin (with dev deps)
+        run: uv pip install --system -e ".[dev]"
+
+      - name: Test (pytest)
+        run: pytest
