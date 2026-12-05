@@ -1,0 +1,48 @@
+manifest_version: 1
+id: git
+label: Git (GitLab / GitHub)
+description: >-
+  Issues and pull/merge requests on GitLab or GitHub. Read-only unless
+  GIT_ALLOW_WRITES is true, which adds tools that create, edit, close and
+  delete issues and comment on, approve and merge pull requests. Knotlore
+  has no authentication: with writes on, anyone who can reach this server
+  acts as the token's owner (ADR-0041).
+tier: example
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "git_mcp"]
+  port: 8767
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - key: GIT_PROVIDER
+    label: Provider
+    secret: false
+    required: true
+    placeholder: gitlab or github
+  - key: GITLAB_URL
+    label: GitLab URL
+    secret: false
+    placeholder: https://gitlab.example.test
+  - key: GITLAB_TOKEN
+    label: GitLab token
+    secret: true
+  - key: GITLAB_PROJECT_ID
+    label: Default GitLab project (ID or group/project)
+    secret: false
+    placeholder: group/project
+  - key: GITLAB_SSL_VERIFY
+    label: Verify GitLab's TLS certificate
+    secret: false
+    placeholder: "true"
+  - key: GITHUB_TOKEN
+    label: GitHub token
+    secret: true
+  - key: GITHUB_REPO
+    label: Default GitHub repository
+    secret: false
+    placeholder: owner/repo
+  - key: GIT_ALLOW_WRITES
+    label: Allow write tools (create, merge, delete...)
+    secret: false
+    placeholder: "false"
