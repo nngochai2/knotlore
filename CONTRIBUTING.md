@@ -25,10 +25,11 @@ uv venv && uv pip install -e ".[dev]"
 mypy                 # strict; must stay clean
 pytest
 
-# Azure DevOps plugin
-cd plugins/azure-devops
-uv venv && uv pip install -e ".[dev]"
-pytest
+# Plugins: each one under plugins/ (azure-devops, git, ...)
+cd plugins/git
+uv sync --locked --extra dev
+uv run --locked mypy      # strict
+uv run --locked pytest
 
 # Frontend
 cd frontend
@@ -60,7 +61,7 @@ tier: example                  # core | maintained | example
 transport: streamable-http
 run:
   command: ["uv", "run", "--project", ".", "python", "-m", "my_tracker_mcp"]
-  port: 8770                   # must not clash with another plugin
+  port: 8790                   # must not clash with another plugin (8766-8770 are reserved)
   mcp_path: /mcp
 health_path: /health           # optional: answers 2xx when healthy
 credentials:
@@ -72,6 +73,7 @@ credentials:
 - The server must speak Streamable HTTP and bind to `KNOTLORE_BIND` on port `KNOTLORE_MCP_PORT`; the backend sets both.
 - Credentials reach the process as environment variables. Nothing else from the backend's environment does, apart from `PATH`, the home and temp directories, proxy settings and `UV_*`.
 - Give it its own `pyproject.toml`, tests and a CI job. Commit its `uv.lock`.
+- **Read-only by default** ([ADR-0041](docs/adr/0041-example-plugins-read-only-by-default-opt-in-writes.md)). Tools that change anything are listed and run only when the plugin's `<PREFIX>_ALLOW_WRITES` field is `true`. Annotate every tool: `readOnlyHint` on reads, `destructiveHint` on anything that can't be undone. Say in the manifest's `description` that, with writes on, anyone who can reach the server acts as the token's owner. `plugins/git/` shows the pattern.
 - New plugins start at `tier: example`. A plugin becomes `maintained` once a real user depends on it and tests cover it (ADR-0031).
 
 ## Pull requests

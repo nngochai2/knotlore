@@ -109,7 +109,7 @@ python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./loom.sqlite3
 ```
 
-Run the checks with `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `pytest` in `plugins/azure-devops/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+Run the checks with `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation
 

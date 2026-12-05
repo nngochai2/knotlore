@@ -179,3 +179,6 @@ def test_the_repos_own_manifests_are_valid() -> None:
     tiers = {m.id: m.tier for m in manifests}
     assert tiers["knowledge"] == "core"
     assert tiers["azure-devops"] == "maintained"
+    assert tiers["git"] == "example"
+    ports = [m.run.port for m in manifests if m.run is not None]
+    assert len(ports) == len(set(ports)), "two plugins claim the same port"
