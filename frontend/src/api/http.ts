@@ -1,6 +1,6 @@
 /** Thin fetch wrapper over the FastAPI backend (spec §8), shared by every
- * `api/*.ts` domain module. `/api` is rewritten to the backend's root by the
- * Vite dev proxy (vite.config.ts). */
+ * `api/*.ts` domain module. The backend serves its API under `/api`
+ * (ADR-0040); in dev the Vite proxy forwards `/api` to it unchanged. */
 
 const BASE_URL = "/api";
 

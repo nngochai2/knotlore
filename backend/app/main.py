@@ -23,7 +23,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 
 from app.api.configs import create_configs_router
 from app.api.instances import create_instances_router
@@ -41,8 +42,12 @@ from app.plugins.store import PluginStore
 from app.plugins.supervisor import HealthProber, Launcher, SubprocessLauncher, Supervisor
 from app.pipeline.registry import SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+from app.sample import DEFAULT_SAMPLE_ROOT
+from app.sample import seed_sample as seed_sample_project
 
 logger = logging.getLogger(__name__)
+
+API_PREFIX = "/api"
 
 DEFAULT_DB_PATH = os.environ.get("LOOM_DB_PATH", "./loom.sqlite3")
 DEFAULT_CONFIGS_DIR = os.environ.get("LOOM_CONFIGS_DIR", "./configs")
@@ -69,6 +74,9 @@ def create_app(
     launcher: Launcher | None = None,
     prober: HealthProber | None = None,
     env: Mapping[str, str] | None = None,
+    static_dir: str | None = None,
+    seed_sample: bool | None = None,
+    sample_dir: str | None = None,
 ) -> FastAPI:
     """`sources`/`sinks` default to the real registries but are injectable —
     the same seam `cli.run_ingest` and `JobRunner` leave at their defaults —
@@ -77,8 +85,17 @@ def create_app(
 
     The plugin pieces (ADR-0039) are injectable the same way: tests pass a
     fake `launcher` and `prober` so nothing is spawned or probed. Local
-    plugins that are enabled start with the app and stop with it."""
+    plugins that are enabled start with the app and stop with it.
+
+    The API is mounted under `/api` (ADR-0040). `static_dir`
+    (`KNOTLORE_STATIC_DIR`) serves the built frontend from `/`. `seed_sample`
+    (`KNOTLORE_SEED_SAMPLE=1`) seeds the sample project from `sample_dir`
+    (`KNOTLORE_SAMPLE_DIR`) on a first start with no Instances."""
     env = os.environ if env is None else env
+    static_dir = static_dir if static_dir is not None else env.get("KNOTLORE_STATIC_DIR") or None
+    if seed_sample is None:
+        seed_sample = env.get("KNOTLORE_SEED_SAMPLE") == "1"
+    sample_root = Path(sample_dir or env.get("KNOTLORE_SAMPLE_DIR") or DEFAULT_SAMPLE_ROOT)
     conn = connect(db_path)
     runner = JobRunner(conn, sources=sources, sinks=sinks)
     configs_store = ConfigsStore(configs_dir)
@@ -104,15 +121,47 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         supervisor.autostart(catalog.managed_manifests())
+        if seed_sample:
+            await seed_sample_project(runner, configs_store, sample_root)
         try:
             yield
         finally:
             supervisor.shutdown()
 
     app = FastAPI(title="Loom", lifespan=lifespan)
-    app.include_router(create_jobs_router(runner))
-    app.include_router(create_instances_router(runner))
-    app.include_router(create_configs_router(configs_store))
-    app.include_router(create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources))
-    app.include_router(create_plugins_router(catalog, supervisor, credentials, prober))
+
+    @app.get(f"{API_PREFIX}/health", tags=["health"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(create_jobs_router(runner, configs_store), prefix=API_PREFIX)
+    app.include_router(create_instances_router(runner), prefix=API_PREFIX)
+    app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
+    app.include_router(
+        create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources), prefix=API_PREFIX
+    )
+    app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
+    if static_dir:
+        _serve_frontend(app, Path(static_dir))
     return app
+
+
+def _serve_frontend(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built frontend (ADR-0033, ADR-0040). A path that names a
+    file inside `static_dir` gets that file; any other non-API path gets
+    `index.html`, so react-router's client-side routes survive a reload.
+    Registered after every API route, so it never shadows one."""
+    root = static_dir.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        raise RuntimeError(f"KNOTLORE_STATIC_DIR has no index.html: {root}")
+    api = API_PREFIX.strip("/")
+
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def frontend(full_path: str) -> FileResponse:
+        if full_path == api or full_path.startswith(f"{api}/"):
+            raise HTTPException(404, "Not Found")
+        candidate = (root / full_path).resolve()
+        if full_path and candidate.is_relative_to(root) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index)

@@ -25,18 +25,13 @@ import pytest
 
 from app.db.neo4j_client import get_driver
 from app.pipeline.core import Pipeline
-from app.pipeline.rules.schema import load_rule_file
+from app.pipeline.registry import SOURCES
 from app.pipeline.sinks.neo4j import Neo4jSink
-from app.pipeline.sources.azure_devops.adapter import AzureDevOpsSourceAdapter, fixture_source_path
-from app.pipeline.sources.azure_devops.config import load_azure_devops_config
-from app.pipeline.sources.docx import DocxSourceAdapter
-from app.pipeline.sources.obsidian import ObsidianSourceAdapter
-from app.pipeline.sources.obsidian import load_config as load_obsidian_config
 from app.pipeline.types import JobResult
+from app.sample import DEFAULT_SAMPLE_ROOT, SAMPLE_SOURCES
 
 pytestmark = [pytest.mark.neo4j, pytest.mark.usefixtures("live_neo4j")]
 
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SEED_PATH = Path(__file__).resolve().parents[2] / "knowledge-mcp" / "tests" / "seed_graph.json"
 
 # Timestamps differ on every run; everything else the sink writes is a
@@ -45,19 +40,22 @@ _VOLATILE = {"created_at", "updated_at"}
 
 
 def _ingest_sample_project() -> list[JobResult]:
+    """The same `SAMPLE_SOURCES` the quickstart seeds (ADR-0040)."""
     sink = Neo4jSink()
-    ado_config = load_azure_devops_config(str(FIXTURES / "azure_devops_config.yml"))
-    rule_file = load_rule_file(str(FIXTURES / "br_requirements.yml"))
-    vault_config = load_obsidian_config(str(FIXTURES / "obsidian_config.yml"))
-    runs: list[tuple[Any, str, Any]] = [
-        (DocxSourceAdapter(rule_file), str(FIXTURES / "sample_specs"), rule_file),
-        (ObsidianSourceAdapter(vault_config), str(FIXTURES / "vault"), vault_config),
-        (AzureDevOpsSourceAdapter(ado_config), fixture_source_path(FIXTURES / "azure_devops"), ado_config),
-    ]
-    return [
-        Pipeline().run(adapter, path, [sink], config, progress=lambda doc_id, fraction: None)
-        for adapter, path, config in runs
-    ]
+    results = []
+    for source in SAMPLE_SOURCES:
+        adapter_cls, load_config = SOURCES[source.source_type]
+        config = load_config(str(source.config_path(DEFAULT_SAMPLE_ROOT)))
+        results.append(
+            Pipeline().run(
+                adapter_cls(config),
+                source.source_path(DEFAULT_SAMPLE_ROOT),
+                [sink],
+                config,
+                progress=lambda doc_id, fraction: None,
+            )
+        )
+    return results
 
 
 def _clean(props: dict[str, Any]) -> dict[str, Any]:

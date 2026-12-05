@@ -156,6 +156,29 @@ def test_a_missing_command_is_a_launch_error(env, tmp_path: Path) -> None:
     assert "no-such-binary-xyz" in str(exc.value)
 
 
+def test_a_missing_command_in_the_docker_image_says_local_plugins_need_a_non_docker_install(
+    env, tmp_path: Path
+) -> None:
+    """The backend image has no plugin runtimes (ADR-0039, ADR-0040); it sets
+    KNOTLORE_IN_CONTAINER=1 so the error can say why, not just what."""
+    sup = Supervisor(
+        launcher=env["launcher"],
+        prober=env["prober"],
+        credentials=env["creds"],
+        store=env["store"],
+        bind="0.0.0.0",
+        base_env={"PATH": "/usr/bin", "KNOTLORE_IN_CONTAINER": "1"},
+    )
+    m = _manifest(tmp_path)
+    m = Manifest(**{**m.__dict__, "run": RunSpec(command=("no-such-binary-xyz",), port=8800, mcp_path="/mcp")})
+
+    with pytest.raises(LaunchError) as exc:
+        sup.start(m)
+
+    assert "no-such-binary-xyz" in str(exc.value)
+    assert "Docker" in str(exc.value)
+
+
 def test_start_is_refused_while_a_required_credential_is_unset(env, tmp_path: Path) -> None:
     m = _manifest(tmp_path, credentials=(TOKEN,))
 

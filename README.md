@@ -6,7 +6,46 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: pre-release, working toward v0.1.** Document ingestion, the job API and the Ingest/Instances UI work today. The Azure DevOps Server adapter and the knowledge MCP server work; the one-command quickstart is in progress; see the [v0.1 milestone](https://github.com/nngochai2/knotlore/milestones). The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: pre-release, working toward v0.1.** Document ingestion, the job API and the Ingest/Instances UI work today. The Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart work; see the [v0.1 milestone](https://github.com/nngochai2/knotlore/milestones). The project was renamed from its working name, `loom`, which the code still uses in places.
+
+## Quickstart
+
+Requires Docker, and nothing else.
+
+> **No authentication: run Knotlore only on a trusted network.** The quickstart publishes every port on `127.0.0.1` only; see the [security model](#security-model) before changing that.
+
+```bash
+git clone https://github.com/nngochai2/knotlore.git
+cd knotlore
+docker compose up
+```
+
+The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
+
+- **UI:** http://127.0.0.1:8000. The Instances page shows the three sample sources and their ingestion runs.
+- **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
+
+  ```bash
+  claude mcp add --transport http knowledge http://127.0.0.1:8765/mcp
+  ```
+
+  The MCP / Plugins page shows the same URL and config snippets for other clients.
+- **Ask:** *"Where is requirement BR01 specified, and which work items, changesets and files are linked to it?"* The assistant answers with `trace_requirement`: the spec, work item 101, changeset 2001 and the three files it changed, each link with its provenance.
+
+To check the whole path from the command line, run `uv run scripts/quickstart_check.py`.
+
+**Settings** (shell or a `.env` file next to `docker-compose.yml`):
+
+| Variable | Default | |
+|---|---|---|
+| `KNOTLORE_BIND` | `127.0.0.1` | Host address every port is published on. `0.0.0.0` exposes the stack to your network; see the security model below. |
+| `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
+
+**Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.
+
+**Local plugins** such as Azure DevOps are listed on the MCP / Plugins page, but they can't run inside the Docker image, which has no plugin runtimes. To use them, run Knotlore outside Docker (see [Getting started (development)](#getting-started-development)).
+
+**Prose extraction** needs a local LLM: `docker compose --profile llm up` also starts Ollama. It's off by default because its image alone would take longer than the rest of the quickstart.
 
 ## How it works
 
@@ -24,23 +63,23 @@ What Knotlore deliberately is **not**: a document manager, a code graph (your as
 
 ## Security model
 
-**No authentication: run Knotlore only on a trusted network.** From v0.1, every service binds to `127.0.0.1` by default and exposing it to a network is an explicit choice. Until then, note that the development `docker-compose.yml` publishes Neo4j's and Ollama's ports on all interfaces. See [SECURITY.md](SECURITY.md) and [ADR-0032](docs/adr/0032-trusted-network-deployment-localhost-default.md).
+**No authentication: run Knotlore only on a trusted network.** Every service binds to `127.0.0.1` by default, and the compose file publishes every port on the host's loopback. Exposing Knotlore to a network is an explicit choice: set `KNOTLORE_BIND=0.0.0.0`, and change `NEO4J_PASSWORD` first, since anyone who can reach port 7687 can otherwise log in to the graph with the default password. See [SECURITY.md](SECURITY.md) and [ADR-0032](docs/adr/0032-trusted-network-deployment-localhost-default.md).
 
 ## Getting started (development)
 
-The v0.1 target is `docker compose up` → a working traceability answer from a bundled synthetic sample in under 5 minutes. Until then:
+To work on Knotlore itself, run the pieces outside Docker. This is also how you run local plugins.
 
 Requires Python 3.11+, [`uv`](https://github.com/astral-sh/uv), Node.js 22+ and Docker.
 
 ```bash
-# Neo4j (and Ollama, only needed for the opt-in prose extraction)
-docker compose up -d
+# Neo4j only (add `--profile llm ollama` for the opt-in prose extraction)
+docker compose up -d neo4j
 
-# Backend
+# Backend: the API is served under /api (ADR-0040)
 cd backend
 uv venv && uv pip install -e ".[dev]"
 cp .env.example .env          # NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD
-uvicorn app.main:create_app --factory --reload
+uvicorn app.main:create_app --factory --reload   # needs the repo root on PYTHONPATH, for kg-schema
 
 # Frontend (separate terminal)
 cd frontend

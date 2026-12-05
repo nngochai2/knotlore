@@ -67,6 +67,9 @@ Where a traceability link came from, recorded as the `via` property on the edge:
 ## Unresolved link
 A link a source names that the graph can't follow: a requirement ID that no ingested spec defines, an attachment that matches no ingested document, or a parent/related work item that isn't in the graph. Knowledge MCP answers list them under `unresolved`, with their `via`, rather than dropping them, because a missing link is information. See ADR-0038.
 
+## Sample project
+The synthetic project the quickstart ingests on first start: an Obsidian vault, one docx spec with requirement tables, and recorded Azure DevOps fixtures (work items, TFVC changesets, attached diffs) read through the real adapter in fixture mode. It contains no employer data. `app/sample.py` defines it once; the seed hook turns it into one [[instance]] per source, and the seed-graph test ingests the same list, so it doubles as the end-to-end fixture. See ADR-0034, ADR-0040.
+
 ## Plugin
 An MCP server listed on the MCP/Plugins page. A **local** plugin is run by the backend from its [[plugin manifest]]; an **external** plugin is a third-party server registered through the API by URL only, with no [[support tier]]. A local plugin is **unmanaged** when the deployment points the backend at a URL for it (`KNOTLORE_PLUGIN_<ID>_URL`, as the quickstart does for the knowledge MCP): the backend health-checks it but doesn't start or stop it. Not an ingestion source: those go through the internal `SourceAdapter` protocol (ADR-0031). See ADR-0031, ADR-0039.
 

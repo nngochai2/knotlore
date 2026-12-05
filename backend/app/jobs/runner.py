@@ -67,6 +67,7 @@ class JobRunner:
         source_path: str,
         sink_types: list[str],
         config_id: str,
+        config_path: str | None = None,
     ) -> str:
         """Create the job row and fire its run in the background. Returns
         immediately with the new `job_id` — callers observe progress via
@@ -76,7 +77,12 @@ class JobRunner:
         resolved here — the Jobs API looks it up via `InstanceStore` first
         and passes its `source_type`/`source_path`/`sink_types` through, so
         this method (and its tests) stay about run mechanics, not instance
-        bookkeeping."""
+        bookkeeping.
+
+        `config_path` is the file the source's loader reads; it defaults to
+        `config_id` itself. The Jobs API resolves a config id to its file
+        through `ConfigsStore` and passes both, so the job row keeps the
+        id the UI knows."""
         job_id = uuid.uuid4().hex
         self.store.create_job(
             job_id, instance_id, source_type, source_path, sink_types, config_id, now_iso()
@@ -85,7 +91,7 @@ class JobRunner:
         cancel_event = threading.Event()
         self._cancel_events[job_id] = cancel_event
         task = asyncio.create_task(
-            self._run(job_id, source_type, source_path, sink_types, config_id, cancel_event)
+            self._run(job_id, source_type, source_path, sink_types, config_path or config_id, cancel_event)
         )
         self._tasks[job_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(job_id, None))
@@ -108,13 +114,13 @@ class JobRunner:
         source_type: str,
         source_path: str,
         sink_types: list[str],
-        config_id: str,
+        config_path: str,
         cancel_event: threading.Event,
     ) -> None:
         self.store.mark_running(job_id, now_iso())
         try:
             adapter_cls, config_loader = self.sources[source_type]
-            config = config_loader(config_id)
+            config = config_loader(config_path)
             source: SourceAdapter = adapter_cls(config)
             active_sinks = [self.sinks[name]() for name in sink_types]
             # `.get(..., lambda config: None)`, not `[source_type]`: an

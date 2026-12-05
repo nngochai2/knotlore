@@ -51,7 +51,7 @@ def _poll_until_terminal(client: TestClient, job_id: str, timeout: float = 5.0) 
 
     deadline = time.monotonic() + timeout
     while True:
-        body = client.get(f"/jobs/{job_id}").json()
+        body = client.get(f"/api/jobs/{job_id}").json()
         if body["status"] in ("completed", "failed", "cancelled"):
             return body
         if time.monotonic() > deadline:
@@ -64,7 +64,7 @@ def test_preview_against_a_docx_fixture_returns_extracted_entities(tmp_path):
 
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
+            "/api/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
         )
 
     assert resp.status_code == 200
@@ -82,7 +82,7 @@ def test_preview_against_an_obsidian_fixture_resolves_wikilinks_across_the_vault
 
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/obsidian_config/preview",
+            "/api/configs/obsidian_config/preview",
             data={"fixture_id": "Project/Tasks/Fix Login Bug.md"},
         )
 
@@ -99,7 +99,7 @@ def test_preview_rejects_unknown_fixture_id(tmp_path):
 
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/br_requirements/preview", data={"fixture_id": "does-not-exist.docx"}
+            "/api/configs/br_requirements/preview", data={"fixture_id": "does-not-exist.docx"}
         )
 
     assert resp.status_code == 404
@@ -107,7 +107,7 @@ def test_preview_rejects_unknown_fixture_id(tmp_path):
 
 def test_preview_404s_for_unknown_config(tmp_path):
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs/does-not-exist/preview", data={"fixture_id": "x"})
+        resp = client.post("/api/configs/does-not-exist/preview", data={"fixture_id": "x"})
 
     assert resp.status_code == 404
 
@@ -116,7 +116,7 @@ def test_preview_rejects_neither_fixture_nor_upload(tmp_path):
     _copy_docx_config(tmp_path)
 
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs/br_requirements/preview")
+        resp = client.post("/api/configs/br_requirements/preview")
 
     assert resp.status_code == 422
 
@@ -127,7 +127,7 @@ def test_preview_rejects_both_fixture_and_upload(tmp_path):
 
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/br_requirements/preview",
+            "/api/configs/br_requirements/preview",
             data={"fixture_id": "with_tables.docx"},
             files={"sample": ("upload.docx", content, "application/octet-stream")},
         )
@@ -141,7 +141,7 @@ def test_preview_accepts_an_uploaded_one_off_sample_document(tmp_path):
 
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/br_requirements/preview",
+            "/api/configs/br_requirements/preview",
             files={"sample": ("one_off_sample.docx", content, "application/octet-stream")},
         )
 
@@ -164,7 +164,7 @@ def test_preview_writes_nothing_anywhere_no_sink_other_than_dryrun_is_ever_touch
 
     with _client(str(tmp_path), sinks={"neo4j": _boom}) as client:  # type: ignore[dict-item]
         resp = client.post(
-            "/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
+            "/api/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
         )
 
     assert resp.status_code == 200
@@ -182,7 +182,7 @@ def test_preview_matches_a_real_job_for_the_same_doc_and_config(tmp_path):
 
     with _client(str(tmp_path), sinks={"recording": lambda: shared_sink}) as client:
         instance_resp = client.post(
-            "/instances",
+            "/api/instances",
             json={
                 "source_type": "docx",
                 "source_path": str(FIXTURES_DIR / "docs"),
@@ -193,17 +193,17 @@ def test_preview_matches_a_real_job_for_the_same_doc_and_config(tmp_path):
         instance_id = instance_resp.json()["instance_id"]
 
         job_resp = client.post(
-            "/jobs",
+            "/api/jobs",
             json={
                 "instance_id": instance_id,
-                "config_id": str(FIXTURES_DIR / "br_requirements.yml"),
+                "config_id": "br_requirements",
             },
         )
         assert job_resp.status_code == 201
         _poll_until_terminal(client, job_resp.json()["job_id"])
 
         preview_resp = client.post(
-            "/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
+            "/api/configs/br_requirements/preview", data={"fixture_id": "with_tables.docx"}
         )
 
     assert preview_resp.status_code == 200

@@ -274,6 +274,8 @@ Config shape (resolved against NAA's real format — see [CONTEXT.md](../CONTEXT
 
 ## 8. API surface (complete — do not grow without spec change)
 
+Every route below is served under `/api` (so `POST /api/jobs`), next to `GET /api/health`; the built UI is served from `/` by the same process (ADR-0040). `config_id` is a configs-store id (a file stem from `GET /configs`); an unknown id is a 404.
+
 ```
 POST   /jobs                      {instance_id, config_id} → {job_id}
 GET    /jobs                      → job history (paginated); ?instance_id= filters to one instance

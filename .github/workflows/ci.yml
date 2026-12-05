@@ -117,3 +117,37 @@ jobs:
 
       - name: Test (pytest)
         run: uv run --locked pytest
+
+  # The v0.1 release criterion (ADR-0034, ADR-0040): from a fresh clone,
+  # `docker compose up` gives a traceability answer through the knowledge
+  # MCP in under 5 minutes. Cold on purpose: no layer cache, so the time is
+  # what a first-time visitor sees (on a GitHub runner).
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Start the clock, build and start the stack
+        run: |
+          echo "STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+          docker compose build --no-cache
+          docker compose up -d
+
+      - name: Get a traceability answer within 300s
+        run: uv run scripts/quickstart_check.py --started-at "$STARTED_AT" --budget 300
+
+      - name: Compose logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
