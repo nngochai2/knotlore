@@ -51,7 +51,7 @@ NAA's `host` and `env_file` are gone: the backend owns the bind address and the 
 - A per-plugin `enabled` flag in SQLite is set by Start and cleared by Stop. On startup the backend starts every enabled plugin, and on shutdown it stops them all. Core plugins are enabled by default; all others are off.
 - Start returns `409` while a `required` credential is unset.
 - A plugin is `starting` until its first healthy check, and becomes `unhealthy` if none succeeds within 15 s.
-- A child that exits on its own is `crashed`, with the last ~50 lines of its stderr. It is not restarted automatically.
+- A child that exits on its own is `crashed`, with the last ~50 lines of its output (stdout and stderr merged, since servers log to either). It is not restarted automatically.
 - A local plugin whose port already answers, but not from a process the backend started, is `port in use`. It is not adopted.
 
 **Unmanaged plugins.** `KNOTLORE_PLUGIN_<ID>_URL` (the id upper-cased, `-` as `_`) makes a local plugin unmanaged: the backend only health-checks it at that URL and offers no Start or Stop. The quickstart sets it for the knowledge MCP, which runs as its own compose service.
@@ -65,10 +65,11 @@ NAA's `host` and `env_file` are gone: the backend owns the bind address and the 
 - A running plugin is not restarted when its credentials change; the UI says a restart is needed to apply them.
 - The Azure DevOps plugin's credentials stay separate from the Azure DevOps source adapter's environment variables (ADR-0037).
 
-**Connection details.** The API returns a local plugin's `port` and `mcp_path`, and the UI builds `http://<the hostname the browser used>:<port><mcp_path>`, which is right both on localhost and on a team server. External plugins show their registered URL. The UI offers a generic MCP-client JSON snippet and a `claude mcp add --transport http` line, and warns when the backend binds to localhost but the page was loaded from another host.
+**Connection details.** The API returns a local plugin's `port` and `mcp_path`, and the UI builds `http://<the hostname the browser used>:<port><mcp_path>`, which is right both on localhost and on a team server. `localhost` is written as `127.0.0.1`, because plugins bind the IPv4 loopback and some clients resolve `localhost` to `::1` first. External plugins show their registered URL. The UI offers a generic MCP-client JSON snippet and a `claude mcp add --transport http` line, and warns when the backend binds to localhost but the page was loaded from another host.
 
 ## Consequences
 - The control plane reads manifests and registrations, never a hard-coded server list (ADR-0031).
+- Health checks of registered external servers are requests the backend makes to any URL someone on the network gives it, through the environment's proxy. That is the trust ADR-0032 already extends to the subnet; it is revisited with authentication.
 - Adding a plugin means adding a folder with a `plugin.yml`; no backend change.
 - `psutil` becomes a backend dependency, for killing process trees.
 - New settings use the `KNOTLORE_` prefix now: `KNOTLORE_DATA_DIR`, `KNOTLORE_PLUGIN_DIRS`, `KNOTLORE_PLUGIN_<ID>_URL` and `KNOTLORE_BIND`. The existing `LOOM_*` settings are renamed in #36.

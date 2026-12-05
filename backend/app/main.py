@@ -16,6 +16,7 @@ at a throwaway `tmp_path` for the same reason.
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -40,6 +41,8 @@ from app.plugins.store import PluginStore
 from app.plugins.supervisor import HealthProber, Launcher, SubprocessLauncher, Supervisor
 from app.pipeline.registry import SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = os.environ.get("LOOM_DB_PATH", "./loom.sqlite3")
 DEFAULT_CONFIGS_DIR = os.environ.get("LOOM_CONFIGS_DIR", "./configs")
@@ -83,6 +86,8 @@ def create_app(
     manifests, manifest_errors = discover_manifests(
         plugin_dirs_from_env(env) if plugin_dirs is None else plugin_dirs
     )
+    for error in manifest_errors:
+        logger.warning("plugin manifest rejected: %s", error)
     plugin_store = PluginStore(conn)
     catalog = PluginCatalog(manifests, manifest_errors, plugin_store, env)
     credentials = CredentialStore(Path(data_dir or env.get("KNOTLORE_DATA_DIR") or "./data") / "plugins")

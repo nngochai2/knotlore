@@ -404,3 +404,57 @@ def test_output_tail_keeps_the_last_fifty_lines(tmp_path: Path) -> None:
 
     assert proc.poll() == 2
     assert proc.output_tail() == [str(i) for i in range(30, 80)]
+
+
+def test_a_start_racing_a_stop_waits_for_it_instead_of_reporting_port_in_use(env, tmp_path: Path) -> None:
+    import threading
+
+    sup, launcher, prober = env["sup"], env["launcher"], env["prober"]
+    m = _manifest(tmp_path)
+    sup.start(m)
+    prober.open_ports.add(8800)  # our process holds the port
+    proc = launcher.processes[0]
+
+    def slow_stop(timeout: float) -> None:
+        time.sleep(0.3)
+        prober.open_ports.discard(8800)
+        proc.stopped = True
+        proc.exit_code = -15
+
+    proc.stop = slow_stop  # type: ignore[method-assign]
+    stopper = threading.Thread(target=sup.stop, args=(m,))
+    stopper.start()
+    time.sleep(0.05)
+
+    sup.start(m)  # must not raise "port in use"
+    stopper.join()
+
+    assert proc.stopped
+    assert len(launcher.calls) == 2
+
+
+def test_a_slow_start_does_not_block_another_plugins_status(env, tmp_path: Path) -> None:
+    import threading
+
+    sup, launcher = env["sup"], env["launcher"]
+    slow = _manifest(tmp_path, "slow")
+    other = Manifest(**{**_manifest(tmp_path, "other").__dict__, "run": RunSpec(command=(sys.executable,), port=8801, mcp_path="/mcp")})
+    release = threading.Event()
+    original = launcher.launch
+
+    def blocking_launch(argv, cwd, env_):  # type: ignore[no-untyped-def]
+        if cwd.name == "slow":
+            release.wait(5)
+        return original(argv, cwd, env_)
+
+    launcher.launch = blocking_launch  # type: ignore[method-assign]
+    starter = threading.Thread(target=sup.start, args=(slow,))
+    starter.start()
+    time.sleep(0.05)
+
+    began = time.monotonic()
+    assert sup.status(other).state == "stopped"
+    assert time.monotonic() - began < 1
+
+    release.set()
+    starter.join()

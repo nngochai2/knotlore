@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS jobs (
 # corrupt each other's rows — SQLite alone only guarantees that within a
 # single statement, not across the execute+commit pairs below.
 _WRITE_LOCK = threading.Lock()
+# The plugin store (app/plugins/store.py) shares this connection, and so this lock.
+WRITE_LOCK = _WRITE_LOCK
 
 
 def connect(db_path: str) -> sqlite3.Connection:

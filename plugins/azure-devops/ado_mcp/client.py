@@ -5,8 +5,10 @@ Calls are sync for simplicity; the MCP handlers run them in a worker thread.
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
-from httpx_ntlm import HttpNtlmAuth
+from httpx_ntlm import HttpNtlmAuth  # type: ignore[import-untyped]
 
 from .config import AdoConfig
 
@@ -46,11 +48,13 @@ class AdoClient:
 
     # ── HTTP ──────────────────────────────────────────────────────────────────
 
-    def get(self, url: str, params: dict | None = None) -> dict:
-        return self._request("GET", url, params=params).json()
+    def get(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        data: dict[str, Any] = self._request("GET", url, params=params).json()
+        return data
 
-    def post(self, url: str, body: dict, params: dict | None = None) -> dict:
-        return self._request("POST", url, params=params, json=body).json()
+    def post(self, url: str, body: dict[str, Any], params: dict[str, Any] | None = None) -> dict[str, Any]:
+        data: dict[str, Any] = self._request("POST", url, params=params, json=body).json()
+        return data
 
     def download(self, url: str) -> bytes:
         return self._request("GET", url, timeout=DOWNLOAD_TIMEOUT, json_headers=False).content
@@ -59,8 +63,8 @@ class AdoClient:
         self,
         method: str,
         url: str,
-        params: dict | None = None,
-        json: dict | None = None,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         json_headers: bool = True,
     ) -> httpx.Response:

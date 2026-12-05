@@ -4,10 +4,9 @@ external plugins, and each local plugin's `enabled` flag."""
 from __future__ import annotations
 
 import sqlite3
-import threading
 from dataclasses import dataclass
 
-from app.jobs.store import now_iso
+from app.jobs.store import WRITE_LOCK, now_iso
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS registered_plugins (
@@ -43,7 +42,9 @@ class DuplicateRegistrationError(Exception):
 class PluginStore:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
-        self._lock = threading.Lock()
+        # The connection is shared with the jobs store, so writes take the
+        # same lock its writers do (app/jobs/store.py).
+        self._lock = WRITE_LOCK
         with self._lock:
             conn.executescript(_SCHEMA)
 

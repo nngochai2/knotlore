@@ -196,7 +196,14 @@ class Supervisor:
         self._start_grace = start_grace
         self._running: dict[str, _Running] = {}
         self._crashed: dict[str, Status] = {}
-        self._lock = threading.RLock()
+        # One lock per plugin, so a slow start or stop of one plugin (a 2 s
+        # probe, a 5 s kill) never holds up another plugin's status.
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
+
+    def _lock(self, plugin_id: str) -> threading.Lock:
+        with self._locks_guard:
+            return self._locks.setdefault(plugin_id, threading.Lock())
 
     @property
     def bind(self) -> str:
@@ -236,11 +243,13 @@ class Supervisor:
         return manifest.tier == "core" if stored is None else stored
 
     def start(self, manifest: Manifest) -> None:
-        with self._lock:
+        with self._lock(manifest.id):
             running = self._running.get(manifest.id)
-            if running is not None and running.process.poll() is None:
-                self._store.set_enabled(manifest.id, True)
-                return
+            if running is not None:
+                if running.process.poll() is None:
+                    self._store.set_enabled(manifest.id, True)
+                    return
+                running.process.stop(STOP_TIMEOUT_SECONDS)  # reap it and its output reader
             missing = self._credentials.missing_required(manifest)
             if missing:
                 raise PluginConflictError(f"required credentials are not set: {', '.join(missing)}")
@@ -259,20 +268,18 @@ class Supervisor:
             self._store.set_enabled(manifest.id, True)
 
     def stop(self, manifest: Manifest) -> None:
-        with self._lock:
+        # Held until the process is gone, so a Start racing this Stop can't
+        # mistake our own dying process for someone else's on the port.
+        with self._lock(manifest.id):
             self._store.set_enabled(manifest.id, False)
             self._crashed.pop(manifest.id, None)
             running = self._running.pop(manifest.id, None)
-        if running is not None:
-            running.process.stop(STOP_TIMEOUT_SECONDS)
+            if running is not None:
+                running.process.stop(STOP_TIMEOUT_SECONDS)
 
     def autostart(self, manifests: Iterable[Manifest]) -> None:
         for manifest in manifests:
             if not self.is_enabled(manifest):
-                continue
-            missing = self._credentials.missing_required(manifest)
-            if missing:
-                logger.warning("not starting plugin %s: credentials not set: %s", manifest.id, ", ".join(missing))
                 continue
             try:
                 self.start(manifest)
@@ -282,11 +289,11 @@ class Supervisor:
     def shutdown(self) -> None:
         """Stop every process without touching the enabled flags, so the next
         boot brings back what was running."""
-        with self._lock:
-            running = list(self._running.values())
-            self._running.clear()
-        for r in running:
-            r.process.stop(STOP_TIMEOUT_SECONDS)
+        for plugin_id in list(self._running):
+            with self._lock(plugin_id):
+                running = self._running.pop(plugin_id, None)
+                if running is not None:
+                    running.process.stop(STOP_TIMEOUT_SECONDS)
 
     # --- status -----------------------------------------------------------
 
@@ -297,11 +304,12 @@ class Supervisor:
         return self._prober.tcp(host, manifest.run.port)
 
     def status(self, manifest: Manifest) -> Status:
-        with self._lock:
+        with self._lock(manifest.id):
             running = self._running.get(manifest.id)
             if running is not None:
                 exit_code = running.process.poll()
                 if exit_code is not None:
+                    running.process.stop(STOP_TIMEOUT_SECONDS)  # already exited: just reaps it
                     crashed = Status("crashed", exit_code, running.process.output_tail())
                     self._crashed[manifest.id] = crashed
                     del self._running[manifest.id]

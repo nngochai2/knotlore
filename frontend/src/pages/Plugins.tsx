@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
-import { ApiError } from "@/api/http";
+import { apiErrorMessage as errorMessage } from "@/api/http";
 import {
   getPlugin,
   listPlugins,
@@ -12,6 +12,7 @@ import {
   unregisterPlugin,
   type Plugin,
   type PluginDetail,
+  type PluginStatus,
 } from "@/api/plugins";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,14 +41,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 5000;
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiError && typeof error.detail === "object" && error.detail && "detail" in error.detail) {
-    const detail = (error.detail as { detail: unknown }).detail;
-    return typeof detail === "string" ? detail : JSON.stringify(detail);
-  }
-  return error instanceof Error ? error.message : String(error);
-}
+/** Statuses with a live process behind them: Stop applies, and new credentials need a restart. */
+const LIVE_STATUSES = new Set<PluginStatus>(["running", "starting", "unhealthy"]);
 
 /** MCP/Plugins page (ADR-0033, ADR-0039): every plugin with its support
  * tier and status, start/stop for the ones Knotlore runs, credentials, the
@@ -135,7 +130,7 @@ export function Plugins() {
 
         {plugins.map((plugin) => {
           const busy = lifecycle.isPending && lifecycle.variables?.id === plugin.id;
-          const isRunning = plugin.status === "running" || plugin.status === "starting" || plugin.status === "unhealthy";
+          const isRunning = LIVE_STATUSES.has(plugin.status);
           const hasLog = plugin.log_tail.length > 0;
           const missing = plugin.missing_credentials;
           return (
@@ -298,7 +293,7 @@ function CredentialsDialog({
     onSuccess: () => {
       toast({
         title: "Credentials saved",
-        description: plugin.status === "running" ? "Restart the plugin to apply them." : undefined,
+        description: LIVE_STATUSES.has(plugin.status) ? "Restart the plugin to apply them." : undefined,
       });
       onSaved();
       onClose();

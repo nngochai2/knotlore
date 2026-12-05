@@ -132,7 +132,7 @@ TOOLS: list[Tool] = [
 ]
 
 
-def _dispatch(client: AdoClient, name: str, args: dict) -> Callable[[], Any] | None:
+def _dispatch(client: AdoClient, name: str, args: dict[str, Any]) -> Callable[[], Any] | None:
     """Return a zero-arg callable performing the (blocking) tool call."""
     if name == "get_work_item":
         return lambda: work_items.fetch_work_item(client, int(args["item_id"]))
@@ -152,7 +152,7 @@ def _dispatch(client: AdoClient, name: str, args: dict) -> Callable[[], Any] | N
 
 
 async def handle_tool(
-    client: AdoClient, name: str, arguments: dict
+    client: AdoClient, name: str, arguments: dict[str, Any]
 ) -> list[TextContent | ImageContent]:
     try:
         call = _dispatch(client, name, arguments)

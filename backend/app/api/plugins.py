@@ -16,6 +16,7 @@ authentication (ADR-0032).
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -158,7 +159,7 @@ def create_plugins_router(
     def _detail(entry: PluginEntry) -> PluginDetailOut:
         base = _out(entry, _status(entry))
         creds = (
-            [CredentialOut(**v.__dict__) for v in credentials.view(entry.manifest)]
+            [CredentialOut(**asdict(v)) for v in credentials.view(entry.manifest)]
             if entry.manifest is not None and entry.kind == "local"
             else []
         )

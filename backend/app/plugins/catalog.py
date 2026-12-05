@@ -13,15 +13,12 @@ live.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 from app.plugins.manifest import Manifest, ManifestError, Tier
 from app.plugins.store import DuplicateRegistrationError, PluginStore, Registration
-
-logger = logging.getLogger(__name__)
 
 Kind = Literal["local", "unmanaged", "external"]
 

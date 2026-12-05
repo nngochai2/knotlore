@@ -14,8 +14,9 @@ logger = logging.getLogger("ado-mcp")
 
 def display_name(field: Any) -> str | None:
     if isinstance(field, dict):
-        return field.get("displayName") or field.get("name")
-    return field
+        name = field.get("displayName") or field.get("name")
+        return None if name is None else str(name)
+    return None if field is None else str(field)
 
 
 def strip_html(raw_html: str) -> str:
