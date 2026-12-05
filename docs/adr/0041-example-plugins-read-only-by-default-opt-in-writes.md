@@ -4,11 +4,11 @@
 Accepted (2026-12-05). Implements #46. Builds on ADR-0031 and ADR-0035 (tiers), ADR-0032 (no auth) and ADR-0039 (manifest, credentials).
 
 ## Context
-#46 moves NAA's example-tier plugins (Git, Jenkins, Oracle, Jira) into `plugins/`. Unlike the maintained Azure DevOps plugin, which is read-only, three of them can change things:
+#46 moves NAA's example-tier plugins (Git, Jenkins, Oracle, Jira) into `plugins/`; Jira was deferred to #54. Unlike the maintained Azure DevOps plugin, which is read-only, three of them can change things:
 
 - **Git** can merge and approve pull requests, and create, update, close, delete and link issues;
 - **Jenkins** can delete, create, rename and reconfigure jobs, trigger, stop, replay and delete builds, take nodes offline, and restart the server;
-- **Jira** can create, update, transition and link issues.
+- **Jira** can create, update, transition and link issues (deferred to #54; this ADR applies when it lands).
 
 Knotlore has no authentication (ADR-0032). Anyone who can reach a plugin's port acts with the token stored for it, so an assistant, or a teammate's assistant, could merge, delete or restart through a server its owner configured only to read.
 
@@ -24,4 +24,4 @@ Resolved in a `/grilling` session on 2026-12-05.
 
 ## Consequences
 - An operator who wants an assistant to merge or trigger builds sets one field and restarts the plugin. Nobody gets write access by accident.
-- Per-user attribution for writes is still missing for the plugins that hold a token (Git, Jira): whoever reaches the port acts as the token's owner. Jenkins already has it. That's ADR-0032's revisit trigger, and it's now documented next to the setting.
+- Per-user attribution for writes is still missing for the Git plugin, which holds a token: whoever reaches the port acts as the token's owner. Jenkins already has it, and NAA's Jira forwards each caller's own token too (#54). That's ADR-0032's revisit trigger, and it's now documented next to the setting.
