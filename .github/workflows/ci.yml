@@ -166,6 +166,30 @@ jobs:
       - name: Test (pytest)
         run: uv run --locked pytest
 
+  oracle-plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/oracle
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install the plugin (with dev deps) from uv.lock
+        run: uv sync --locked --extra dev
+
+      - name: Type-check (mypy)
+        run: uv run --locked mypy
+
+      - name: Test (pytest)
+        run: uv run --locked pytest
+
   # The v0.1 release criterion (ADR-0034, ADR-0040): from a fresh clone,
   # `docker compose up` gives a traceability answer through the knowledge
   # MCP in under 5 minutes. Cold on purpose: no layer cache, so the time is
