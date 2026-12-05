@@ -68,7 +68,7 @@ def test_get_config_returns_data_and_json_schema(tmp_path):
 
     assert detail.source_type == "docx"
     assert detail.data["node_label"] == "REQUIREMENT"
-    assert detail.json_schema["title"] == "Loom docx parsing rule file"
+    assert detail.json_schema["title"] == "Knotlore docx parsing rule file"
 
 
 def test_get_config_raises_not_found_for_unknown_id(tmp_path):

@@ -21,7 +21,7 @@ from jsonschema import Draft202012Validator
 
 OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "Loom Obsidian source config",
+    "title": "Knotlore Obsidian source config",
     "type": "object",
     "required": [
         "include_folders",

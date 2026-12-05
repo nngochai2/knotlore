@@ -1,10 +1,10 @@
 """Phase 1 entry point (spec §4.2): run the pipeline without API or UI.
 
     python cli.py ingest --source obsidian --path ./fixtures/vault \\
-        --sink neo4j --config default.yml --db ./loom.sqlite3
+        --sink neo4j --config default.yml --db ./knotlore.sqlite3
 
     python cli.py ingest --source docx --path ./fixtures/docs \\
-        --sink neo4j --config br_requirements.yml --db ./loom.sqlite3
+        --sink neo4j --config br_requirements.yml --db ./knotlore.sqlite3
 
 `--db` is optional: omitting it runs a one-shot full ingest with no
 hash-skip, no doc-removal cleanup, and no SQLite side effects (the same

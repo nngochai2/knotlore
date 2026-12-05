@@ -43,6 +43,8 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 
 **Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.
 
+**Upgrading from a pre-rename build:** the job database is now `knotlore.sqlite3` (it was `loom.sqlite3`), and the `LOOM_DB_PATH`, `LOOM_CONFIGS_DIR` and `LOOM_FIXTURES_DIR` settings are now `KNOTLORE_*`. To keep earlier instances and job history, rename the file before the new version first starts. In Docker: `docker compose down` (without `-v`, which would delete the volume), `docker compose build`, `docker compose run --rm --no-deps backend mv /data/loom.sqlite3 /data/knotlore.sqlite3`, then `docker compose up -d`. Without Docker, stop the backend and rename `backend/loom.sqlite3` to `backend/knotlore.sqlite3`. Otherwise Knotlore starts with a fresh database and seeds the sample project again.
+
 **Local plugins** such as Azure DevOps are listed on the MCP / Plugins page, but they can't run inside the Docker image, which has no plugin runtimes. To use them, run Knotlore outside Docker (see [Getting started (development)](#getting-started-development)).
 
 **Prose extraction** needs a local LLM: `docker compose --profile llm up` also starts Ollama. It's off by default because its image alone would take longer than the rest of the quickstart.
@@ -104,16 +106,16 @@ Or ingest from the CLI without the API or UI:
 ```bash
 cd backend
 python cli.py ingest --source obsidian --path ./path/to/vault \
-    --sink neo4j --config ./path/to/vault-config.yml --db ./loom.sqlite3
+    --sink neo4j --config ./path/to/vault-config.yml --db ./knotlore.sqlite3
 python cli.py ingest --source docx --path ./path/to/docs \
-    --sink neo4j --config ./path/to/rules.yml --db ./loom.sqlite3
+    --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
 Run the checks with `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation
 
-- [`docs/loom-spec.md`](docs/loom-spec.md): the full specification, including behavioural invariants, the API surface and build phases.
+- [`docs/knotlore-spec.md`](docs/knotlore-spec.md): the full specification, including behavioural invariants, the API surface and build phases.
 - [`docs/adr/`](docs/adr/): one file per architectural decision. Start with [ADR-0027](docs/adr/0027-product-positioning-knotlore.md) (positioning) and [ADR-0034](docs/adr/0034-v0-1-release-scope-and-quickstart-criterion.md) (v0.1 scope).
 - [`CONTEXT.md`](CONTEXT.md): domain glossary.
 

@@ -32,4 +32,4 @@ Resolved via a `/grilling` session on 2026-11-25.
 - README, repo description and package names move to Knotlore before the first public release (ADR-0034). Internal module renames can follow.
 - Feature requests are judged against the traceability use case and the 5–10 h/week budget. Anything that can't be maintained is demoted to "example" status (ADR-0031) or declined.
 - The Landing page's shortcut cards (ADR-0023) should lead with the traceability flow. The "Documents → Vector" card waits until the vector sink ships after v0.1 (ADR-0034).
-- Supersedes the framing in `loom-spec.md` §1 ("Loom is the write path… NAA slimmed down separately"); see ADR-0028.
+- Supersedes the framing in `knotlore-spec.md` §1 ("Loom is the write path… NAA slimmed down separately"); see ADR-0028.

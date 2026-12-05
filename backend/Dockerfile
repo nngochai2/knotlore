@@ -57,9 +57,9 @@ ENV PYTHONPATH=/app \
     KNOTLORE_STATIC_DIR=/app/static \
     KNOTLORE_SAMPLE_DIR=/app/sample \
     KNOTLORE_DATA_DIR=/data \
-    LOOM_DB_PATH=/data/loom.sqlite3 \
-    LOOM_CONFIGS_DIR=/data/configs \
-    LOOM_FIXTURES_DIR=/app/sample
+    KNOTLORE_DB_PATH=/data/knotlore.sqlite3 \
+    KNOTLORE_CONFIGS_DIR=/data/configs \
+    KNOTLORE_FIXTURES_DIR=/app/sample
 
 USER knotlore
 EXPOSE 8000
