@@ -1,0 +1,64 @@
+manifest_version: 1
+id: oracle
+label: Oracle
+description: >-
+  Read-only access to one Oracle database: table and view columns, view DDL,
+  constraints, indexes, PL/SQL source, dependencies, invalid objects, and a
+  row-capped execute_query for SELECTs. It connects as one shared database
+  user, so anyone who can reach the server reads as that user: give it a
+  read-only user with only the grants it needs (sql/db_setup.sql), which is
+  the real limit on what it can see. Oracle 12.1+ works out of the box;
+  Oracle 11g needs Oracle Instant Client and ORACLE_CLIENT_LIB_DIR.
+tier: example
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "oracle_mcp"]
+  port: 8769
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - key: ORACLE_HOST
+    label: Database host (defaults to localhost)
+    secret: false
+    placeholder: db.example.test
+  - key: ORACLE_PORT
+    label: Database port
+    secret: false
+    placeholder: "1521"
+  - key: ORACLE_SERVICE
+    label: Service name (or set SID)
+    secret: false
+    placeholder: ORCLPDB1
+  - key: ORACLE_SID
+    label: SID (if there's no service name)
+    secret: false
+    placeholder: XE
+  - key: ORACLE_USER
+    label: Read-only database user
+    secret: false
+    required: true
+    placeholder: mcp_reader
+  - key: ORACLE_PASSWORD
+    label: Password
+    secret: true
+    required: true
+  - key: ORACLE_CLIENT_LIB_DIR
+    label: Instant Client directory (thick mode; needed for Oracle 11g)
+    secret: false
+    placeholder: /opt/oracle/instantclient_21_13
+  - key: ORACLE_DEFAULT_SCHEMA
+    label: Default schema (defaults to the user)
+    secret: false
+    placeholder: SALES
+  - key: ORACLE_ALLOWED_SCHEMAS
+    label: Schemas the metadata tools may show (comma-separated)
+    secret: false
+    placeholder: SALES,SALES_REF
+  - key: ORACLE_ENABLE_EXECUTE_QUERY
+    label: Offer execute_query (read-only SELECTs)
+    secret: false
+    placeholder: "true"
+  - key: ORACLE_MAX_ROWS
+    label: Most rows execute_query returns
+    secret: false
+    placeholder: "200"
