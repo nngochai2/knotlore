@@ -16,7 +16,7 @@ export function TopNav() {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
       <div className="flex h-14 items-center gap-8 px-6">
-        <span className="text-sm font-bold tracking-tight text-[var(--ink)]">Loom</span>
+        <span className="text-sm font-bold tracking-tight text-[var(--ink)]">Knotlore</span>
         <nav className="flex h-full gap-1">
           {TABS.map((tab) => (
             <NavLink

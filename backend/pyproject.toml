@@ -1,7 +1,7 @@
 [project]
-name = "loom-backend"
+name = "knotlore-backend"
 version = "0.1.0"
-description = "Loom backend: document/vault ingestion pipeline into Neo4j and ChromaDB"
+description = "Knotlore backend: document/vault ingestion pipeline into Neo4j and ChromaDB"
 requires-python = ">=3.11"
 dependencies = [
     "neo4j>=5.24",

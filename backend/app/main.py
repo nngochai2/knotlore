@@ -1,4 +1,4 @@
-"""Loom's FastAPI app (spec §4.2, §8).
+"""Knotlore's FastAPI app (spec §4.2, §8).
 
     uvicorn app.main:create_app --factory
 
@@ -6,7 +6,7 @@
 each `JobRunner` job writes into, wires the Jobs API router over it, and
 returns the app. It's a factory rather than a bare module-level `app` on
 purpose: a module-level `app = create_app()` would open (and create, if
-missing) the default on-disk `loom.sqlite3` as a side effect of merely
+missing) the default on-disk `knotlore.sqlite3` as a side effect of merely
 *importing* this module — including from `tests/test_api_jobs.py`, which
 needs `create_app` to point at a throwaway `:memory:`/`tmp_path` database
 instead. `ConfigsStore` has the same on-call-not-on-import shape: it
@@ -49,9 +49,9 @@ logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api"
 
-DEFAULT_DB_PATH = os.environ.get("LOOM_DB_PATH", "./loom.sqlite3")
-DEFAULT_CONFIGS_DIR = os.environ.get("LOOM_CONFIGS_DIR", "./configs")
-DEFAULT_FIXTURES_DIR = os.environ.get("LOOM_FIXTURES_DIR", "./tests/fixtures")
+DEFAULT_DB_PATH = os.environ.get("KNOTLORE_DB_PATH", "./knotlore.sqlite3")
+DEFAULT_CONFIGS_DIR = os.environ.get("KNOTLORE_CONFIGS_DIR", "./configs")
+DEFAULT_FIXTURES_DIR = os.environ.get("KNOTLORE_FIXTURES_DIR", "./tests/fixtures")
 
 
 def plugin_dirs_from_env(env: Mapping[str, str]) -> list[Path]:
@@ -128,7 +128,7 @@ def create_app(
         finally:
             supervisor.shutdown()
 
-    app = FastAPI(title="Loom", lifespan=lifespan)
+    app = FastAPI(title="Knotlore", lifespan=lifespan)
 
     @app.get(f"{API_PREFIX}/health", tags=["health"])
     async def health() -> dict[str, str]:

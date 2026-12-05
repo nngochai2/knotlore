@@ -94,7 +94,7 @@ def test_corrections_action_is_constrained_to_known_values(conn: sqlite3.Connect
 
 
 def test_connect_is_idempotent_across_repeated_calls(tmp_path):
-    db_path = tmp_path / "loom.sqlite3"
+    db_path = tmp_path / "knotlore.sqlite3"
     connect(str(db_path)).close()
     conn2 = connect(str(db_path))  # must not error re-creating existing tables
     conn2.execute(

@@ -23,4 +23,4 @@ This narrows ADR-0001, it does not overturn it: regex remains the required, dete
 - `pipeline/rules/schema.py`'s JSON Schema needs a new `context.prose_extraction` sub-schema (implementation-time work, not part of this scoping decision).
 - ADR-0007's golden-fixture parity gate is unaffected — it still governs the regex path only. See ADR-0021 for the LLM path's own, differently-shaped test gate.
 - See ADR-0019 (how the LLM is served), ADR-0020 (re-extraction triggering), ADR-0021 (testing), ADR-0022 (failure handling) for how this path actually behaves at runtime.
-- `loom-spec.md` needed updating in several places that flatly stated extraction is non-LLM (see the same commit/session) — those statements now describe the regex path specifically, not the whole pipeline.
+- `knotlore-spec.md` needed updating in several places that flatly stated extraction is non-LLM (see the same commit/session) — those statements now describe the regex path specifically, not the whole pipeline.

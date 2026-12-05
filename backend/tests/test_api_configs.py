@@ -85,7 +85,7 @@ def test_get_config_returns_data_and_json_schema(tmp_path):
     assert resp.status_code == 200
     body = resp.json()
     assert body["data"]["node_label"] == "REQUIREMENT"
-    assert body["json_schema"]["title"] == "Loom docx parsing rule file"
+    assert body["json_schema"]["title"] == "Knotlore docx parsing rule file"
 
 
 def test_get_config_404s_for_unknown_id(tmp_path):
