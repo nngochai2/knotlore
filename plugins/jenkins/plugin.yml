@@ -1,0 +1,44 @@
+manifest_version: 1
+id: jenkins
+label: Jenkins
+description: >-
+  Jobs, builds, console logs, test results, artifacts, the queue, nodes and
+  views on one Jenkins controller. It stores no Jenkins credentials: each
+  user's AI assistant sends its own "Authorization: Basic
+  base64(user:api_token)" header, so every call runs with that user's
+  Jenkins permissions. Read-only unless JENKINS_ALLOW_WRITES is true, which
+  adds tools that trigger, stop and delete builds and create, change and
+  delete jobs, take nodes offline and restart Jenkins (ADR-0041).
+tier: example
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "jenkins_mcp"]
+  port: 8768
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - key: JENKINS_URL
+    label: Jenkins base URL
+    secret: false
+    required: true
+    placeholder: https://ci.example.test/jenkins
+  - key: JENKINS_SSL_VERIFY
+    label: Verify Jenkins' TLS certificate
+    secret: false
+    placeholder: "true"
+  - key: JENKINS_TIMEOUT
+    label: Request timeout (seconds)
+    secret: false
+    placeholder: "30"
+  - key: JENKINS_ALLOW_WRITES
+    label: Allow write tools (trigger, delete, restart...)
+    secret: false
+    placeholder: "false"
+  - key: JENKINS_ALLOW_TOOLS
+    label: Only these tools (comma-separated)
+    secret: false
+    placeholder: jenkins_get_job_status,jenkins_get_console_log
+  - key: JENKINS_BLOCK_TOOLS
+    label: Never these tools (comma-separated)
+    secret: false
+    placeholder: jenkins_delete_job,jenkins_safe_restart
