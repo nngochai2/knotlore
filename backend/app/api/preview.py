@@ -31,8 +31,8 @@ from tempfile import TemporaryDirectory
 from typing import Any, Callable
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
 
+from app.api._models import ResponseModel
 from app.configs.store import ConfigNotFoundError, ConfigsStore
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import CONFIG_FROM_DICT, SOURCES
@@ -63,7 +63,7 @@ _UPLOAD_EXTENSION_BY_SOURCE_TYPE: dict[str, str] = {
 }
 
 
-class EntityOut(BaseModel):
+class EntityOut(ResponseModel):
     id: str
     type: str
     name: str
@@ -72,7 +72,7 @@ class EntityOut(BaseModel):
     properties: dict[str, Any] = {}
 
 
-class RelationshipOut(BaseModel):
+class RelationshipOut(ResponseModel):
     from_id: str
     to_id: str
     type: str
@@ -81,7 +81,7 @@ class RelationshipOut(BaseModel):
     properties: dict[str, Any] = {}
 
 
-class ExtractionResultOut(BaseModel):
+class ExtractionResultOut(ResponseModel):
     doc_id: str
     content_hash: str
     entities: list[EntityOut]

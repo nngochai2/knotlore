@@ -26,10 +26,12 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
 from app.configs.store import ConfigsStore, InvalidConfigIdError
 from app.jobs.runner import JobRunner
-from app.jobs.store import JobRow
+from app.jobs.store import JobRow, JobStatusValue
+from app.pipeline.types import DocOutcome
 
 
 class CreateJobRequest(BaseModel):
@@ -37,30 +39,30 @@ class CreateJobRequest(BaseModel):
     config_id: str
 
 
-class CreateJobResponse(BaseModel):
+class CreateJobResponse(ResponseModel):
     job_id: str
 
 
-class DocStatusOut(BaseModel):
+class DocStatusOut(ResponseModel):
     doc_id: str
-    outcome: str
+    outcome: DocOutcome
     error: str | None = None
     warning: str | None = None
 
 
-class OrphanFlagOut(BaseModel):
+class OrphanFlagOut(ResponseModel):
     edge_id: str
     reason: str
 
 
-class JobOut(BaseModel):
+class JobOut(ResponseModel):
     id: str
     instance_id: str
     source_type: str
     source_path: str
     sinks: list[str]
     config_id: str
-    status: str
+    status: JobStatusValue
     progress: float
     doc_statuses: list[DocStatusOut]
     orphans: list[OrphanFlagOut]
@@ -69,7 +71,7 @@ class JobOut(BaseModel):
     updated_at: str
 
 
-class JobListResponse(BaseModel):
+class JobListResponse(ResponseModel):
     jobs: list[JobOut]
     total: int
     limit: int

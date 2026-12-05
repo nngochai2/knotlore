@@ -421,8 +421,8 @@ function RegisterDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
         id: form.id.trim(),
         label: form.label.trim(),
         url: form.url.trim(),
-        description: form.description.trim() || undefined,
-        health_url: form.health_url.trim() || undefined,
+        description: form.description.trim(),
+        health_url: form.health_url.trim() || null,
       }),
     onSuccess: () => {
       toast({ title: "Server registered" });

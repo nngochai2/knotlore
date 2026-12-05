@@ -14,3 +14,8 @@ NAA's UI is one large hand-written `index.html` plus one large `app.js` calling 
 ## Consequences
 - CI gains a frontend job: generate client → typecheck → lint → build. A stale generated client fails the build.
 - The built frontend is served by the FastAPI backend, so the product deploys as one service (ADR-0034).
+
+## Amendment (2026-12-05, #34)
+- **Tool:** `openapi-typescript` generates `frontend/src/api/schema.d.ts` from the schema, and `openapi-fetch` is the typed client (`src/api/http.ts`). The `api/*.ts` modules keep their function names as thin wrappers, and pages keep their own TanStack Query hooks. `unwrap()` turns a failed call into a thrown `ApiError`. `openapi-typescript` declares a TypeScript 5 peer, so `package.json` overrides it to the project's TypeScript 6.
+- **The schema is committed.** `backend/scripts/export_openapi.py` writes `create_app().openapi()` to `frontend/openapi.json` without serving anything or needing Neo4j. `npm run gen:api` turns it into `schema.d.ts`. Both files are committed, and the CI `frontend` job regenerates them and fails on any diff, then typechecks, lints and builds.
+- **Response models derive from `app/api/_models.ResponseModel`.** It marks fields that have defaults as required in response schemas, because a response always contains them. Request models keep their optional fields.

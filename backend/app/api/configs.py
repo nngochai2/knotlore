@@ -21,6 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api._models import ResponseModel
 from app.configs.store import (
     ConfigAlreadyExistsError,
     ConfigDetail,
@@ -32,13 +33,13 @@ from app.configs.store import (
 )
 
 
-class ConfigSummaryOut(BaseModel):
+class ConfigSummaryOut(ResponseModel):
     id: str
     source_type: str
     title: str
 
 
-class ConfigDetailOut(BaseModel):
+class ConfigDetailOut(ResponseModel):
     id: str
     source_type: str
     title: str
@@ -46,7 +47,7 @@ class ConfigDetailOut(BaseModel):
     json_schema: dict[str, Any]
 
 
-class ConfigListResponse(BaseModel):
+class ConfigListResponse(ResponseModel):
     configs: list[ConfigSummaryOut]
 
 

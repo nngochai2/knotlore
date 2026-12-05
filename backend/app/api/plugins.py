@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 
+from app.api._models import ResponseModel
 from app.plugins.catalog import NotExternalError, PluginCatalog, PluginEntry
 from app.plugins.credentials import CredentialStore, InvalidCredentialsError
 from app.plugins.store import DuplicateRegistrationError, Registration
@@ -39,7 +40,7 @@ TierOut = Literal["core", "maintained", "example"]
 KindOut = Literal["local", "unmanaged", "external"]
 
 
-class PluginOut(BaseModel):
+class PluginOut(ResponseModel):
     id: str
     label: str
     description: str
@@ -55,7 +56,7 @@ class PluginOut(BaseModel):
     missing_credentials: list[str] = Field(default_factory=list)
 
 
-class CredentialOut(BaseModel):
+class CredentialOut(ResponseModel):
     key: str
     label: str
     secret: bool
@@ -69,12 +70,12 @@ class PluginDetailOut(PluginOut):
     credentials: list[CredentialOut] = Field(default_factory=list)
 
 
-class ManifestErrorOut(BaseModel):
+class ManifestErrorOut(ResponseModel):
     path: str
     message: str
 
 
-class PluginListOut(BaseModel):
+class PluginListOut(ResponseModel):
     plugins: list[PluginOut]
     errors: list[ManifestErrorOut]
     bind: str = Field(description="the address local plugins bind to (KNOTLORE_BIND)")

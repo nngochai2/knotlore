@@ -1,8 +1,17 @@
-/** Thin fetch wrapper over the FastAPI backend (spec §8), shared by every
- * `api/*.ts` domain module. The backend serves its API under `/api`
- * (ADR-0040); in dev the Vite proxy forwards `/api` to it unchanged. */
+/** The typed API client every `api/*.ts` domain module uses (ADR-0033,
+ * #34). Its types are generated from the backend's OpenAPI schema
+ * (`openapi.json` → `schema.d.ts`, via `npm run gen:api`); never edit
+ * `schema.d.ts` by hand. CI regenerates both and fails if they're stale.
+ *
+ * The schema's paths already carry the `/api` prefix (ADR-0040); in dev the
+ * Vite proxy forwards `/api` to the backend unchanged. */
+import createClient from "openapi-fetch";
 
-const BASE_URL = "/api";
+import type { components, paths } from "@/api/schema";
+
+export type Schemas = components["schemas"];
+
+export const api = createClient<paths>();
 
 export class ApiError extends Error {
   status: number;
@@ -25,15 +34,15 @@ export function apiErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  if (!res.ok) {
-    const detail = await res.json().catch(() => res.statusText);
-    throw new ApiError(res.status, detail);
+/** The response body of a successful call, or a thrown `ApiError` carrying
+ * FastAPI's error body, so TanStack Query sees failures as errors. */
+export async function unwrap<T>(
+  call: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  const { data, error, response } = await call;
+  if (!response.ok) {
+    // An empty error body arrives as ""; fall back to the status text.
+    throw new ApiError(response.status, error || response.statusText);
   }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  return data as T;
 }
