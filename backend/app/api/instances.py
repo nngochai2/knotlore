@@ -21,9 +21,10 @@ import uuid
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
 from app.jobs.runner import JobRunner
-from app.jobs.store import DuplicateInstanceError, InstanceRow, now_iso
+from app.jobs.store import DuplicateInstanceError, InstanceRow, JobStatusValue, now_iso
 
 _SOURCE_LABELS = {
     "obsidian": "Obsidian vault",
@@ -45,11 +46,11 @@ class CreateInstanceRequest(BaseModel):
     sinks: list[str]
 
 
-class CreateInstanceResponse(BaseModel):
+class CreateInstanceResponse(ResponseModel):
     instance_id: str
 
 
-class InstanceOut(BaseModel):
+class InstanceOut(ResponseModel):
     id: str
     name: str
     source_type: str
@@ -58,12 +59,12 @@ class InstanceOut(BaseModel):
     created_at: str
     updated_at: str
     job_count: int
-    last_status: str | None
+    last_status: JobStatusValue | None
     last_run_at: str | None
     last_config_id: str | None
 
 
-class InstanceListResponse(BaseModel):
+class InstanceListResponse(ResponseModel):
     instances: list[InstanceOut]
 
 

@@ -34,7 +34,14 @@ uv run --locked pytest
 # Frontend
 cd frontend
 npm install
-npx tsc -b --noEmit && npx oxlint && npx vite build
+npm run typecheck && npm run lint && npm run build
+```
+
+**After changing an API route or model**, regenerate the frontend's API client (ADR-0033) and commit both files. CI fails if they're stale:
+
+```bash
+cd backend && python scripts/export_openapi.py ../frontend/openapi.json
+cd ../frontend && npm run gen:api   # writes src/api/schema.d.ts
 ```
 
 `docker compose up -d neo4j` starts a local Neo4j for manual end-to-end runs; `docker compose up` runs the whole quickstart stack, and `uv run scripts/quickstart_check.py` checks it end to end (ADR-0040).

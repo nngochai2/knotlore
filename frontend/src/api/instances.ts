@@ -1,50 +1,27 @@
 /** Instances API (spec §8, ADR-0025/0026). */
-import { request } from "@/api/http";
-import type { JobStatus } from "@/api/jobs";
+import { api, unwrap, type Schemas } from "@/api/http";
 
-export interface Instance {
-  id: string;
-  name: string;
-  source_type: string;
-  source_path: string;
-  sinks: string[];
-  created_at: string;
-  updated_at: string;
-  job_count: number;
-  last_status: JobStatus | null;
-  last_run_at: string | null;
-  last_config_id: string | null;
-}
+export type Instance = Schemas["InstanceOut"];
+export type CreateInstanceRequest = Schemas["CreateInstanceRequest"];
 
-export interface CreateInstanceRequest {
-  name?: string;
-  source_type: string;
-  source_path: string;
-  sinks: string[];
-}
+const byId = (instanceId: string) => ({ params: { path: { instance_id: instanceId } } });
 
 export function listInstances() {
-  return request<{ instances: Instance[] }>("/instances");
+  return unwrap(api.GET("/api/instances"));
 }
 
 export function getInstance(instanceId: string) {
-  return request<Instance>(`/instances/${instanceId}`);
+  return unwrap(api.GET("/api/instances/{instance_id}", byId(instanceId)));
 }
 
 export function createInstance(payload: CreateInstanceRequest) {
-  return request<{ instance_id: string }>("/instances", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return unwrap(api.POST("/api/instances", { body: payload }));
 }
 
 export function renameInstance(instanceId: string, name: string) {
-  return request<Instance>(`/instances/${instanceId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ name }),
-  });
+  return unwrap(api.PATCH("/api/instances/{instance_id}", { ...byId(instanceId), body: { name } }));
 }
 
 export function deleteInstance(instanceId: string) {
-  return request<void>(`/instances/${instanceId}`, { method: "DELETE" });
+  return unwrap(api.DELETE("/api/instances/{instance_id}", byId(instanceId)));
 }
