@@ -17,6 +17,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -141,7 +142,7 @@ class SubprocessLauncher:
 
     def launch(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> Process:
         kwargs: dict[str, object] = {}
-        if os.name == "nt":
+        if sys.platform == "win32":  # a check mypy understands, so each OS type-checks its own branch
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         else:
             kwargs["start_new_session"] = True
