@@ -66,3 +66,12 @@ Where a traceability link came from, recorded as the `via` property on the edge:
 
 ## Unresolved link
 A link a source names that the graph can't follow: a requirement ID that no ingested spec defines, an attachment that matches no ingested document, or a parent/related work item that isn't in the graph. Knowledge MCP answers list them under `unresolved`, with their `via`, rather than dropping them, because a missing link is information. See ADR-0038.
+
+## Plugin
+An MCP server listed on the MCP/Plugins page. A **local** plugin is run by the backend from its [[plugin manifest]]; an **external** plugin is a third-party server registered through the API by URL only, with no [[support tier]]. A local plugin is **unmanaged** when the deployment points the backend at a URL for it (`KNOTLORE_PLUGIN_<ID>_URL`, as the quickstart does for the knowledge MCP): the backend health-checks it but doesn't start or stop it. Not an ingestion source: those go through the internal `SourceAdapter` protocol (ADR-0031). See ADR-0031, ADR-0039.
+
+## Plugin manifest
+A local [[plugin]]'s `plugin.yml`, validated against the versioned JSON Schema (`manifest_version: 1`): identity, [[support tier]], how to run it (`run.command`, `port`, `mcp_path`), an optional health path, and its credential fields. Manifests are read only from disk; the API never accepts a command to run. Formalised from NAA's `meta.yml`. See ADR-0031, ADR-0039.
+
+## Support tier
+How much Knotlore stands behind a [[plugin]]: **core** (the knowledge MCP; ships in the quickstart), **maintained** (Azure DevOps) or **example** (Jira, Git, Jenkins, Oracle; best-effort). External plugins have no tier and show as **third-party**. See ADR-0031, ADR-0035, ADR-0039.

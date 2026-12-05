@@ -23,6 +23,8 @@
   --ok-soft: #e4f4e8;
   --fail: #c1443b;
   --fail-soft: #fbe8e6;
+  --warn: #9a6200;
+  --warn-soft: #fdf1dc;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +43,8 @@
     --ok-soft: #1c3527;
     --fail: #e2695f;
     --fail-soft: #3a2323;
+    --warn: #e0a84a;
+    --warn-soft: #3a2f1c;
   }
 }
 

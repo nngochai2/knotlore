@@ -58,6 +58,8 @@ NEO4J_PASSWORD=... python -m knowledge_mcp    # also KNOTLORE_BIND, KNOTLORE_MCP
 
 Its tools are `find`, `trace_requirement`, `trace_file`, `issue_history`, `get_node` and `graph_overview`. Every link in an answer says where it came from (`via`), and links the sources name but the graph can't follow are listed as `unresolved` ([ADR-0038](docs/adr/0038-knowledge-mcp-server-location-tools-provenance-and-test-seam.md)).
 
+Or let the backend run it: the **MCP / Plugins** page lists every plugin with its support tier (core, maintained, example, or third-party for servers registered by URL), starts and stops the ones Knotlore runs, stores their credentials outside the repository (`KNOTLORE_DATA_DIR`, default `./data`), and shows the URL and snippets to paste into your AI assistant ([ADR-0039](docs/adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md)). The backend runs local plugins with `uv run`, so `uv` must be on its `PATH`.
+
 Or ingest from the CLI without the API or UI:
 
 ```bash
@@ -68,7 +70,7 @@ python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./loom.sqlite3
 ```
 
-Run the checks with `mypy app cli.py` and `pytest` in `backend/`, and `mypy` and `pytest` in `knowledge-mcp/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+Run the checks with `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `pytest` in `plugins/azure-devops/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation
 
@@ -81,7 +83,8 @@ Run the checks with `mypy app cli.py` and `pytest` in `backend/`, and `mypy` and
 ```
 backend/      FastAPI app, ingestion pipeline (sources, rules, sinks), job runner, CLI
 frontend/     React + Vite + TypeScript UI
-knowledge-mcp/ the knowledge MCP server: read-only traceability tools over the graph
+knowledge-mcp/ the knowledge MCP server (the core plugin): read-only traceability tools over the graph
+plugins/      other MCP plugins, one folder each with a plugin.yml, and the manifest's JSON Schema
 kg-schema/    versioned entity/relationship schema, the contract between ingestion and the MCP server
 docs/         spec, ADRs, agent workflow conventions
 ```

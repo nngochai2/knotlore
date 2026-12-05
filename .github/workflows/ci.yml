@@ -76,6 +76,9 @@ jobs:
       - name: Install uv
         run: pip install uv
 
+      - name: Check uv.lock is current (the backend runs this plugin with `uv run`)
+        run: uv lock --check
+
       - name: Install knowledge-mcp package (with dev deps)
         run: uv pip install --system -e ".[dev]"
 
@@ -88,3 +91,29 @@ jobs:
       - name: Build the Docker image
         working-directory: .
         run: docker build -f knowledge-mcp/Dockerfile -t knotlore-knowledge-mcp .
+
+  azure-devops-plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/azure-devops
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      # From the committed uv.lock, as the backend's `uv run` installs it;
+      # fails if the lock is stale (ADR-0039).
+      - name: Install the plugin (with dev deps) from uv.lock
+        run: uv sync --locked --extra dev
+
+      - name: Type-check (mypy)
+        run: uv run --locked mypy
+
+      - name: Test (pytest)
+        run: uv run --locked pytest

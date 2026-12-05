@@ -50,3 +50,7 @@ __pycache__/
 
 # Git Bash crash dumps
 *.stackdump
+
+# plugin credential files and other runtime data (ADR-0039)
+/data/
+/backend/data/

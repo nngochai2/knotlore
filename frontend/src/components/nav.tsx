@@ -1,13 +1,15 @@
 import { NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
-/** Persistent top nav shell (ADR-0013), amended to 4 tabs by ADR-0026.
+/** Persistent top nav shell (ADR-0013), amended to 4 tabs by ADR-0026 and
+ * grown to MCP/Plugins by ADR-0033.
  * Colors match the validated prototype's vB-nav (prototype/loom-ui-flow). */
 const TABS = [
   { to: "/ingest", label: "Ingest" },
   { to: "/rules", label: "Rules" },
   { to: "/graph", label: "Graph" },
   { to: "/instances", label: "Instances" },
+  { to: "/plugins", label: "MCP / Plugins" },
 ];
 
 export function TopNav() {

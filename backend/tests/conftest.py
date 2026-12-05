@@ -10,6 +10,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+# `create_app` would otherwise discover the repo's real plugin manifests and
+# autostart the enabled ones (ADR-0039). Plugin tests pass their own dirs.
+os.environ["KNOTLORE_PLUGIN_DIRS"] = ""
+
 from app.db import neo4j_client  # noqa: E402
 from app.llm import ollama_client  # noqa: E402
 

@@ -1,0 +1,41 @@
+manifest_version: 1
+id: azure-devops
+label: Azure DevOps
+description: >-
+  Live, read-only access to an on-premises Azure DevOps Server: work items,
+  comments, linked items, and attached .docx/.xlsx/.pdf/image files.
+tier: maintained
+transport: streamable-http
+run:
+  command: ["uv", "run", "--project", ".", "python", "-m", "ado_mcp"]
+  port: 8766
+  mcp_path: /mcp
+health_path: /health
+credentials:
+  - key: ADO_BASE_URL
+    label: Collection URL
+    secret: false
+    required: true
+    placeholder: https://ado.example.test/DefaultCollection
+  - key: ADO_PROJECT
+    label: Project
+    secret: false
+    required: true
+    placeholder: MyProject
+  - key: ADO_USERNAME
+    label: Username
+    secret: false
+    required: true
+    placeholder: DOMAIN\user
+  - key: ADO_PASSWORD
+    label: Password
+    secret: true
+    required: true
+  - key: ADO_API_VERSION
+    label: API version
+    secret: false
+    placeholder: "5.0"
+  - key: NO_PROXY
+    label: Hosts that bypass the proxy
+    secret: false
+    placeholder: ado.example.test

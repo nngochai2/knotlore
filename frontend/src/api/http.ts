@@ -15,6 +15,16 @@ export class ApiError extends Error {
   }
 }
 
+/** A readable message for any error a request threw: FastAPI's `detail`
+ * when there is one, otherwise the error's own message. */
+export function apiErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && typeof error.detail === "object" && error.detail && "detail" in error.detail) {
+    const detail = (error.detail as { detail: unknown }).detail;
+    return typeof detail === "string" ? detail : JSON.stringify(detail);
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...init,
