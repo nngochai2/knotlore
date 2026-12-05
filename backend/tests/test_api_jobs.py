@@ -15,15 +15,17 @@ it down when that request returns, orphaning the `asyncio.create_task`
 
 from __future__ import annotations
 
+import tempfile
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Iterator
 
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.pipeline.types import SourceDoc
-from fakes_jobs import ControllableSource, RecordingSink, ScriptedSource, doc
+from fakes_jobs import ControllableSource, RecordingSink, ScriptedSource, doc, write_configs
 
 
 class _NamedSource(ScriptedSource):
@@ -41,9 +43,11 @@ class _NamedSource(ScriptedSource):
 def _client(
     sources: dict[str, tuple[object, object]], sinks: dict[str, object]
 ) -> Iterator[TestClient]:
-    app = create_app(db_path=":memory:", sources=sources, sinks=sinks)  # type: ignore[arg-type]
-    with TestClient(app) as client:
-        yield client
+    with tempfile.TemporaryDirectory() as configs_dir:
+        write_configs(configs_dir, "cfg", "a", "b")
+        app = create_app(db_path=":memory:", configs_dir=configs_dir, sources=sources, sinks=sinks)  # type: ignore[arg-type]
+        with TestClient(app) as client:
+            yield client
 
 
 @contextmanager
@@ -58,7 +62,7 @@ def _single_fake_client(source: object, sink: object) -> Iterator[TestClient]:
 def _poll_until_terminal(client: TestClient, job_id: str, timeout: float = 5.0) -> dict:
     deadline = time.monotonic() + timeout
     while True:
-        body = client.get(f"/jobs/{job_id}").json()
+        body = client.get(f"/api/jobs/{job_id}").json()
         if body["status"] in ("completed", "failed", "cancelled"):
             return body
         if time.monotonic() > deadline:
@@ -77,7 +81,7 @@ def _make_instance(
     instance bookkeeping (that's `test_api_instances.py`), so each call
     just needs a valid id to post jobs against."""
     resp = client.post(
-        "/instances",
+        "/api/instances",
         json={"source_type": source_type, "source_path": source_path, "sinks": sinks or ["dryrun"]},
     )
     assert resp.status_code == 201, resp.text
@@ -90,7 +94,7 @@ def test_post_jobs_returns_a_job_id_observable_through_completion_by_polling():
 
     with _single_fake_client(source, sink) as client:
         instance_id = _make_instance(client)
-        create_resp = client.post("/jobs", json={"instance_id": instance_id, "config_id": "cfg.yml"})
+        create_resp = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"})
         assert create_resp.status_code == 201
         job_id = create_resp.json()["job_id"]
 
@@ -114,7 +118,7 @@ def test_get_job_surfaces_a_degraded_docs_warning_without_marking_it_failed():
 
     with _single_fake_client(source, sink) as client:
         instance_id = _make_instance(client)
-        create_resp = client.post("/jobs", json={"instance_id": instance_id, "config_id": "cfg.yml"})
+        create_resp = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"})
         job_id = create_resp.json()["job_id"]
 
         body = _poll_until_terminal(client, job_id)
@@ -126,23 +130,52 @@ def test_get_job_surfaces_a_degraded_docs_warning_without_marking_it_failed():
     assert status["error"] is None
 
 
+def test_post_jobs_loads_the_config_file_the_id_names():
+    """The UI sends a config *id* (ConfigsStore's file stem); the source's
+    loader must get that config's file, not the bare id."""
+    loaded: list[str] = []
+
+    def loader(path: str) -> None:
+        loaded.append(path)
+
+    with _client(
+        sources={"fake": (lambda config: ScriptedSource([]), loader)}, sinks={"dryrun": lambda: RecordingSink()}
+    ) as client:
+        instance_id = _make_instance(client)
+        job_id = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}).json()["job_id"]
+        status = _poll_until_terminal(client, job_id)
+
+    assert status["status"] == "completed"
+    assert status["config_id"] == "cfg"
+    assert [Path(p).name for p in loaded] == ["cfg.yml"]
+
+
+def test_post_jobs_rejects_unknown_config_id():
+    with _single_fake_client(ScriptedSource([]), RecordingSink()) as client:
+        instance_id = _make_instance(client)
+        resp = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "no-such-config"})
+
+    assert resp.status_code == 404
+    assert "no-such-config" in resp.json()["detail"]
+
+
 def test_post_jobs_rejects_unknown_instance_id():
     with _single_fake_client(ScriptedSource([]), RecordingSink()) as client:
-        resp = client.post("/jobs", json={"instance_id": "does-not-exist", "config_id": "x"})
+        resp = client.post("/api/jobs", json={"instance_id": "does-not-exist", "config_id": "x"})
 
     assert resp.status_code == 404
 
 
 def test_get_job_returns_404_for_unknown_id():
     with _single_fake_client(ScriptedSource([]), RecordingSink()) as client:
-        resp = client.get("/jobs/does-not-exist")
+        resp = client.get("/api/jobs/does-not-exist")
 
     assert resp.status_code == 404
 
 
 def test_cancel_returns_404_for_unknown_id():
     with _single_fake_client(ScriptedSource([]), RecordingSink()) as client:
-        resp = client.post("/jobs/does-not-exist/cancel")
+        resp = client.post("/api/jobs/does-not-exist/cancel")
 
     assert resp.status_code == 404
 
@@ -154,11 +187,11 @@ def test_cancel_stops_a_running_job_and_reflects_cancellation_when_polled():
     with _single_fake_client(source, sink) as client:
         instance_id = _make_instance(client)
         job_id = client.post(
-            "/jobs", json={"instance_id": instance_id, "config_id": "cfg.yml"}
+            "/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}
         ).json()["job_id"]
 
         assert source.started.wait(5)  # doc "a" load() has begun
-        cancel_resp = client.post(f"/jobs/{job_id}/cancel")
+        cancel_resp = client.post(f"/api/jobs/{job_id}/cancel")
         assert cancel_resp.status_code == 200
         source.release.set()  # let doc "a" finish
 
@@ -175,11 +208,11 @@ def test_cancel_on_an_already_completed_job_returns_409():
     with _single_fake_client(source, RecordingSink()) as client:
         instance_id = _make_instance(client)
         job_id = client.post(
-            "/jobs", json={"instance_id": instance_id, "config_id": "cfg.yml"}
+            "/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}
         ).json()["job_id"]
         _poll_until_terminal(client, job_id)
 
-        resp = client.post(f"/jobs/{job_id}/cancel")
+        resp = client.post(f"/api/jobs/{job_id}/cancel")
 
     assert resp.status_code == 409
 
@@ -191,12 +224,12 @@ def test_get_jobs_paginates_history_across_multiple_runs():
         instance_id = _make_instance(client)
         job_ids = []
         for _ in range(3):
-            resp = client.post("/jobs", json={"instance_id": instance_id, "config_id": "cfg.yml"})
+            resp = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"})
             job_ids.append(resp.json()["job_id"])
             _poll_until_terminal(client, job_ids[-1])
 
-        page1 = client.get("/jobs", params={"limit": 2, "offset": 0}).json()
-        page2 = client.get("/jobs", params={"limit": 2, "offset": 2}).json()
+        page1 = client.get("/api/jobs", params={"limit": 2, "offset": 0}).json()
+        page2 = client.get("/api/jobs", params={"limit": 2, "offset": 2}).json()
 
     assert page1["total"] == 3
     assert len(page1["jobs"]) == 2
@@ -215,12 +248,12 @@ def test_get_jobs_filters_by_instance_id():
     with _client(sources=sources, sinks={"dryrun": lambda: sink}) as client:
         instance_a = _make_instance(client, source_type="fake-a", source_path="/vault-a")
         instance_b = _make_instance(client, source_type="fake-b", source_path="/vault-b")
-        job_a = client.post("/jobs", json={"instance_id": instance_a, "config_id": "a.yml"}).json()["job_id"]
+        job_a = client.post("/api/jobs", json={"instance_id": instance_a, "config_id": "a"}).json()["job_id"]
         _poll_until_terminal(client, job_a)
-        job_b = client.post("/jobs", json={"instance_id": instance_b, "config_id": "b.yml"}).json()["job_id"]
+        job_b = client.post("/api/jobs", json={"instance_id": instance_b, "config_id": "b"}).json()["job_id"]
         _poll_until_terminal(client, job_b)
 
-        resp = client.get("/jobs", params={"instance_id": instance_a})
+        resp = client.get("/api/jobs", params={"instance_id": instance_a})
 
     body = resp.json()
     assert body["total"] == 1
@@ -239,12 +272,12 @@ def test_two_jobs_run_back_to_back_do_not_corrupt_each_others_rows():
         instance_b = _make_instance(client, source_type="fake-b", source_path="/vault-b")
 
         job1 = client.post(
-            "/jobs", json={"instance_id": instance_a, "config_id": "a.yml"}
+            "/api/jobs", json={"instance_id": instance_a, "config_id": "a"}
         ).json()["job_id"]
         body1 = _poll_until_terminal(client, job1)
 
         job2 = client.post(
-            "/jobs", json={"instance_id": instance_b, "config_id": "b.yml"}
+            "/api/jobs", json={"instance_id": instance_b, "config_id": "b"}
         ).json()["job_id"]
         body2 = _poll_until_terminal(client, job2)
 

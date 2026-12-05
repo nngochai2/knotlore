@@ -17,8 +17,8 @@ def _copy_ado_config(configs_dir: Path) -> None:
 def test_an_azure_devops_config_is_listed_with_its_source_type_and_schema(tmp_path: Path) -> None:
     _copy_ado_config(tmp_path)
     with _client(str(tmp_path)) as client:
-        listed = client.get("/configs").json()
-        detail = client.get("/configs/sample_ado").json()
+        listed = client.get("/api/configs").json()
+        detail = client.get("/api/configs/sample_ado").json()
 
     assert {"id": "sample_ado", "source_type": "azure_devops", "title": "Sample project"} in listed["configs"]
     assert detail["json_schema"]["title"] == "Azure DevOps Server source config"
@@ -36,7 +36,7 @@ def test_an_invalid_azure_devops_config_is_rejected_with_schema_errors(tmp_path:
         },
     }
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs", json=body)
+        resp = client.post("/api/configs", json=body)
 
     assert resp.status_code == 422
     assert not (tmp_path / "broken.yml").exists()
@@ -45,7 +45,7 @@ def test_an_invalid_azure_devops_config_is_rejected_with_schema_errors(tmp_path:
 def test_preview_runs_a_fixture_work_item_through_the_real_pipeline(tmp_path: Path) -> None:
     _copy_ado_config(tmp_path)
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs/sample_ado/preview", data={"fixture_id": "101"})
+        resp = client.post("/api/configs/sample_ado/preview", data={"fixture_id": "101"})
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -58,7 +58,7 @@ def test_preview_runs_a_fixture_work_item_through_the_real_pipeline(tmp_path: Pa
 def test_preview_of_an_unknown_work_item_is_not_found(tmp_path: Path) -> None:
     _copy_ado_config(tmp_path)
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs/sample_ado/preview", data={"fixture_id": "999"})
+        resp = client.post("/api/configs/sample_ado/preview", data={"fixture_id": "999"})
 
     assert resp.status_code == 404
 
@@ -67,7 +67,7 @@ def test_preview_rejects_an_uploaded_sample(tmp_path: Path) -> None:
     _copy_ado_config(tmp_path)
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs/sample_ado/preview", files={"sample": ("x.json", b"{}", "application/json")}
+            "/api/configs/sample_ado/preview", files={"sample": ("x.json", b"{}", "application/json")}
         )
 
     assert resp.status_code == 422
@@ -77,7 +77,7 @@ def test_preview_rejects_an_uploaded_sample(tmp_path: Path) -> None:
 def test_an_azure_devops_instance_is_catalogued_with_its_project_url(tmp_path: Path) -> None:
     with _client(str(tmp_path)) as client:
         created = client.post(
-            "/instances",
+            "/api/instances",
             json={
                 "source_type": "azure_devops",
                 "source_path": "https://ado.example.test/DefaultCollection/Sample",
@@ -85,7 +85,7 @@ def test_an_azure_devops_instance_is_catalogued_with_its_project_url(tmp_path: P
             },
         )
         assert created.status_code == 201, created.text
-        listed = client.get("/instances").json()
+        listed = client.get("/api/instances").json()
 
     instance = listed["instances"][0]
     assert instance["source_type"] == "azure_devops"

@@ -165,6 +165,12 @@ class ConfigsStore:
             p for p in self._dir.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml")
         )
 
+    def path_for(self, config_id: str) -> Path | None:
+        """The file a config id names, or `None` if there's none. Raises
+        `InvalidConfigIdError` for an id that could never name one (a path,
+        `..`, ...), so callers never open an arbitrary path."""
+        return self._existing_path_for(config_id)
+
     def _existing_path_for(self, config_id: str) -> Path | None:
         _validate_id(config_id)
         for ext in (".yml", ".yaml"):

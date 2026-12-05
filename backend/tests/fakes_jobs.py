@@ -7,6 +7,7 @@ fake registry (the same injectable-registry seam `cli.run_ingest` and
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 from app.pipeline.types import DeleteReport, ExtractionResult, LoadedDoc, SinkReport, SourceDoc
 
@@ -69,3 +70,10 @@ class RecordingSink:
     def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
         self.deletes.append(doc_id)
         return DeleteReport(deleted_count=0)
+
+
+def write_configs(configs_dir: str, *config_ids: str) -> None:
+    """Placeholder config files, so `POST /api/jobs` can resolve these ids
+    (ConfigsStore file stems) to paths. Fake sources ignore the content."""
+    for config_id in config_ids:
+        Path(configs_dir, f"{config_id}.yml").write_text("{}\n", encoding="utf-8")

@@ -259,7 +259,15 @@ class Supervisor:
                     f"port {manifest.run.port} is already in use by a process Knotlore didn't start"
                 )
             env = self._child_env(manifest)
-            argv = self._resolve(manifest.run.command, manifest.folder, env)
+            try:
+                argv = self._resolve(manifest.run.command, manifest.folder, env)
+            except LaunchError as exc:
+                if self._base_env.get("KNOTLORE_IN_CONTAINER") == "1":
+                    raise LaunchError(
+                        f"{exc}. Local plugins can't run inside the Knotlore Docker image, which has no "
+                        "plugin runtimes; run Knotlore outside Docker to use them (ADR-0039)"
+                    ) from exc
+                raise
             try:
                 process = self._launcher.launch(argv, manifest.folder, env)
             except OSError as exc:

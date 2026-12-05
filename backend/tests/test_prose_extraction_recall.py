@@ -11,7 +11,7 @@ exact-match machinery on purpose (ADR-0021's own consequence): the
 assertion semantics are fundamentally different, so folding this into
 that file would blur two gates that need to stay distinguishable.
 
-Needs a real, reachable local Ollama instance (`docker-compose up ollama`
+Needs a real, reachable local Ollama instance (`docker compose --profile llm up -d ollama`
 + the configured model pulled) — skipped otherwise. That's an environment
 precondition specific to this one file, distinct from the disposable-Neo4j
 requirement the rest of the suite sidesteps entirely by writing to fakes
@@ -93,7 +93,7 @@ pytestmark = pytest.mark.skipif(
     not _ollama_reachable(),
     reason=(
         "no reachable local Ollama instance (ADR-0021) -- "
-        "run `docker-compose up ollama` and pull the configured model first"
+        "run `docker compose --profile llm up -d ollama` and pull the configured model first"
     ),
 )
 

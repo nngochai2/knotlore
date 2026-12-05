@@ -47,7 +47,7 @@ def test_get_configs_lists_the_obsidian_and_docx_fixtures(tmp_path):
     (tmp_path / "obsidian_config.yml").write_text(yaml.safe_dump(OBSIDIAN_CONFIG), encoding="utf-8")
 
     with _client(str(tmp_path)) as client:
-        resp = client.get("/configs")
+        resp = client.get("/api/configs")
 
     assert resp.status_code == 200
     by_id = {c["id"]: c for c in resp.json()["configs"]}
@@ -66,7 +66,7 @@ def test_get_configs_lists_the_real_fixture_files_from_earlier_tickets(tmp_path)
     shutil.copy(FIXTURES_DIR / "obsidian_config.yml", tmp_path / "obsidian_config.yml")
 
     with _client(str(tmp_path)) as client:
-        resp = client.get("/configs")
+        resp = client.get("/api/configs")
 
     assert resp.status_code == 200
     by_id = {c["id"]: c for c in resp.json()["configs"]}
@@ -80,7 +80,7 @@ def test_get_config_returns_data_and_json_schema(tmp_path):
     (tmp_path / "br_requirements.yml").write_text(yaml.safe_dump(DOCX_RULE), encoding="utf-8")
 
     with _client(str(tmp_path)) as client:
-        resp = client.get("/configs/br_requirements")
+        resp = client.get("/api/configs/br_requirements")
 
     assert resp.status_code == 200
     body = resp.json()
@@ -90,7 +90,7 @@ def test_get_config_returns_data_and_json_schema(tmp_path):
 
 def test_get_config_404s_for_unknown_id(tmp_path):
     with _client(str(tmp_path)) as client:
-        resp = client.get("/configs/does-not-exist")
+        resp = client.get("/api/configs/does-not-exist")
 
     assert resp.status_code == 404
 
@@ -98,7 +98,7 @@ def test_get_config_404s_for_unknown_id(tmp_path):
 def test_post_configs_creates_a_valid_config(tmp_path):
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs", json={"id": "new_rule", "source_type": "docx", "data": DOCX_RULE}
+            "/api/configs", json={"id": "new_rule", "source_type": "docx", "data": DOCX_RULE}
         )
 
     assert resp.status_code == 201
@@ -110,7 +110,7 @@ def test_post_configs_rejects_docx_rule_missing_id_pattern_no_file_written(tmp_p
     invalid = {"name": "Bad rule", "node_label": "REQUIREMENT"}  # missing id_pattern
 
     with _client(str(tmp_path)) as client:
-        resp = client.post("/configs", json={"id": "bad_rule", "source_type": "docx", "data": invalid})
+        resp = client.post("/api/configs", json={"id": "bad_rule", "source_type": "docx", "data": invalid})
 
     assert resp.status_code == 422
     assert resp.json()["detail"]["errors"]
@@ -120,12 +120,12 @@ def test_post_configs_rejects_docx_rule_missing_id_pattern_no_file_written(tmp_p
 def test_post_configs_rejects_duplicate_id(tmp_path):
     with _client(str(tmp_path)) as client:
         first = client.post(
-            "/configs", json={"id": "dup", "source_type": "docx", "data": DOCX_RULE}
+            "/api/configs", json={"id": "dup", "source_type": "docx", "data": DOCX_RULE}
         )
         assert first.status_code == 201
 
         second = client.post(
-            "/configs", json={"id": "dup", "source_type": "docx", "data": DOCX_RULE}
+            "/api/configs", json={"id": "dup", "source_type": "docx", "data": DOCX_RULE}
         )
 
     assert second.status_code == 409
@@ -134,7 +134,7 @@ def test_post_configs_rejects_duplicate_id(tmp_path):
 def test_post_configs_rejects_unsafe_id(tmp_path):
     with _client(str(tmp_path)) as client:
         resp = client.post(
-            "/configs", json={"id": "../escape", "source_type": "docx", "data": DOCX_RULE}
+            "/api/configs", json={"id": "../escape", "source_type": "docx", "data": DOCX_RULE}
         )
 
     assert resp.status_code == 422
@@ -145,17 +145,17 @@ def test_put_configs_updates_in_place_and_get_reflects_the_change(tmp_path):
     edited = {**DOCX_RULE, "title_from": "first_line"}
 
     with _client(str(tmp_path)) as client:
-        put_resp = client.put("/configs/br_requirements", json={"data": edited})
+        put_resp = client.put("/api/configs/br_requirements", json={"data": edited})
         assert put_resp.status_code == 200
 
-        get_resp = client.get("/configs/br_requirements")
+        get_resp = client.get("/api/configs/br_requirements")
 
     assert get_resp.json()["data"]["title_from"] == "first_line"
 
 
 def test_put_configs_404s_for_unknown_id(tmp_path):
     with _client(str(tmp_path)) as client:
-        resp = client.put("/configs/does-not-exist", json={"data": DOCX_RULE})
+        resp = client.put("/api/configs/does-not-exist", json={"data": DOCX_RULE})
 
     assert resp.status_code == 404
 
@@ -165,7 +165,7 @@ def test_put_configs_rejects_invalid_edit(tmp_path):
 
     with _client(str(tmp_path)) as client:
         resp = client.put(
-            "/configs/br_requirements", json={"data": {"name": "missing required fields"}}
+            "/api/configs/br_requirements", json={"data": {"name": "missing required fields"}}
         )
 
     assert resp.status_code == 422
@@ -176,11 +176,11 @@ def test_load_then_unchanged_save_round_trips_via_the_api(tmp_path):
     (tmp_path / "obsidian_config.yml").write_text(yaml.safe_dump(OBSIDIAN_CONFIG), encoding="utf-8")
 
     with _client(str(tmp_path)) as client:
-        loaded = client.get("/configs/obsidian_config").json()
+        loaded = client.get("/api/configs/obsidian_config").json()
 
-        put_resp = client.put("/configs/obsidian_config", json={"data": loaded["data"]})
+        put_resp = client.put("/api/configs/obsidian_config", json={"data": loaded["data"]})
         assert put_resp.status_code == 200
 
-        reloaded = client.get("/configs/obsidian_config").json()
+        reloaded = client.get("/api/configs/obsidian_config").json()
 
     assert reloaded["data"] == loaded["data"]

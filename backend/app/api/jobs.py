@@ -12,11 +12,13 @@ corporate proxy environment).
 source/sink fields — `source_type`/`source_path`/`sinks` are resolved from
 the instance here, then forwarded to `JobRunner.start`, so `JobRunner`
 itself stays about run mechanics rather than instance bookkeeping.
+`config_id` is a `ConfigsStore` id (a file stem, as the UI lists them):
+it's resolved to its file here, and an unknown id is a 404.
 
 `create_jobs_router` takes a `JobRunner` rather than reaching for global
 state, so tests can wire a fake source/sink registry through it exactly
 like `cli.run_ingest` does — `runner.instances` (ADR-0025) is the same
-seam, so this router needs nothing beyond the one `JobRunner`.
+seam.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.api._registry_validation import validate_source_and_sinks
+from app.configs.store import ConfigsStore, InvalidConfigIdError
 from app.jobs.runner import JobRunner
 from app.jobs.store import JobRow
 
@@ -96,7 +99,7 @@ def _to_job_out(row: JobRow) -> JobOut:
     )
 
 
-def create_jobs_router(runner: JobRunner) -> APIRouter:
+def create_jobs_router(runner: JobRunner, configs: ConfigsStore) -> APIRouter:
     router = APIRouter(prefix="/jobs", tags=["jobs"])
 
     @router.post("", response_model=CreateJobResponse, status_code=201)
@@ -105,6 +108,13 @@ def create_jobs_router(runner: JobRunner) -> APIRouter:
         if instance is None:
             raise HTTPException(404, f"Instance not found: {payload.instance_id!r}")
         validate_source_and_sinks(runner.sources, runner.sinks, instance.source_type, instance.sinks)
+        not_found = HTTPException(404, f"Config not found: {payload.config_id!r}")
+        try:
+            config_path = configs.path_for(payload.config_id)
+        except InvalidConfigIdError as exc:
+            raise not_found from exc
+        if config_path is None:
+            raise not_found
 
         job_id = await runner.start(
             instance_id=instance.id,
@@ -112,6 +122,7 @@ def create_jobs_router(runner: JobRunner) -> APIRouter:
             source_path=instance.source_path,
             sink_types=instance.sinks,
             config_id=payload.config_id,
+            config_path=str(config_path),
         )
         return CreateJobResponse(job_id=job_id)
 
