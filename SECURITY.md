@@ -15,7 +15,7 @@ Include what you found, the affected component (backend API, knowledge MCP serve
 Knotlore is designed for a **trusted network** ([ADR-0032](docs/adr/0032-trusted-network-deployment-localhost-default.md)):
 
 - The web UI, the API and the MCP endpoints have **no authentication** in v0.1.
-- From v0.1, every service binds to `127.0.0.1` by default, and exposing it to a network is an explicit operator choice. (The current development `docker-compose.yml` still publishes Neo4j's and Ollama's ports on all interfaces; #35 changes that.)
+- Every service binds to `127.0.0.1` by default, and `docker-compose.yml` publishes every port on the host's loopback. Exposing it to a network is an explicit operator choice (`KNOTLORE_BIND=0.0.0.0`); change `NEO4J_PASSWORD` from its default first.
 
 So "an unauthenticated user on the same network can read the graph" is expected behaviour, not a vulnerability. Reports that break the localhost-by-default guarantee, leak credentials (tracker tokens, database passwords), or let a document or tracker item trigger code execution or injection are very welcome.
 

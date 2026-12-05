@@ -1,0 +1,18 @@
+# Both images build from the repo root (backend/Dockerfile,
+# knowledge-mcp/Dockerfile). Keep local environments and build output out
+# of the context: they're large, and they're platform-specific.
+.git
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.egg-info
+**/.mypy_cache
+**/.pytest_cache
+frontend/dist
+.playwright-mcp
+**/*.sqlite3
+/data
+backend/data
+**/*.stackdump
+**/.env
+**/*.env

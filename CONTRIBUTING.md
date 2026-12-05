@@ -36,7 +36,7 @@ npm install
 npx tsc -b --noEmit && npx oxlint && npx vite build
 ```
 
-`docker compose up -d` starts a local Neo4j for manual end-to-end runs.
+`docker compose up -d neo4j` starts a local Neo4j for manual end-to-end runs; `docker compose up` runs the whole quickstart stack, and `uv run scripts/quickstart_check.py` checks it end to end (ADR-0040).
 
 Tests marked `neo4j` need a **throwaway** Neo4j, because each test deletes everything in it. They skip locally without one, and CI runs them against a service container. To run them:
 
