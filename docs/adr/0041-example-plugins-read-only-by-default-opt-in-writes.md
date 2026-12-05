@@ -16,11 +16,12 @@ Resolved in a `/grilling` session on 2026-12-05.
 
 ## Decision
 - **Read-only by default.** A plugin with write tools lists and runs only its read tools unless its `<PREFIX>_ALLOW_WRITES` setting is `true` (`GIT_ALLOW_WRITES`, `JENKINS_ALLOW_WRITES`, `JIRA_ALLOW_WRITES`). It's an ordinary non-secret credential field in the plugin's manifest, so turning writes on is a deliberate act on the MCP/Plugins page. A write tool called while writes are off returns an error that names the setting.
-- **Every tool carries MCP annotations.** Read tools get `readOnlyHint: true`. Write tools get `readOnlyHint: false`, and those that delete or can't be undone (deleting issues, jobs and builds, merging, restarting) also get `destructiveHint: true`, so clients can ask before running them.
+- **Every tool carries MCP annotations.** Read tools get `readOnlyHint: true`. Write tools get `readOnlyHint: false`, and those that delete or can't be undone (deleting issues, jobs and builds, merging, replacing a job's config, stopping or replaying a build, quiet-down, restarting) also get `destructiveHint: true`, so clients can ask before running them.
+- **Jenkins authenticates each caller.** It stores no Jenkins credentials: every `/mcp` request carries the caller's own `Authorization` header, which is forwarded to Jenkins, and a request without one gets 401. So Jenkins writes are attributed to the user who made them and limited by their Jenkins permissions. The write gate still applies, against accidents rather than impersonation, and NAA's `JENKINS_ALLOW_TOOLS`/`JENKINS_BLOCK_TOOLS` lists narrow it further. Showing the header in the Connect dialog is #50.
 - **Oracle stays read-only.** Its `execute_query` accepts a single SELECT only, as fixed by NAA #44.
 - **Each example plugin stands alone:** its own `pyproject.toml`, `uv.lock`, tests, `mypy --strict` and CI job, with the same Streamable HTTP + `/health` shape as `plugins/azure-devops/`. There's no shared plugin library.
 - **Ports:** git 8767, jenkins 8768, oracle 8769, jira 8770.
 
 ## Consequences
 - An operator who wants an assistant to merge or trigger builds sets one field and restarts the plugin. Nobody gets write access by accident.
-- Per-user attribution for writes is still missing: whoever reaches the port acts as the token's owner. That's ADR-0032's revisit trigger, and it's now documented next to the setting.
+- Per-user attribution for writes is still missing for the plugins that hold a token (Git, Jira): whoever reaches the port acts as the token's owner. Jenkins already has it. That's ADR-0032's revisit trigger, and it's now documented next to the setting.
