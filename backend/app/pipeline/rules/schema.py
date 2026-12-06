@@ -78,7 +78,7 @@ PROSE_EXTRACTION_SCHEMA: dict[str, Any] = {
 
 RULE_FILE_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "Loom docx parsing rule file",
+    "title": "Knotlore docx parsing rule file",
     "type": "object",
     "required": ["name", "node_label", "id_pattern"],
     "properties": {

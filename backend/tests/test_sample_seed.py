@@ -25,7 +25,7 @@ from fakes_jobs import RecordingSink
 @contextmanager
 def _client(tmp_path: Path, *, seed: bool) -> Iterator[TestClient]:
     app = create_app(
-        db_path=str(tmp_path / "loom.sqlite3"),
+        db_path=str(tmp_path / "knotlore.sqlite3"),
         configs_dir=str(tmp_path / "configs"),
         sinks={"neo4j": lambda: RecordingSink()},
         plugin_dirs=[],
@@ -117,7 +117,7 @@ def test_a_broken_sample_seeds_nothing_and_the_backend_still_starts(tmp_path: Pa
     """A missing config fails the seed before any Instance exists, so the
     catalog stays empty and the next start tries again."""
     app = create_app(
-        db_path=str(tmp_path / "loom.sqlite3"),
+        db_path=str(tmp_path / "knotlore.sqlite3"),
         configs_dir=str(tmp_path / "configs"),
         sinks={"neo4j": lambda: RecordingSink()},
         plugin_dirs=[],

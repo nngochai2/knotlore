@@ -5,7 +5,7 @@ Thanks for your interest. Knotlore is maintained by one person in a few hours a 
 ## Before you start
 
 - **Open or find an issue first.** Issues are triaged with five labels ([`docs/agents/triage-labels.md`](docs/agents/triage-labels.md)). Issues labelled `ready-for-human` or `ready-for-agent` are ready to pick up. Anything still `needs-triage` may change shape, so comment before you start on one.
-- **Read the decisions.** The spec is [`docs/loom-spec.md`](docs/loom-spec.md), and each architectural decision is an ADR in [`docs/adr/`](docs/adr/). Domain terms are defined in [`CONTEXT.md`](CONTEXT.md). A change that contradicts an accepted ADR needs a new ADR, not just a PR.
+- **Read the decisions.** The spec is [`docs/knotlore-spec.md`](docs/knotlore-spec.md), and each architectural decision is an ADR in [`docs/adr/`](docs/adr/). Domain terms are defined in [`CONTEXT.md`](CONTEXT.md). A change that contradicts an accepted ADR needs a new ADR, not just a PR.
 - **Scope.** Feature requests are judged against the requirements-traceability use case ([ADR-0027](docs/adr/0027-product-positioning-knotlore.md)). Some things are ruled out on purpose: a code graph (ADR-0029), a general-purpose MCP hub (ADR-0028), and LLM-based extraction in the core path (ADR-0027).
 
 ## Development setup

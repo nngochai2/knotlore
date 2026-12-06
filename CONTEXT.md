@@ -1,6 +1,6 @@
-# Loom — Domain Glossary
+# Knotlore — Domain Glossary
 
-Terms sharpened during the [[grill-with-docs]] session against `docs/loom-spec.md` and NAA's real source (`D:\Cloned Projects\NAA`). See `docs/adr/` for the decisions behind these definitions.
+Terms sharpened during the [[grill-with-docs]] session against `docs/knotlore-spec.md` and NAA's real source (`D:\Cloned Projects\NAA`). See `docs/adr/` for the decisions behind these definitions.
 
 ## Rule file
 A YAML file, source of truth on disk, defining how to extract structured items from one document source (e.g. docx table rows). Real shape (lifted from NAA's `parsing-rules/br_requirements.yml`, see ADR-0001):

@@ -1,8 +1,8 @@
-# Knotlore (repo: `loom`) — Project Specification
+# Knotlore — Project Specification
 
 > **Audience:** Claude Code (implementation agent) and human reviewers.
 > **Status:** v1.1 — amended for the Knotlore v0.1 scope (ADR-0027–0036). v1.0 was the Loom write-path spec.
-> **Product name:** **Knotlore** — *give your AI assistant the requirements and history your code doesn't contain* ([ADR-0027](adr/0027-product-positioning-knotlore.md)). "Loom" remains the repo and module name until the rename (#36); this spec says "Loom" where it means the existing code.
+> **Product name:** **Knotlore** — *give your AI assistant the requirements and history your code doesn't contain* ([ADR-0027](adr/0027-product-positioning-knotlore.md)). "Loom" was the working name of the write path. The product, repo, package and settings were renamed in #36; where this spec still says "Loom", read it as Knotlore's ingestion side.
 
 ---
 

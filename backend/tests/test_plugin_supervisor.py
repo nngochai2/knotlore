@@ -115,7 +115,7 @@ def env(tmp_path: Path) -> dict[str, object]:
         credentials=creds,
         store=store,
         bind="127.0.0.1",
-        base_env={"PATH": "/usr/bin", "SystemRoot": "C:\\Windows", "LOOM_ADO_PAT": "backend-secret", "UV_CACHE_DIR": "/c"},
+        base_env={"PATH": "/usr/bin", "SystemRoot": "C:\\Windows", "KNOTLORE_ADO_PAT": "backend-secret", "UV_CACHE_DIR": "/c"},
         clock=clock,
     )
     return {"launcher": launcher, "prober": prober, "clock": clock, "creds": creds, "store": store, "sup": sup}
@@ -142,7 +142,7 @@ def test_start_launches_from_the_plugin_folder_with_an_allowlisted_env(env, tmp_
     assert child_env["PATH"] == "/usr/bin"
     assert child_env["SystemRoot"] == "C:\\Windows"
     assert child_env["UV_CACHE_DIR"] == "/c"
-    assert "LOOM_ADO_PAT" not in child_env
+    assert "KNOTLORE_ADO_PAT" not in child_env
     assert env["store"].enabled("demo") is True
 
 

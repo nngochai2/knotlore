@@ -34,9 +34,9 @@ def main(argv: list[str]) -> None:
     # The app keeps its SQLite file open; on Windows the scratch dir then
     # cannot be removed, which is harmless.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-        os.environ["LOOM_DB_PATH"] = str(Path(scratch) / "loom.sqlite3")
+        os.environ["KNOTLORE_DB_PATH"] = str(Path(scratch) / "knotlore.sqlite3")
         os.environ["KNOTLORE_DATA_DIR"] = scratch
-        os.environ["LOOM_CONFIGS_DIR"] = str(Path(scratch) / "configs")
+        os.environ["KNOTLORE_CONFIGS_DIR"] = str(Path(scratch) / "configs")
         sys.path[:0] = [str(BACKEND), str(REPO)]
         from app.main import create_app
 

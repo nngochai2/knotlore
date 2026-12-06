@@ -174,7 +174,7 @@ def test_parse_args_db_defaults_to_none_for_a_one_shot_full_ingest():
 def test_run_ingest_with_db_reports_all_skipped_and_writes_nothing_on_an_unchanged_rerun(tmp_path):
     vault = _write_vault(tmp_path)
     config_path = _write_config(tmp_path)
-    db_path = tmp_path / "loom.sqlite3"
+    db_path = tmp_path / "knotlore.sqlite3"
 
     def _ingest(sink: RecordingSink) -> int:
         args = cli.parse_args(
@@ -238,7 +238,7 @@ def test_run_ingest_reruns_prose_extraction_when_the_configured_model_changes(
     )
     fixtures_dir = Path(__file__).parent / "fixtures"
     config_path = _write_prose_extraction_config(tmp_path)
-    db_path = tmp_path / "loom.sqlite3"
+    db_path = tmp_path / "knotlore.sqlite3"
 
     def _ingest(sink: RecordingSink) -> int:
         args = cli.parse_args(
@@ -296,4 +296,4 @@ def test_run_ingest_without_db_does_not_persist_a_hash_table(tmp_path):
     )
     cli.run_ingest(args, sinks={"neo4j": lambda: sink})
 
-    assert not (tmp_path / "loom.sqlite3").exists()
+    assert not (tmp_path / "knotlore.sqlite3").exists()
