@@ -93,8 +93,8 @@ Serve the graph to an AI assistant with the knowledge MCP server (Streamable HTT
 
 ```bash
 cd knowledge-mcp
-uv venv && uv pip install -e .
-NEO4J_PASSWORD=... python -m knowledge_mcp    # also KNOTLORE_BIND, KNOTLORE_MCP_PORT, NEO4J_URI, NEO4J_USER
+uv sync --locked
+NEO4J_PASSWORD=... uv run --locked python -m knowledge_mcp    # also KNOTLORE_BIND, KNOTLORE_MCP_PORT, NEO4J_URI, NEO4J_USER
 ```
 
 Its tools are `find`, `trace_requirement`, `trace_file`, `issue_history`, `get_node` and `graph_overview`. Every link in an answer says where it came from (`via`), and links the sources name but the graph can't follow are listed as `unresolved` ([ADR-0038](docs/adr/0038-knowledge-mcp-server-location-tools-provenance-and-test-seam.md)).
@@ -111,7 +111,7 @@ python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
-Run the checks with `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+Run the checks with `uv run --locked` in front of `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation
 

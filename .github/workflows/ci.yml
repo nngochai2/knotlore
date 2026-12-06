@@ -77,17 +77,16 @@ jobs:
       - name: Install uv
         run: pip install uv
 
-      - name: Check uv.lock is current (the backend runs this plugin with `uv run`)
-        run: uv lock --check
-
-      - name: Install knowledge-mcp package (with dev deps)
-        run: uv pip install --system -e ".[dev]"
+      # From the committed uv.lock, as the Docker image installs it; fails
+      # if the lock is stale.
+      - name: Install knowledge-mcp (with dev deps) from uv.lock
+        run: uv sync --locked --extra dev
 
       - name: Type-check (mypy)
-        run: mypy
+        run: uv run --locked mypy
 
       - name: Test (pytest)
-        run: pytest
+        run: uv run --locked pytest
 
       - name: Build the Docker image
         working-directory: .

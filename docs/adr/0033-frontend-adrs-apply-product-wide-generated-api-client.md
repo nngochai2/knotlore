@@ -21,4 +21,4 @@ NAA's UI is one large hand-written `index.html` plus one large `app.js` calling 
 - **Response models derive from `app/api/_models.ResponseModel`.** It marks fields that have defaults as required in response schemas, because a response always contains them. Request models keep their optional fields.
 
 ## Amendment (2026-12-06, #56)
-- **The backend is installed from `backend/uv.lock`.** FastAPI and Pydantic releases change the exported schema, so the stale-client check is only stable with locked versions. CI installs the backend with `uv sync --locked`, and the Docker image installs its dependencies the same way. Both fail if the lock is stale.
+- **The backend is installed from `backend/uv.lock`.** FastAPI and Pydantic releases change the exported schema, so the stale-client check is only stable with locked versions. CI installs the backend with `uv sync --locked`, and the Docker image installs its dependencies the same way. Both fail if the lock is stale. The knowledge MCP server (`knowledge-mcp/uv.lock`) is installed the same way in CI and its image.
