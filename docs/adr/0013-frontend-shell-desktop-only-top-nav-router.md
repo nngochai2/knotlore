@@ -14,6 +14,6 @@ Spec §2 already rules out multi-tenancy and treats this as a single-user/small-
 - **react-router**, with real URLs (`/ingest`, `/rules`, `/graph`) rather than in-memory tab state, so refresh/back-button/bookmarking behave normally.
 
 ## Consequences
-- `frontend/src/App.tsx` (or equivalent) owns the router and the persistent top-nav shell; each page component owns its full body below the nav.
+- `frontend/src/App.tsx` (or equivalent) owns the router and the persistent top-nav shell; each page component owns its full body below the nav. Since ADR-0042 the router is a data router (`createBrowserRouter`, the shell as a layout route), so a page can block navigation while it has unsaved edits.
 - No mobile testing/QA pass is required or expected for any frontend ticket.
 - If a future requirement introduces a genuine mobile use case, this ADR should be revisited rather than pages growing ad hoc responsive CSS.
