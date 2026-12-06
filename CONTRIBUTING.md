@@ -15,9 +15,9 @@ Requires Python 3.11+, [`uv`](https://github.com/astral-sh/uv), Node.js 22+ and 
 ```bash
 # Backend
 cd backend
-uv venv && uv pip install -e ".[dev]"
-mypy app cli.py      # strict; must stay clean
-pytest               # tests marked `neo4j` skip unless NEO4J_TEST_URI is set (see below)
+uv sync --locked --extra dev      # from the committed uv.lock
+uv run --locked mypy app cli.py   # strict; must stay clean
+uv run --locked pytest            # tests marked `neo4j` skip unless NEO4J_TEST_URI is set (see below)
 
 # Knowledge MCP server
 cd knowledge-mcp
@@ -37,10 +37,12 @@ npm install
 npm run typecheck && npm run lint && npm run build
 ```
 
+The backend's dependency versions come from `backend/uv.lock`, not the ranges in `pyproject.toml`: FastAPI and Pydantic releases change the exported OpenAPI schema. **After changing a dependency** in `backend/pyproject.toml`, run `uv lock` in `backend/` and commit `uv.lock`. CI and the Docker image install with `--locked`, so they fail if the lock is stale.
+
 **After changing an API route or model**, regenerate the frontend's API client (ADR-0033) and commit both files. CI fails if they're stale:
 
 ```bash
-cd backend && python scripts/export_openapi.py ../frontend/openapi.json
+cd backend && uv run --locked python scripts/export_openapi.py ../frontend/openapi.json
 cd ../frontend && npm run gen:api   # writes src/api/schema.d.ts
 ```
 

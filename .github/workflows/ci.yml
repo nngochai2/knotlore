@@ -40,14 +40,15 @@ jobs:
       - name: Install uv
         run: pip install uv
 
-      - name: Install backend package (with dev deps)
-        run: uv pip install --system -e ".[dev]"
+      # From the committed uv.lock; fails if the lock is stale (#56).
+      - name: Install the backend (with dev deps) from uv.lock
+        run: uv sync --locked --extra dev
 
       - name: Type-check (mypy)
-        run: mypy app cli.py
+        run: uv run --locked mypy app cli.py
 
       - name: Test (pytest)
-        run: pytest
+        run: uv run --locked pytest
 
   knowledge-mcp:
     runs-on: ubuntu-latest
@@ -113,13 +114,15 @@ jobs:
       - name: Install uv
         run: pip install uv
 
-      - name: Install the backend (for its OpenAPI schema)
+      # From uv.lock, so a FastAPI or Pydantic release can't change the
+      # exported schema without a lock change (#56).
+      - name: Install the backend (for its OpenAPI schema) from uv.lock
         working-directory: backend
-        run: uv pip install --system -e .
+        run: uv sync --locked
 
       - name: Export the OpenAPI schema
         working-directory: backend
-        run: python scripts/export_openapi.py ../frontend/openapi.json
+        run: uv run --locked python scripts/export_openapi.py ../frontend/openapi.json
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -132,7 +135,7 @@ jobs:
       - name: The committed schema and client are current
         run: |
           git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts || {
-            echo "::error::The generated API client is stale. Run 'python scripts/export_openapi.py ../frontend/openapi.json' in backend/, then 'npm run gen:api' in frontend/, and commit both files."
+            echo "::error::The generated API client is stale. Run 'uv run --locked python scripts/export_openapi.py ../frontend/openapi.json' in backend/, then 'npm run gen:api' in frontend/, and commit both files."
             exit 1
           }
 
