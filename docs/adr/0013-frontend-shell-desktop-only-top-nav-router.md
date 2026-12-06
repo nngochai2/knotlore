@@ -1,7 +1,7 @@
 # 0013 — Frontend shell: desktop-only, top nav + react-router
 
 ## Status
-Accepted. ADR-0042 (2026-12-06) replaces the Rules page's two-pane layout with a graph-primary one and NVL with Cytoscape.js; desktop-only still holds.
+Accepted. ADR-0042 (2026-12-06) replaces the Rules page's two-pane layout with a graph-primary one and NVL with Cytoscape.js; desktop-only still holds. Amended below (2026-12-06): the router is a data router.
 
 ## Context
 Spec §9 fixes what each of the three pages (Ingest/Rules/Graph) contains but not how a user moves between them or what viewport the layout targets. Issue #10 is the frontend scaffold ticket — whatever it picks becomes load-bearing for #11/#13/#14, built as separate tickets (possibly separate agent sessions) on top of it. Resolved via `/grill-with-docs` before starting #10.
@@ -17,3 +17,6 @@ Spec §2 already rules out multi-tenancy and treats this as a single-user/small-
 - `frontend/src/App.tsx` (or equivalent) owns the router and the persistent top-nav shell; each page component owns its full body below the nav.
 - No mobile testing/QA pass is required or expected for any frontend ticket.
 - If a future requirement introduces a genuine mobile use case, this ADR should be revisited rather than pages growing ad hoc responsive CSS.
+
+## Amendment (2026-12-06)
+- **The router is a data router** (`createBrowserRouter`), with the top nav and `<main>` as a layout route, so a page can block navigation while it has unsaved edits (the Rules page does; ADR-0042's amendment). The URLs are unchanged.

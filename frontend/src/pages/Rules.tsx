@@ -11,7 +11,7 @@
  * sends the unsaved edits, so the graph shows what the form says, not
  * what's on disk. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
 
@@ -116,13 +116,26 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
   const openEntry = entries.find((e) => e.key === openKey) ?? null;
   const graph = useMemo(() => (preview ? toPreviewGraph(preview) : null), [preview]);
 
-  // Closing the tab with unsaved edits asks first.
+  // Leaving with unsaved edits asks first: closing or reloading the tab
+  // (the browser's own prompt), and any in-app navigation away from this
+  // config (top nav, config picker, back/forward).
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    void confirm({
+      title: "Discard unsaved changes?",
+      description: `Your edits to ${saved.title} haven't been saved.`,
+      confirmLabel: "Discard",
+    }).then((leave) => (leave ? blocker.proceed() : blocker.reset()));
+  }, [blocker, confirm, saved.title]);
 
   const samplesQuery = useQuery({ queryKey: ["configs", saved.id, "samples"], queryFn: () => listSamples(saved.id) });
   const samples = samplesQuery.data;
@@ -150,17 +163,9 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
     onError: (error) => toast({ variant: "destructive", title: "Save failed", description: configErrorMessage(error) }),
   });
 
-  const switchConfig = async (id: string) => {
-    if (id === saved.id) return;
-    if (dirty) {
-      const leave = await confirm({
-        title: "Discard unsaved changes?",
-        description: `Your edits to ${saved.title} haven't been saved.`,
-        confirmLabel: "Discard",
-      });
-      if (!leave) return;
-    }
-    navigate(`/rules/${id}`);
+  // With unsaved edits, the blocker above asks before this navigates.
+  const switchConfig = (id: string) => {
+    if (id !== saved.id) navigate(`/rules/${id}`);
   };
 
   const removeRule = async (entry: RailEntry) => {

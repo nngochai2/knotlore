@@ -44,6 +44,9 @@ Resolved in a `/grilling` session on 2026-12-06.
 - **An exception to ADR-0014:** the forms use react-jsonschema-form's markup, not `components/ui`, so `rule-form.css` styles that markup with the theme variables. ADR-0013, ADR-0014, ADR-0017 and ADR-0024 point here.
 - `frontend` gains `cytoscape`, `@rjsf/core`, `@rjsf/utils` and `@rjsf/validator-ajv8`, and Vitest for its pure logic (`npm test`, run in CI). The lazy-loaded Rules chunk is about 270 KB gzipped.
 - The Graph page (#13) should reuse Cytoscape.js and ADR-0017's `edgeStyle`. Spec §9's Graph page section was written in NVL terms; read those as Cytoscape.js equivalents.
-- **Leaving through a top-nav link doesn't ask about unsaved edits.** The app uses `BrowserRouter`, and React Router's navigation blocker needs a data router. Switching config and closing the tab do ask.
+- **Leaving through a top-nav link doesn't ask about unsaved edits** (closed by the amendment below). The app uses `BrowserRouter`, and React Router's navigation blocker needs a data router. Switching config and closing the tab do ask.
 - **Saving rewrites the YAML** with the Configs API's dumper, so comments and quoting in a hand-written file are lost on the first save. The content round-trips; the formatting doesn't. This is spec §7's "byte-stably apart from formatting", made visible.
 - If a schema starts using a 2020-12-only keyword (`$defs`, `prefixItems`, `unevaluated*`, `dependent*`), the forms need ajv's 2020 class.
+
+## Amendment (2026-12-06)
+- **Leaving with unsaved edits now asks first**, wherever the navigation comes from: a top-nav link, the config picker, or back/forward. The Rules page uses React Router's `useBlocker` with the shared confirm dialog (ADR-0016), so `App.tsx` moved from `BrowserRouter` to a data router (`createBrowserRouter`, the top nav as a layout route; ADR-0013 amended). Closing the tab still gets the browser's own prompt.
