@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, RouterProvider, useRouteError } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TopNav } from "@/components/nav";
 import { Toaster } from "@/components/ui/toaster";
@@ -22,6 +22,9 @@ const queryClient = new QueryClient();
 const router = createBrowserRouter([
   {
     element: <Layout />,
+    // An unknown URL or a page that throws keeps the nav, instead of
+    // React Router's bare default error screen.
+    errorElement: <Layout error />,
     children: [
       { path: "/", element: <Navigate to="/ingest" replace /> },
       { path: "/ingest", element: <Ingest /> },
@@ -41,16 +44,23 @@ const router = createBrowserRouter([
   },
 ]);
 
-function Layout() {
+function Layout({ error = false }: { error?: boolean }) {
   return (
     <>
       {/* Desktop-only persistent top nav (ADR-0013), tabs per ADR-0026 and ADR-0033 */}
       <TopNav />
-      <main className="mx-auto max-w-[1180px] px-6 pt-5">
-        <Outlet />
-      </main>
+      <main className="mx-auto max-w-[1180px] px-6 pt-5">{error ? <RouteError /> : <Outlet />}</main>
     </>
   );
+}
+
+function RouteError() {
+  const error = useRouteError();
+  const message =
+    isRouteErrorResponse(error) && error.status === 404
+      ? "There's no page at this address."
+      : `Something went wrong on this page${error instanceof Error ? `: ${error.message}` : "."}`;
+  return <p className="pt-4 text-sm text-[var(--ink-faint)]">{message}</p>;
 }
 
 function App() {
