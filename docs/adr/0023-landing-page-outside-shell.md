@@ -1,7 +1,7 @@
 # 0023 — Landing page: pre-shell entry point, not a fourth nav tab
 
 ## Status
-Accepted
+Accepted. Amended below (2026-12-06, #21) for Knotlore and v0.1.
 
 ## Context
 A landing/home page was proposed: navbar + hero + three cards (Obsidian→Graph, Documents→Graph, Documents→Vector) as an entry point ahead of the Ingest page. This appears to collide with ADR-0013 (persistent top nav with exactly three tabs: Ingest/Rules/Graph) and with spec §9's Ingest page, which is a single form (source picker × sink checkboxes), not three separate destinations. Resolved via `/grilling`.
@@ -17,3 +17,12 @@ A landing/home page was proposed: navbar + hero + three cards (Obsidian→Graph,
 - `frontend/src/pages/Landing.tsx` (or equivalent) is a standalone route, not rendered inside the shell component that owns the Ingest/Rules/Graph nav (ADR-0013's `App.tsx` shell).
 - The Ingest page (issue #10) must accept pre-fill values (source type, sink selection) via route state or query params, since cards navigate into it with choices already made.
 - If a future requirement makes the landing page something users return to mid-session (not just a one-time entry ramp), revisit the "outside the shell" decision rather than bolting a nav link on ad hoc.
+
+## Amendment (2026-12-06, #21)
+Knotlore's positioning (ADR-0027) and the v0.1 scope (ADR-0034) changed what the cards can offer: the vector sink is after v0.1, and v0.1's sources are Obsidian, docx and Azure DevOps (standing in for Jira and git history, which are deferred).
+- **Branding:** the navbar is the "Knotlore" wordmark, as text.
+- **One card per source, worded as what the graph gets from it,** the traceability source first: Azure DevOps project (work items, changesets and the files they changed), Spec documents, Obsidian vault. The graph is the only sink, so the cards don't name it. They live in `frontend/src/lib/landing.ts`, and a test keeps them in step with the source registry.
+- **The cards cover every source × sink combination in v0.1.** The plain link stays ("Or start from a blank form") for when more sources or sinks arrive.
+- **A secondary row for someone who isn't starting an ingestion:** after `docker compose up` the sample project is already ingested, so plain links go to Instances ("See what the sample project ingested") and MCP / Plugins ("Connect your AI assistant").
+- **Not one-time:** `/` always shows the landing page, with nothing stored to skip it, and the shell's "Knotlore" wordmark links back to it.
+- **Pre-fill uses the query parameters Ingest already reads:** `/ingest?source_type=…&sinks=…`.

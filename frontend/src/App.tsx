@@ -1,10 +1,11 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, RouterProvider, useRouteError } from "react-router-dom";
+import { createBrowserRouter, isRouteErrorResponse, Outlet, RouterProvider, useRouteError } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TopNav } from "@/components/nav";
 import { Toaster } from "@/components/ui/toaster";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 import { Ingest } from "@/pages/Ingest";
+import { Landing } from "@/pages/Landing";
 // Lazy: the Rules page brings Cytoscape and react-jsonschema-form, which no
 // other page needs (ADR-0042).
 const Rules = lazy(() => import("@/pages/Rules").then((m) => ({ default: m.Rules })));
@@ -20,13 +21,14 @@ const queryClient = new QueryClient();
 // A data router, so a page can block in-app navigation while it has unsaved
 // edits (useBlocker; the Rules page does, ADR-0042).
 const router = createBrowserRouter([
+  // The shell's layout route comes first: as the root route, it's the one
+  // that shows an unknown URL's error.
   {
     element: <Layout />,
     // An unknown URL or a page that throws keeps the nav, instead of
     // React Router's bare default error screen.
     errorElement: <Layout error />,
     children: [
-      { path: "/", element: <Navigate to="/ingest" replace /> },
       { path: "/ingest", element: <Ingest /> },
       {
         path: "/rules/:configId?",
@@ -42,6 +44,8 @@ const router = createBrowserRouter([
       { path: "/plugins", element: <Plugins /> },
     ],
   },
+  // Outside the shell: no top nav (ADR-0023).
+  { path: "/", element: <Landing />, errorElement: <Layout error /> },
 ]);
 
 function Layout({ error = false }: { error?: boolean }) {

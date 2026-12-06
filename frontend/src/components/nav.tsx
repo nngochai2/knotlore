@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 /** Persistent top nav shell (ADR-0013), amended to 4 tabs by ADR-0026 and
@@ -12,30 +12,52 @@ const TABS = [
   { to: "/plugins", label: "MCP / Plugins" },
 ];
 
-export function TopNav() {
+/** The "Knotlore" wordmark, in the shell's nav and the Landing page's
+ * branding-only navbar (ADR-0023). In the shell it links back to `/`. */
+export function Wordmark({ linked = false }: { linked?: boolean }) {
+  const className =
+    "text-sm font-bold tracking-tight text-[var(--ink)] no-underline";
+  return linked ? (
+    <Link to="/" className={className}>
+      Knotlore
+    </Link>
+  ) : (
+    <span className={className}>Knotlore</span>
+  );
+}
+
+/** The header bar both navbars share. */
+export function HeaderBar({ children }: { children: React.ReactNode }) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="flex h-14 items-center gap-8 px-6">
-        <span className="text-sm font-bold tracking-tight text-[var(--ink)]">Knotlore</span>
-        <nav className="flex h-full gap-1">
-          {TABS.map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center border-b-2 px-3 text-sm font-medium transition-colors",
-                  isActive
-                    ? "border-[var(--accent)] text-[var(--ink)] font-semibold"
-                    : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]",
-                )
-              }
-            >
-              {tab.label}
-            </NavLink>
-          ))}
-        </nav>
-      </div>
+      <div className="flex h-14 items-center gap-8 px-6">{children}</div>
     </header>
+  );
+}
+
+export function TopNav() {
+  return (
+    <HeaderBar>
+      {/* Back to the Landing page (ADR-0023 as amended) */}
+      <Wordmark linked />
+      <nav className="flex h-full gap-1">
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            className={({ isActive }) =>
+              cn(
+                "flex items-center border-b-2 px-3 text-sm font-medium transition-colors",
+                isActive
+                  ? "border-[var(--accent)] text-[var(--ink)] font-semibold"
+                  : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]",
+              )
+            }
+          >
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+    </HeaderBar>
   );
 }

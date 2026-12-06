@@ -22,7 +22,7 @@ docker compose up
 
 The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
 
-- **UI:** http://127.0.0.1:8000. The Instances page shows the three sample sources and their ingestion runs.
+- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs.
 - **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
 
   ```bash
