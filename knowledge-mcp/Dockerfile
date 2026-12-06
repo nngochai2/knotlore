@@ -3,7 +3,8 @@
 #   docker build -f knowledge-mcp/Dockerfile -t knotlore-knowledge-mcp .
 
 # --- the server and its dependencies, from uv.lock ---------------------------
-# uv stays in this stage; the final image only gets the virtualenv.
+# Locked the same way as the backend (#56). uv stays in this stage; the
+# final image only gets the virtualenv.
 FROM python:3.11-slim AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
@@ -12,6 +13,8 @@ WORKDIR /src/knowledge-mcp
 # --locked fails the build if uv.lock is stale.
 COPY knowledge-mcp/pyproject.toml knowledge-mcp/uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project --no-cache --compile-bytecode
+# Unlike the backend, the server is a package: installed into the venv
+# (not editable), so the final image needs no source tree.
 COPY knowledge-mcp/knowledge_mcp/ ./knowledge_mcp/
 RUN uv sync --locked --no-dev --no-editable --no-cache --compile-bytecode
 
@@ -19,8 +22,9 @@ RUN uv sync --locked --no-dev --no-editable --no-cache --compile-bytecode
 FROM python:3.11-slim
 
 WORKDIR /app
-COPY kg-schema/ /app/kg-schema/
+# The venv first, so a kg-schema change doesn't recopy it.
 COPY --from=deps /opt/venv /opt/venv
+COPY kg-schema/ /app/kg-schema/
 
 # KNOTLORE_BIND stays 127.0.0.1 by default (ADR-0032), which is unreachable
 # from outside the container: the compose file sets 0.0.0.0 and publishes
