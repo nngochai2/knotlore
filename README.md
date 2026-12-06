@@ -79,9 +79,9 @@ docker compose up -d neo4j
 
 # Backend: the API is served under /api (ADR-0040)
 cd backend
-uv venv && uv pip install -e ".[dev]"
+uv sync --locked --extra dev   # from the committed uv.lock
 cp .env.example .env          # NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD
-uvicorn app.main:create_app --factory --reload   # needs the repo root on PYTHONPATH, for kg-schema
+uv run --locked uvicorn app.main:create_app --factory --reload   # needs the repo root on PYTHONPATH, for kg-schema
 
 # Frontend (separate terminal)
 cd frontend

@@ -11,6 +11,17 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
+# --- the backend's dependencies, from uv.lock (#56) -------------------------
+# uv stays in this stage: the final image has no plugin runtimes (ADR-0039).
+FROM python:3.11-slim AS deps
+COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /bin/uv
+WORKDIR /src/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+# --locked fails the build if uv.lock is stale. The project itself isn't
+# installed: the backend runs from source (below).
+RUN UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never \
+    uv sync --locked --no-dev --no-install-project --no-cache --compile-bytecode
+
 # --- the backend ------------------------------------------------------------
 FROM python:3.11-slim
 
@@ -21,10 +32,7 @@ FROM python:3.11-slim
 WORKDIR /app/backend
 
 # Dependencies first, so editing the source doesn't reinstall them.
-COPY backend/pyproject.toml ./pyproject.toml
-RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/requirements.txt \
-    && pip install --no-cache-dir -r /tmp/requirements.txt \
-    && rm /tmp/requirements.txt
+COPY --from=deps /opt/venv /opt/venv
 
 COPY kg-schema/ /app/kg-schema/
 COPY plugins/ /app/plugins/
@@ -50,7 +58,8 @@ RUN useradd --system --uid 10001 --home-dir /data knotlore \
 # KNOTLORE_BIND is where local plugins would bind; inside the container that
 # has to be 0.0.0.0. The compose file publishes ports on the host's loopback
 # by default (ADR-0032, ADR-0040).
-ENV PYTHONPATH=/app \
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONPATH=/app \
     PYTHONUNBUFFERED=1 \
     KNOTLORE_BIND=0.0.0.0 \
     KNOTLORE_IN_CONTAINER=1 \

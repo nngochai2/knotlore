@@ -1,9 +1,9 @@
 """Write the backend's OpenAPI schema to a file, for the frontend's generated
 API client (ADR-0033, #34).
 
-Usage, from `backend/` with the backend installed:
+Usage, from `backend/`, with the dependencies installed from `uv.lock` (#56):
 
-    python scripts/export_openapi.py ../frontend/openapi.json
+    uv run --locked python scripts/export_openapi.py ../frontend/openapi.json
 
 It builds the app with `create_app()` and reads `app.openapi()`. Nothing
 is served, the lifespan never runs (no plugins start, no seed), and no
