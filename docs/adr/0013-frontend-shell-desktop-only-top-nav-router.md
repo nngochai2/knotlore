@@ -1,7 +1,7 @@
 # 0013 — Frontend shell: desktop-only, top nav + react-router
 
 ## Status
-Accepted
+Accepted. ADR-0042 (2026-12-06) replaces the Rules page's two-pane layout with a graph-primary one and NVL with Cytoscape.js; desktop-only still holds.
 
 ## Context
 Spec §9 fixes what each of the three pages (Ingest/Rules/Graph) contains but not how a user moves between them or what viewport the layout targets. Issue #10 is the frontend scaffold ticket — whatever it picks becomes load-bearing for #11/#13/#14, built as separate tickets (possibly separate agent sessions) on top of it. Resolved via `/grill-with-docs` before starting #10.

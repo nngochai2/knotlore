@@ -1,7 +1,7 @@
 # 0024 — Rules page gains a graph preview, narrowing spec §12's deferral
 
 ## Status
-Accepted
+Accepted. Amended by ADR-0042 (2026-12-06): the graph is the primary view, with the table as a drawer rather than a tab; Cytoscape.js replaces NVL; and edges are styled by their actual origin, since an Obsidian preview has explicit edges.
 
 ## Context
 Spec §12 explicitly deferred "NVL-rendered preview in Rules page" (and, separately, "visual rule builder") out of v1 scope, and spec §9 / issue #11 fixed the Rules page's preview panel as a single table (sample selector → Preview button → extracted entities/relationships table with `rule_id`). A graph visualization of what a rule config produces was proposed as an addition to that panel. Resolved via `/grilling` to decide whether to reopen the deferral and, if so, its exact shape.

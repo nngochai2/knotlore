@@ -1,7 +1,7 @@
 # 0014 — Component toolkit: shadcn/ui + Radix primitives on Tailwind
 
 ## Status
-Accepted
+Accepted. ADR-0042 (2026-12-06) makes one exception: the Rules page's schema-generated forms use react-jsonschema-form's own markup, styled with the theme variables in `rule-form.css`, because `@rjsf/shadcn` expects shadcn colour tokens the app doesn't define.
 
 ## Context
 Tailwind is fixed by spec §3, but the spec doesn't say how buttons, modals, dropdowns, confirm dialogs, and tables get built on top of it. Four frontend tickets (#10/#11/#13/#14) will each need these, and building each from scratch independently risks visible drift (different modal behavior, different focus handling) across pages that are supposed to feel like one app. The Graph page (#13) in particular needs an accessible modal/panel for its edge-selection Retype/Delete actions, and Rules (#11) needs confirm-before-destructive patterns too. Resolved via `/grill-with-docs`.
