@@ -21,9 +21,9 @@ uv run --locked pytest            # tests marked `neo4j` skip unless NEO4J_TEST_
 
 # Knowledge MCP server
 cd knowledge-mcp
-uv venv && uv pip install -e ".[dev]"
-mypy                 # strict; must stay clean
-pytest
+uv sync --locked --extra dev      # from the committed uv.lock
+uv run --locked mypy              # strict; must stay clean
+uv run --locked pytest
 
 # Plugins: each one under plugins/ (azure-devops, git, ...)
 cd plugins/git

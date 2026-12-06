@@ -2,5 +2,6 @@
 *
 !kg-schema/
 !knowledge-mcp/pyproject.toml
+!knowledge-mcp/uv.lock
 !knowledge-mcp/knowledge_mcp/
 **/__pycache__
