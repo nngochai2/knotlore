@@ -1,0 +1,49 @@
+# 0042 — Rules page: graph-primary layout, Cytoscape.js instead of NVL, react-jsonschema-form
+
+## Status
+Accepted (2026-12-06). Implements #11. Amends ADR-0024 (layout, graph library, edge styling). ADR-0017's encoding is unchanged, but this ADR replaces its references to NVL.
+
+## Context
+ADR-0024 gave the Rules page a graph preview as a *tab* beside the table, rendered with NVL, with every edge drawn as `origin: extracted`. Before #11 was built:
+
+- **The UI prototype's winning variant** (#11's comments, branch `prototype/loom-ui-flow`) has a graph-primary layout instead: the graph fills the page, the table is an on-demand drawer, and a rule's form slides over the graph. A follow-up session agreed this, but the amendment was never committed. ADR-0024 and spec §9 still described tabs.
+- **NVL's license** allows it only with Neo4j Aura or Neo4j's commercial products. Knotlore is MIT-licensed and ships `neo4j:5-community` (ADR-0040).
+- **Previews aren't all extracted.** An Obsidian preview carries `origin: explicit` wikilink edges, and those edges often point at notes outside the sample, so their endpoints aren't in the preview's entities.
+- **Preview read only the saved config,** and nothing listed the samples to preview against.
+
+Resolved in a `/grilling` session on 2026-12-06.
+
+## Decision
+- **Graph-primary layout.**
+  - A toolbar holds the config picker, sample selector (fixture or upload), Preview and Save.
+  - A narrow left rail lists the config's parts. Clicking one opens its form in a left slide-over panel over the graph, and the graph stays visible behind it.
+  - Clicking a node or edge opens an inspect panel with its properties.
+  - "View as table" opens a bottom drawer with the extracted entities and relationships and the `rule_id` of each.
+  - One Preview click updates the graph and the table; nothing updates per keystroke. The resizable form/preview divider from #11's first comment went with the two-pane layout.
+- **What the rail lists.**
+  - A docx rule file shows "File settings", then each category signal and named extraction by `name`.
+  - Obsidian and Azure DevOps configs have no rule lists, so they show one entry per top-level setting.
+  - Each entry's form edits only its part of the config's JSON Schema.
+- **Cytoscape.js draws the graph** (MIT, no dependencies, ships its own types), through a small wrapper of our own rather than the barely maintained `react-cytoscapejs`.
+  - It has dashed and solid edges, click and multi-select, incremental add and remove, and a force layout (`cose`), which also covers the Graph page (#13).
+  - Rejected: Sigma.js, which needs graphology plus a layout package and a custom WebGL program for dashed edges; React Flow, a node editor with no automatic layout; force-graph, which has more basic selection.
+  - The page is lazy-loaded, so the other pages don't download Cytoscape or the form library.
+- **Edges are styled by their actual origin** (ADR-0017): extracted dashed gray, explicit solid gray, curated solid blue, orphaned solid red.
+- **Stub nodes.** A relationship endpoint the sample didn't produce becomes a muted node with a dotted outline, labelled with its id. Its inspect panel says it's another document's entity.
+- **react-jsonschema-form generates the forms** (`@rjsf/core`, `@rjsf/validator-ajv8`).
+  - Its default markup is styled with the app's theme variables in `rule-form.css`. `@rjsf/shadcn` was rejected: it expects shadcn's own colour tokens, which the app doesn't define.
+  - The backend's schemas declare draft 2020-12 but use only keywords draft-07 shares, so the forms drop `$schema` and use rjsf's default ajv validator.
+  - Errors show inline as the user types. The rail marks entries with errors, and Save stays disabled until there are none. The backend validates again on save and preview.
+- **Rule ids** (ADR-0005). A rule's `id` is shown read-only. "+ Add" creates a rule with a generated id, `cs-` or `ne-` plus six random base36 characters. Deleting a rule asks first (ADR-0016).
+- **Edits are a draft.** The page holds the whole edited config until Save writes it. Preview sends the draft, so it shows what the form says, not what's on disk.
+  - The `data` field of `POST /configs/{id}/preview` carries the draft, validated as `PUT` validates; nothing is written.
+  - `GET /configs/{id}/samples` lists the fixtures the config's adapter discovers.
+  - Switching config or closing the tab with unsaved edits asks first.
+
+## Consequences
+- **An exception to ADR-0014:** the forms use react-jsonschema-form's markup, not `components/ui`, so `rule-form.css` styles that markup with the theme variables. ADR-0013, ADR-0014, ADR-0017 and ADR-0024 point here.
+- `frontend` gains `cytoscape`, `@rjsf/core`, `@rjsf/utils` and `@rjsf/validator-ajv8`, and Vitest for its pure logic (`npm test`, run in CI). The lazy-loaded Rules chunk is about 270 KB gzipped.
+- The Graph page (#13) should reuse Cytoscape.js and ADR-0017's `edgeStyle`. Spec §9's Graph page section was written in NVL terms; read those as Cytoscape.js equivalents.
+- **Leaving through a top-nav link doesn't ask about unsaved edits.** The app uses `BrowserRouter`, and React Router's navigation blocker needs a data router. Switching config and closing the tab do ask.
+- **Saving rewrites the YAML** with the Configs API's dumper, so comments and quoting in a hand-written file are lost on the first save. The content round-trips; the formatting doesn't. This is spec §7's "byte-stably apart from formatting", made visible.
+- If a schema starts using a 2020-12-only keyword (`$defs`, `prefixItems`, `unevaluated*`, `dependent*`), the forms need ajv's 2020 class.

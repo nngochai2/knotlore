@@ -51,7 +51,7 @@ Ingestion is **one pipeline** with pluggable sources and sinks. Core features:
 Side features:
 
 7. **User-friendly parsing-rule configuration** — a form-based editor generated from a JSON Schema of the YAML config format, with **live extraction preview** against a sample document. YAML remains the source of truth on disk.
-8. **Graph correction canvas** — an NVL-based view where a user can create, retype, and delete relationships. Framed strictly as a *correction loop for extraction errors*, not a general graph editor. **After v0.1** (ADR-0034).
+8. **Graph correction canvas** — a Cytoscape.js view (ADR-0042) where a user can create, retype, and delete relationships. Framed strictly as a *correction loop for extraction errors*, not a general graph editor. **After v0.1** (ADR-0034).
 9. **Opt-in LLM-based prose extraction** — for docx documents' free-text sections (prose paragraphs, non-tabular content) that regex cannot meaningfully extract structured entities from. Runs against a local model (Ollama) only — no document content ever leaves the machine. Additive alongside regex extraction, not a replacement; see [ADR-0018](adr/0018-llm-prose-extraction-narrows-adr-0001.md)–[ADR-0022](adr/0022-partial-success-on-prose-extraction-failure.md). It stays opt-in and **off in the quickstart**: all core extraction and linking is deterministic (ADR-0027).
 
 ### Non-goals (hard boundaries — do not implement, do not scaffold "for later")
@@ -79,7 +79,7 @@ Side features:
 | Extraction | Stdlib `re` (regex) for tabular content; opt-in local LLM (Ollama) for prose content | Regex is deterministic, rule-driven — see [ADR-0001](adr/0001-lift-deterministic-extraction-not-llm.md). Prose extraction is additive and opt-in per rule file — see [ADR-0018](adr/0018-llm-prose-extraction-narrows-adr-0001.md)–[ADR-0022](adr/0022-partial-success-on-prose-extraction-failure.md) |
 | Local LLM serving | Ollama (self-hosted, `docker-compose`) | HTTP-local only — document content never leaves the machine. See [ADR-0019](adr/0019-ollama-local-llm-serving.md) |
 | Frontend | React + Vite + TypeScript + Tailwind | |
-| Graph rendering | `@neo4j-nvl/react` (fall back to `@neo4j-nvl/base` if the wrapper is limiting) | Set `disableTelemetry: true` in nvlOptions |
+| Graph rendering | Cytoscape.js (ADR-0042; NVL's license allows it only with Neo4j Aura or Neo4j's commercial products) | Lazy-loaded with the pages that draw graphs |
 | Rule form | react-jsonschema-form (or equivalent JSON-Schema-driven form lib) | |
 | API client | Generated from FastAPI's OpenAPI schema, never hand-written | A backend contract change that breaks the frontend fails at typecheck in CI ([ADR-0033](adr/0033-frontend-adrs-apply-product-wide-generated-api-client.md)) |
 
@@ -259,7 +259,7 @@ When a TFVC changeset and an attached diff both link a work item to files, **bot
 - Configs are **YAML files on disk**, the source of truth. The API reads/writes them; the UI never invents a second format.
 - `pipeline/rules/schema.py` defines a **JSON Schema** for the config format, derived from NAA's real rule-file shape (`NAA/parsing-rules/br_requirements.yml`, lifted per [ADR-0001](adr/0001-lift-deterministic-extraction-not-llm.md)) — not chunking parameters. See `id`/`rule_id` in [CONTEXT.md](../CONTEXT.md#rule-id).
 - The Rules page renders a form **generated from the JSON Schema**. Validation errors surface inline before save.
-- **Live preview** is the centerpiece: user picks a fixture or uploads a sample doc, the backend runs the real pipeline with `DryRunSink`, and the UI shows extracted entities and relationships (a simple list/table is sufficient in v1; rendering the preview in NVL is a nice-to-have, not required). Rule editing without preview is the failure mode this feature exists to eliminate — "writing YAML blind and discovering it's wrong after a 20-minute run."
+- **Live preview** is the centerpiece: user picks a fixture or uploads a sample doc, the backend runs the real pipeline with `DryRunSink`, and the UI shows extracted entities and relationships (as a graph with a table drawer, ADR-0024 and ADR-0042). Rule editing without preview is the failure mode this feature exists to eliminate — "writing YAML blind and discovering it's wrong after a 20-minute run."
 
 Config shape (resolved against NAA's real format — see [CONTEXT.md](../CONTEXT.md#rule-file)):
 - **Docx rule files:** `id_pattern`/`id_format` (item-id recognition), `title_from`, `category_signals` (regex, all matches collected), `named_extractions` (regex with `group`/`transform`/`filter`/`deduplicate`/`sort`), `context` collection flags. Each `category_signal`/`named_extraction` carries a stable `id` in addition to its editable `name` (see below).
@@ -298,7 +298,7 @@ PUT    /configs/{id}
 POST   /configs/{id}/preview      multipart {sample: fixture_id | uploaded file, data?: unsaved config as a JSON string} → ExtractionResult (no writes)
 GET    /configs/{id}/samples      → {source_type, fixtures, accepts_upload}
 
-GET    /graph/subgraph            ?center_id&depth&types[] → {nodes[], relationships[]} shaped for NVL
+GET    /graph/subgraph            ?center_id&depth&types[] → {nodes[], relationships[]} shaped for the graph canvas
 GET    /graph/search              ?q= → node hits (to find a center node for the canvas)
 POST   /graph/relationships       {from_id, to_id, type} → MERGE on (from_id, to_id, type):
                                     creates with origin=curated, or promotes an existing
@@ -347,10 +347,10 @@ Entry point at `/`, outside the nav shell (ADR-0023) — no persistent top nav, 
 Instance picker first (ADR-0026): choose an existing instance (pre-fills source type, path, sink, and config from its last run) or "New instance" + a name field (auto-named from path if left blank, ADR-0025). Each doc folder, vault or Azure DevOps project is an Instance. Then: source type picker (Obsidian / docx folder / Azure DevOps Server) → path input (for Azure DevOps: collection + project, optional area-path/WIQL filter) → sink checkboxes (graph; vector after v0.1) → config selector → Run. Accepts pre-filled source/sink values when arriving from a Landing card, landing on "New instance." Live progress (poll `GET /jobs/{id}`; SSE is explicitly avoided — it has caused problems in our corporate proxy environment). Results table per doc: skipped / updated / failed / orphan warnings, with error detail expandable.
 
 ### Rules
-Two panes. Left: schema-generated form for the selected config. Right: preview panel with two tabs (ADR-0024) — Table: sample selector, "Preview" button, extracted entities & relationships table with the `rule_id` that produced each; Graph: an NVL-rendered, read-only rendering of the same preview call's output (all edges `origin: extracted`, styled per ADR-0017), click-to-inspect a node/edge via a side panel showing its properties. Both tabs populate from the same "Preview" click — no per-keystroke live update, no merge with existing Neo4j graph state. Save writes YAML.
+Graph-primary (ADR-0024, amended by ADR-0042). A toolbar holds the config picker, the sample selector (a fixture from `GET /configs/{id}/samples`, or an upload for docx and Obsidian), "Preview" and "Save". A narrow left rail lists the config's parts: a docx rule file's file settings, then each category signal and named extraction; one entry per top-level setting for other configs. Clicking an entry opens its schema-generated form in a left slide-over over the graph; errors show inline and block Save, and a rule's `id` is read-only. The main area is a read-only Cytoscape.js graph of the preview's output, edges styled by origin per ADR-0017; endpoints the sample didn't produce show as stub nodes. Clicking a node or edge opens a panel with its properties. "View as table" opens a bottom drawer of the extracted entities and relationships with the `rule_id` that produced each. One "Preview" click updates both and previews the unsaved edits — no per-keystroke live update, no merge with existing Neo4j graph state. Save writes YAML.
 
 ### Graph *(after v0.1)*
-Search box → pick center node → NVL canvas renders `subgraph`. Interactions, in NVL terms:
+Search box → pick center node → NVL canvas renders `subgraph`. Interactions, in NVL terms (written before ADR-0042 replaced NVL with Cytoscape.js; read them as its equivalents):
 - Click = select (NVL selection state); Ctrl/Cmd-click = multi-select.
 - With exactly two nodes selected in order: "Create relationship" button → type dropdown (from kg-schema) → `POST /graph/relationships` → `addAndUpdateElementsInGraph` to sync canvas without refetch.
 - Select an edge: side panel shows properties (`origin`, `rule_id`, `source_doc`) + Retype / Delete actions → `removeRelationshipsWithIds` on success.
@@ -386,7 +386,7 @@ Lift NAA extraction into the adapter architecture. `cli.py` runs: `python cli.py
 **Gate:** a job started via `POST /jobs` is observable through completion via polling; cancel works mid-run; `preview` returns the identical extraction a real run would produce for the same doc+config (assert by comparison in a test); invalid config rejected with schema errors.
 
 ### Phase 3 — Rules page
-**Gate:** a user can open a config, change a rule, preview against a fixture, see the diff in extracted output in both the table and the graph view (ADR-0024), and save — without touching a YAML file by hand. The saved YAML round-trips (load → form → save) byte-stably apart from formatting.
+**Gate:** a user can open a config, change a rule, preview against a fixture, see the diff in extracted output in both the graph and its table drawer (ADR-0024, ADR-0042), and save — without touching a YAML file by hand. The saved YAML round-trips (load → form → save) byte-stably apart from formatting.
 
 ### Phase 4 — Graph page *(after v0.1)*
 **Gate:** search → render subgraph → create a typed relationship between two selected nodes → it persists in Neo4j with `origin: curated` → a subsequent re-ingestion of the underlying docs leaves it intact. Delete and retype work and are recorded in `corrections`; a deleted edge stays deleted across a subsequent re-ingestion of its source doc (tombstoning, ADR-0010), not silently recreated. Creating a relationship over an already-existing same-type edge promotes it to curated rather than duplicating it (ADR-0011). Edge styling reflects `origin`.

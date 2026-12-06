@@ -22,6 +22,12 @@ export function sourcePathPlaceholder(sourceType: string): string {
   return SOURCE_TYPES.find((s) => s.value === sourceType)?.pathPlaceholder ?? "/path/to/vault-or-folder";
 }
 
+/** The file type a one-off preview sample of this source type is (#11);
+ * `null` when previews take fixtures only, as for a tracker project. */
+export function sampleFileExtension(sourceType: string): string | null {
+  return ({ docx: ".docx", obsidian: ".md" } as Record<string, string>)[sourceType] ?? null;
+}
+
 export function sinkLabel(sinks: string[]): string {
   return sinks.map((s) => SINK_OPTIONS.find((o) => o.value === s)?.label ?? s).join(", ") || "—";
 }
