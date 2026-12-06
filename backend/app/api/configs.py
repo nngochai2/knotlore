@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.api._models import ResponseModel
+from app.api._schema_errors import from_validation_error
 from app.configs.store import (
     ConfigAlreadyExistsError,
     ConfigDetail,
@@ -75,10 +76,6 @@ def _to_detail_out(detail: ConfigDetail) -> ConfigDetailOut:
     )
 
 
-def _schema_error_detail(exc: ConfigSchemaValidationError) -> dict[str, Any]:
-    return {"errors": [{"path": e.path, "message": e.message} for e in exc.errors]}
-
-
 def create_configs_router(store: ConfigsStore) -> APIRouter:
     router = APIRouter(prefix="/configs", tags=["configs"])
 
@@ -103,7 +100,7 @@ def create_configs_router(store: ConfigsStore) -> APIRouter:
         except ConfigAlreadyExistsError as exc:
             raise HTTPException(409, f"Config {payload.id!r} already exists") from exc
         except ConfigSchemaValidationError as exc:
-            raise HTTPException(422, _schema_error_detail(exc)) from exc
+            raise from_validation_error(exc) from exc
         return _to_detail_out(detail)
 
     @router.put("/{config_id}", response_model=ConfigDetailOut)
@@ -113,7 +110,7 @@ def create_configs_router(store: ConfigsStore) -> APIRouter:
         except ConfigNotFoundError as exc:
             raise HTTPException(404, "Config not found") from exc
         except ConfigSchemaValidationError as exc:
-            raise HTTPException(422, _schema_error_detail(exc)) from exc
+            raise from_validation_error(exc) from exc
         return _to_detail_out(detail)
 
     return router

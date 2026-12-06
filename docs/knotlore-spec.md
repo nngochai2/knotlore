@@ -295,7 +295,8 @@ GET    /configs                   → list rule sets
 GET    /configs/{id}
 POST   /configs                   (validated against JSON Schema)
 PUT    /configs/{id}
-POST   /configs/{id}/preview      {sample: fixture_id | uploaded file} → ExtractionResult (no writes)
+POST   /configs/{id}/preview      multipart {sample: fixture_id | uploaded file, data?: unsaved config as a JSON string} → ExtractionResult (no writes)
+GET    /configs/{id}/samples      → {source_type, fixtures, accepts_upload}
 
 GET    /graph/subgraph            ?center_id&depth&types[] → {nodes[], relationships[]} shaped for NVL
 GET    /graph/search              ?q= → node hits (to find a center node for the canvas)

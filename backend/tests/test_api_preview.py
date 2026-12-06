@@ -7,11 +7,13 @@ named-fixture preview needs real discoverable documents, not fakes.
 
 from __future__ import annotations
 
+import json
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+import yaml
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -44,6 +46,10 @@ def _copy_docx_config(configs_dir: Path) -> None:
 
 def _copy_obsidian_config(configs_dir: Path) -> None:
     shutil.copy(FIXTURES_DIR / "obsidian_config.yml", configs_dir / "obsidian_config.yml")
+
+
+def _copy_azure_devops_config(configs_dir: Path) -> None:
+    shutil.copy(FIXTURES_DIR / "azure_devops_config.yml", configs_dir / "azure_devops_config.yml")
 
 
 def _poll_until_terminal(client: TestClient, job_id: str, timeout: float = 5.0) -> dict:
@@ -217,3 +223,144 @@ def test_preview_matches_a_real_job_for_the_same_doc_and_config(tmp_path):
     assert {
         (r["from_id"], r["to_id"], r["type"], r["origin"], r["rule_id"]) for r in preview_body["relationships"]
     } == {(r.from_id, r.to_id, r.type, r.origin, r.rule_id) for r in job_result_for_doc.relationships}
+
+
+# --- unsaved edits (#11): the Rules page previews what's in its form -------
+
+
+def test_preview_uses_unsaved_config_data_and_leaves_the_saved_file_alone(tmp_path):
+    _copy_docx_config(tmp_path)
+    saved_bytes = (tmp_path / "br_requirements.yml").read_bytes()
+    edited = yaml.safe_load(saved_bytes)
+    edited["id_pattern"] = r"^NO-SUCH-ID-\d+$"  # matches nothing in the fixture
+
+    with _client(str(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            data={"fixture_id": "with_tables.docx", "data": json.dumps(edited)},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json()["entities"] == []
+    assert (tmp_path / "br_requirements.yml").read_bytes() == saved_bytes
+
+
+def test_preview_rejects_unsaved_data_that_violates_the_schema(tmp_path):
+    _copy_docx_config(tmp_path)
+    edited = yaml.safe_load((tmp_path / "br_requirements.yml").read_text(encoding="utf-8"))
+    del edited["id_pattern"]
+
+    with _client(str(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            data={"fixture_id": "with_tables.docx", "data": json.dumps(edited)},
+        )
+
+    assert resp.status_code == 422
+    errors = resp.json()["detail"]["errors"]
+    assert errors and all({"path", "message"} <= e.keys() for e in errors)
+    assert any("id_pattern" in e["message"] for e in errors)
+
+
+def test_preview_rejects_unsaved_data_that_isnt_json(tmp_path):
+    _copy_docx_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            data={"fixture_id": "with_tables.docx", "data": "{not json"},
+        )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["errors"][0]["path"] == ""
+
+
+def test_preview_rejects_unsaved_data_that_isnt_a_json_object(tmp_path):
+    _copy_docx_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            data={"fixture_id": "with_tables.docx", "data": "[1, 2]"},
+        )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["errors"][0]["path"] == ""
+
+
+# --- samples (#11): what the Rules page's sample selector offers -----------
+
+
+def test_samples_lists_the_docx_fixtures_and_allows_uploads(tmp_path):
+    _copy_docx_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        resp = client.get("/api/configs/br_requirements/samples")
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "source_type": "docx",
+        "fixtures": ["plain_prose.docx", "with_tables.docx", "zero_extraction.docx"],
+        "accepts_upload": True,
+    }
+
+
+def test_samples_lists_only_the_obsidian_notes_the_config_would_ingest(tmp_path):
+    config = yaml.safe_load((FIXTURES_DIR / "obsidian_config.yml").read_text(encoding="utf-8"))
+    config["include_folders"] = ["Project/Tasks"]
+    (tmp_path / "obsidian_config.yml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    with _client(str(tmp_path)) as client:
+        body = client.get("/api/configs/obsidian_config/samples").json()
+        previews = [
+            client.post("/api/configs/obsidian_config/preview", data={"fixture_id": f})
+            for f in body["fixtures"]
+        ]
+
+    assert [p.status_code for p in previews] == [200] * len(body["fixtures"])
+    # The adapter's own discovery decides: the included folder, plus the
+    # tags folder, which Obsidian discovery always reads.
+    assert body == {
+        "source_type": "obsidian",
+        "fixtures": [
+            "Project/Tasks/Fix Login Bug.md",
+            "Project/Tasks/Migrate Database.md",
+            "Tags/backend.md",
+            "Tags/urgent.md",
+        ],
+        "accepts_upload": True,
+    }
+
+
+def test_samples_lists_azure_devops_work_items_and_each_one_previews(tmp_path):
+    _copy_azure_devops_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        body = client.get("/api/configs/azure_devops_config/samples").json()
+        previews = [
+            client.post("/api/configs/azure_devops_config/preview", data={"fixture_id": f})
+            for f in body["fixtures"]
+        ]
+
+    # Work items only: changesets are pulled in through them, not sampled.
+    assert body == {"source_type": "azure_devops", "fixtures": ["100", "101", "102"], "accepts_upload": False}
+    assert [p.status_code for p in previews] == [200, 200, 200]
+
+
+def test_samples_404s_for_unknown_config(tmp_path):
+    with _client(str(tmp_path)) as client:
+        resp = client.get("/api/configs/does-not-exist/samples")
+
+    assert resp.status_code == 404
+
+
+def test_samples_is_empty_when_the_source_type_has_no_fixtures(tmp_path):
+    configs_dir = tmp_path / "configs"
+    configs_dir.mkdir()
+    _copy_docx_config(configs_dir)
+
+    with _client(str(configs_dir), fixtures_dir=str(tmp_path / "no-fixtures")) as client:
+        resp = client.get("/api/configs/br_requirements/samples")
+
+    assert resp.status_code == 200
+    assert resp.json()["fixtures"] == []

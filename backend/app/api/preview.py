@@ -1,6 +1,11 @@
 """The preview endpoint (spec §4.1 design test, §7, §8; ticket #9):
 
-    POST /configs/{id}/preview   {sample: fixture_id | uploaded file} -> ExtractionResult
+    POST /configs/{id}/preview   {sample: fixture_id | uploaded file, data?} -> ExtractionResult
+    GET  /configs/{id}/samples   -> the fixture ids a preview of that config accepts
+
+`data`, when sent, is the Rules page's unsaved edit of the config (a JSON
+object, #11). It's validated as `PUT /configs/{id}` would validate it, and
+previewed instead of the saved config; nothing is written.
 
 Loads the requested config via `ConfigsStore` (the same store the Configs
 API sits on), builds the same `SourceAdapter` a real job would (`SOURCES`),
@@ -26,6 +31,8 @@ so it's dropped into a throwaway directory of its own.
 
 from __future__ import annotations
 
+import json
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable
@@ -33,7 +40,13 @@ from typing import Any, Callable
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.api._models import ResponseModel
-from app.configs.store import ConfigNotFoundError, ConfigsStore
+from app.api._schema_errors import from_validation_error, schema_errors
+from app.configs.store import (
+    ConfigDetail,
+    ConfigNotFoundError,
+    ConfigSchemaValidationError,
+    ConfigsStore,
+)
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import CONFIG_FROM_DICT, SOURCES
 from app.pipeline.sinks.dryrun import DryRunSink
@@ -88,6 +101,12 @@ class ExtractionResultOut(ResponseModel):
     relationships: list[RelationshipOut]
 
 
+class SamplesOut(ResponseModel):
+    source_type: str
+    fixtures: list[str]
+    accepts_upload: bool
+
+
 def _to_extraction_result_out(result: ExtractionResult) -> ExtractionResultOut:
     return ExtractionResultOut(
         doc_id=result.doc_id,
@@ -119,10 +138,54 @@ def _fixture_source_path(source_type: str, root: Path) -> str:
     return fixture_source_path(root) if source_type == "azure_devops" else str(root)
 
 
-def _is_fixture(source_type: str, doc: SourceDoc, root: Path, fixture_id: str) -> bool:
+def _fixture_id_of(source_type: str, doc: SourceDoc, root: Path) -> str | None:
+    """A discovered doc's fixture id: its path relative to the fixture root,
+    or for Azure DevOps its work item ID. Changesets have none: they're
+    pulled in through the work items that link them."""
     if source_type == "azure_devops":
-        return doc.doc_id.endswith(f":wi:{fixture_id}")
-    return _relative_posix(doc.path, root) == fixture_id
+        _, marker, work_item_id = doc.doc_id.rpartition(":wi:")
+        return work_item_id if marker else None
+    return _relative_posix(doc.path, root)
+
+
+@dataclass(frozen=True)
+class _FixtureCatalog:
+    """The samples one config can preview, by fixture id, and the
+    `source_path` that runs its adapter over them."""
+
+    source_path: str
+    docs: dict[str, SourceDoc]
+    ids: list[str]
+
+
+def _discover_fixtures(source_type: str, adapter: Any, fixtures_dir: str) -> _FixtureCatalog | None:
+    """What the config's adapter discovers in its source type's fixture
+    directory, so the samples honour the config's own filters (an Obsidian
+    config's `include_folders`, for one). `None` when the source type has
+    no fixture directory."""
+    subdir = _FIXTURE_SUBDIR_BY_SOURCE_TYPE.get(source_type)
+    root = Path(fixtures_dir) / subdir if subdir else None
+    if root is None or not root.is_dir():
+        return None
+    source_path = _fixture_source_path(source_type, root)
+    docs: dict[str, SourceDoc] = {}
+    for doc in adapter.discover(source_path):
+        fixture_id = _fixture_id_of(source_type, doc, root)
+        if fixture_id is not None:
+            docs[fixture_id] = doc
+    # Work item IDs sort numerically ("9" before "10"); paths alphabetically.
+    ids = sorted(docs, key=int) if source_type == "azure_devops" else sorted(docs)
+    return _FixtureCatalog(source_path=source_path, docs=docs, ids=ids)
+
+
+def _parse_unsaved_data(data: str) -> dict[str, Any]:
+    try:
+        parsed = json.loads(data)
+    except json.JSONDecodeError as exc:
+        raise schema_errors(("", f"data is not valid JSON: {exc}")) from exc
+    if not isinstance(parsed, dict):
+        raise schema_errors(("", "data must be a JSON object (the whole config)"))
+    return parsed
 
 
 def _run_dryrun_for_doc(adapter: Any, source_root: str, config: Any, target_doc_id: str) -> ExtractionResult:
@@ -176,47 +239,61 @@ def create_preview_router(
     real fixtures directory."""
     router = APIRouter(prefix="/configs", tags=["configs"])
 
-    @router.post("/{config_id}/preview", response_model=ExtractionResultOut)
-    async def preview_config(
-        config_id: str,
-        fixture_id: str | None = Form(default=None),
-        sample: UploadFile | None = File(default=None),
-    ) -> ExtractionResultOut:
-        if (fixture_id is None) == (sample is None):
-            raise HTTPException(422, "Provide exactly one of fixture_id or sample (uploaded file)")
-
+    def load_detail(config_id: str, unsaved: dict[str, Any] | None) -> ConfigDetail:
         try:
-            detail = store.get_config(config_id)
+            if unsaved is None:
+                return store.get_config(config_id)
+            return store.check_update(config_id, unsaved)
         except ConfigNotFoundError as exc:
             raise HTTPException(404, "Config not found") from exc
+        except ConfigSchemaValidationError as exc:
+            raise from_validation_error(exc) from exc
 
+    def build_adapter(detail: ConfigDetail) -> tuple[Any, Any]:
         source_entry = sources.get(detail.source_type)
         build_config = config_from_dict.get(detail.source_type)
         if source_entry is None or build_config is None:
             raise HTTPException(422, f"No pipeline support for source_type {detail.source_type!r}")
         adapter_cls, _path_loader = source_entry
-
         config = build_config(detail.data)
-        adapter = adapter_cls(config)
+        return adapter_cls(config), config
+
+    @router.get("/{config_id}/samples", response_model=SamplesOut)
+    async def list_samples(config_id: str) -> SamplesOut:
+        detail = load_detail(config_id, None)
+        adapter, _config = build_adapter(detail)
+        catalog = _discover_fixtures(detail.source_type, adapter, fixtures_dir)
+        return SamplesOut(
+            source_type=detail.source_type,
+            fixtures=catalog.ids if catalog is not None else [],
+            accepts_upload=detail.source_type in _UPLOAD_EXTENSION_BY_SOURCE_TYPE,
+        )
+
+    @router.post("/{config_id}/preview", response_model=ExtractionResultOut)
+    async def preview_config(
+        config_id: str,
+        fixture_id: str | None = Form(default=None),
+        sample: UploadFile | None = File(default=None),
+        data: str | None = Form(default=None),
+    ) -> ExtractionResultOut:
+        if (fixture_id is None) == (sample is None):
+            raise HTTPException(422, "Provide exactly one of fixture_id or sample (uploaded file)")
+
+        unsaved = _parse_unsaved_data(data) if data is not None else None
+        detail = load_detail(config_id, unsaved)
+        adapter, config = build_adapter(detail)
 
         if fixture_id is not None:
-            subdir = _FIXTURE_SUBDIR_BY_SOURCE_TYPE.get(detail.source_type)
-            source_root = Path(fixtures_dir) / subdir if subdir else None
-            if source_root is None or not source_root.is_dir():
+            catalog = _discover_fixtures(detail.source_type, adapter, fixtures_dir)
+            if catalog is None:
                 raise HTTPException(
                     422, f"No fixtures available for source_type {detail.source_type!r}"
                 )
-
-            source_path = _fixture_source_path(detail.source_type, source_root)
-            docs = adapter.discover(source_path)
-            target = next(
-                (d for d in docs if _is_fixture(detail.source_type, d, source_root, fixture_id)),
-                None,
-            )
+            target = catalog.docs.get(fixture_id)
             if target is None:
                 raise HTTPException(404, f"Fixture {fixture_id!r} not found")
 
-            result = _run_dryrun_for_doc(adapter, source_path, config, target.doc_id)
+            result = _run_dryrun_for_doc(adapter, catalog.source_path, config, target.doc_id)
             return _to_extraction_result_out(result)
 
         assert sample is not None

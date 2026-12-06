@@ -229,6 +229,18 @@ class ConfigsStore:
         )
 
     def update_config(self, config_id: str, data: dict[str, Any]) -> ConfigDetail:
+        path, detail = self._checked_update(config_id, data)
+        path.write_text(_dump_yaml(data), encoding="utf-8")
+        return detail
+
+    def check_update(self, config_id: str, data: dict[str, Any]) -> ConfigDetail:
+        """What `update_config(config_id, data)` would save, validated the
+        same way, without writing anything: the Rules page previews unsaved
+        edits through this (#11)."""
+        _path, detail = self._checked_update(config_id, data)
+        return detail
+
+    def _checked_update(self, config_id: str, data: dict[str, Any]) -> tuple[Path, ConfigDetail]:
         path = self._existing_path_for(config_id)
         if path is None:
             raise ConfigNotFoundError(config_id)
@@ -237,8 +249,7 @@ class ConfigsStore:
             raise ConfigNotFoundError(config_id)
         _validate(existing_source_type, data)
 
-        path.write_text(_dump_yaml(data), encoding="utf-8")
-        return ConfigDetail(
+        return path, ConfigDetail(
             id=config_id,
             source_type=existing_source_type,
             title=_title_of(config_id, data),
