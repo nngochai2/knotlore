@@ -331,7 +331,9 @@ def test_removing_a_wikilink_cleans_up_its_explicit_edge_on_reingest(tmp_path):
     auth_service_id = _doc_id_for(docs, "Auth Service")
     api_gateway_id = _doc_id_for(docs, "API Gateway")
     fixes_key = (fix_login_id, auth_service_id, "FIXES")
-    other_key = (fix_login_id, api_gateway_id, "RELATES_TO")
+    # CAUSED_BY, not RELATES_TO: keyword inference is scoped to the link's own
+    # line (#62), so the next line's "See also" no longer leaks onto it.
+    other_key = (fix_login_id, api_gateway_id, "CAUSED_BY")
     assert fixes_key in sink.rels
     assert other_key in sink.rels
 

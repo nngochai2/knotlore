@@ -84,8 +84,32 @@ def _run_loom_docx():
     return sink, source
 
 
+# Deliberate divergences from NAA's snapshot (ADR-0007: new behavior beyond the
+# lift needs its own coverage). The snapshot JSON stays NAA's untouched output;
+# each entry below says how Loom's edge is *expected* to differ, and the test
+# fails if the divergence stops happening, so entries can't go stale.
+# (from_id, to_id, NAA's type) -> Loom's type
+_KNOWN_EDGE_DIVERGENCES = {
+    # Fix Login Bug -> API Gateway. "...was caused by [[API Gateway]]" ends a
+    # line and "See also [[Ghost Note]]" opens the next; NAA's +-60 char window
+    # crossed the newline and typed the edge RELATES_TO. Loom scopes keyword
+    # inference to the link's own line (#62, ADR-0007 amendment): CAUSED_BY.
+    ("cf12bb4cfaf26753", "2f7ba5bc7be549be", "RELATES_TO"): "CAUSED_BY",
+}
+
+
+def _apply_known_divergences(edges: list[dict]) -> list[dict]:
+    expected = [dict(e) for e in edges]
+    for (from_id, to_id, naa_type), loom_type in _KNOWN_EDGE_DIVERGENCES.items():
+        matches = [e for e in expected if (e["from_id"], e["to_id"], e["type"]) == (from_id, to_id, naa_type)]
+        assert len(matches) == 1, f"stale known divergence: {(from_id, to_id, naa_type)}"
+        matches[0]["type"] = loom_type
+    return expected
+
+
 def test_obsidian_adapter_matches_naas_golden_snapshot():
     golden = json.loads((GOLDEN / "obsidian_vault.json").read_text(encoding="utf-8"))
+    golden["edges"] = _apply_known_divergences(golden["edges"])
     sink = _run_loom_obsidian()
 
     actual_entities = [

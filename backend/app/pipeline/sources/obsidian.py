@@ -73,11 +73,25 @@ class _WikiLink:
 
 
 def infer_relationship(context: str, rel_keywords: dict[str, str]) -> str:
+    """Relationship type for a link, from the text that precedes it.
+
+    The keyword nearest the end of `context` (i.e. nearest the link) wins, so
+    `Related to [[A]], depends on [[B]]` types B as DEPENDS_ON. Keywords that
+    end at the same position (one a suffix of the other) tie-break by
+    `rel_keywords` order. No keyword -> LINKS_TO.
+    """
     context = context.lower()
+    best_end = -1
+    best_type = "LINKS_TO"
     for keyword, rel_type in rel_keywords.items():
-        if keyword in context:
-            return rel_type
-    return "LINKS_TO"
+        pos = context.rfind(keyword)
+        if pos < 0:
+            continue
+        end = pos + len(keyword)
+        if end > best_end:
+            best_end = end
+            best_type = rel_type
+    return best_type
 
 
 def extract_wikilinks_from_text(
@@ -90,7 +104,12 @@ def extract_wikilinks_from_text(
         start = max(0, m.start() - 60)
         end = min(len(text), m.end() + 60)
         ctx = text[start:end].replace("\n", " ")
-        rel = "TAGGED_WITH" if is_tag_section else infer_relationship(ctx, rel_keywords)
+        # Keyword scope is the link's own line, before the link (#62): the
+        # +-60 char `ctx` window above is provenance text only, and crossing
+        # lines let neighbouring "Related to:" / "Depends on:" lines leak.
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        before_link = text[line_start : m.start()]
+        rel = "TAGGED_WITH" if is_tag_section else infer_relationship(before_link, rel_keywords)
         links.append(
             _WikiLink(target=target, alias=alias, context=ctx, relationship=rel, is_tag_link=is_tag_section)
         )
