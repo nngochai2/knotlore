@@ -74,6 +74,12 @@ async def test_find_rejects_a_type_outside_kg_schema(graph: GraphReader) -> None
     assert result.isError
 
 
+async def test_find_accepts_the_rule_flow_and_decision_types(graph: GraphReader) -> None:
+    # The sample project has no such nodes (yet); the filter must still know the types.
+    result = await call(graph, "find", query="x", types=["RULE", "FLOW", "DECISION"])
+    assert result["matches"] == []
+
+
 async def test_find_rejects_an_empty_query_instead_of_listing_everything(graph: GraphReader) -> None:
     async with create_connected_server_and_client_session(build_server(graph, Settings())) as client:
         result = await client.call_tool("find", {"query": "   "})
