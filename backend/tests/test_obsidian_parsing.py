@@ -103,6 +103,71 @@ def test_wikilink_with_heading_anchor_captures_full_target():
     assert links[0].target == "Some Note"
 
 
+# ── relationship keyword scope (#62) ─────────────────────────────────────
+
+KW = {"depends on": "DEPENDS_ON", "related to": "RELATES_TO"}
+
+
+def _rels(text: str) -> list[tuple[str, str]]:
+    return [(link.target, link.relationship) for link in extract_wikilinks_from_text(text, KW)]
+
+
+def test_keyword_on_adjacent_line_does_not_leak():
+    assert _rels("Related to: [[Alpha]]\nDepends on: [[Beta]]") == [
+        ("Alpha", "RELATES_TO"),
+        ("Beta", "DEPENDS_ON"),
+    ]
+
+
+def test_keyword_across_blank_line_does_not_leak():
+    assert _rels("Related to: [[Alpha]]\n\nDepends on: [[Beta]]") == [
+        ("Alpha", "RELATES_TO"),
+        ("Beta", "DEPENDS_ON"),
+    ]
+
+
+def test_keyword_on_previous_line_does_not_type_a_plain_link():
+    assert _rels("Depends on: [[Alpha]]\nSee [[Beta]]") == [
+        ("Alpha", "DEPENDS_ON"),
+        ("Beta", "LINKS_TO"),
+    ]
+
+
+def test_keyword_applies_to_every_link_on_a_long_line():
+    text = "Depends on: [[A Really Long Note Name One]], [[Another Long Note Name Two]], [[Third Long Note Name]]"
+    assert [rel for _, rel in _rels(text)] == ["DEPENDS_ON"] * 3
+
+
+def test_nearest_keyword_before_link_wins_on_one_line():
+    assert _rels("Related to [[A]], depends on [[B]]") == [
+        ("A", "RELATES_TO"),
+        ("B", "DEPENDS_ON"),
+    ]
+
+
+def test_keyword_after_the_link_does_not_apply():
+    assert _rels("[[A]] depends on nothing") == [("A", "LINKS_TO")]
+
+
+def test_crlf_line_endings_scope_to_own_line():
+    assert _rels("Related to: [[Alpha]]\r\nDepends on: [[Beta]]") == [
+        ("Alpha", "RELATES_TO"),
+        ("Beta", "DEPENDS_ON"),
+    ]
+
+
+def test_infer_relationship_keyword_ending_nearer_the_link_wins():
+    kw = {"related": "A_REL", "related to": "B_REL"}
+    # "related to" ends later, so it is nearer the link and wins.
+    assert infer_relationship("related to ", kw) == "B_REL"
+
+
+def test_infer_relationship_keywords_ending_at_the_same_place_tie_by_dict_order():
+    # "on" is a suffix of "depends on": both end at the same position.
+    assert infer_relationship("depends on ", {"on": "FIRST", "depends on": "SECOND"}) == "FIRST"
+    assert infer_relationship("depends on ", {"depends on": "SECOND", "on": "FIRST"}) == "SECOND"
+
+
 # ── parse_header ──────────────────────────────────────────────────────────
 
 

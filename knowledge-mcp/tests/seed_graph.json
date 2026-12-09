@@ -704,12 +704,12 @@
   },
   {
    "from": "cf12bb4cfaf26753",
-   "type": "FIXES",
-   "to": "61e6f8ff245aa497",
+   "type": "CAUSED_BY",
+   "to": "2f7ba5bc7be549be",
    "properties": {
-    "alias": "Auth Service",
+    "alias": "API Gateway",
     "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
-    "context": "This bug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See ",
+    "context": "ug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See also [[Ghost Note]], which does no",
     "origin": "explicit",
     "schema_version": "1.2.0",
     "source_doc": "cf12bb4cfaf26753"
@@ -717,12 +717,12 @@
   },
   {
    "from": "cf12bb4cfaf26753",
-   "type": "RELATES_TO",
-   "to": "2f7ba5bc7be549be",
+   "type": "FIXES",
+   "to": "61e6f8ff245aa497",
    "properties": {
-    "alias": "API Gateway",
+    "alias": "Auth Service",
     "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
-    "context": "ug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See also [[Ghost Note]], which does no",
+    "context": "This bug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See ",
     "origin": "explicit",
     "schema_version": "1.2.0",
     "source_doc": "cf12bb4cfaf26753"
