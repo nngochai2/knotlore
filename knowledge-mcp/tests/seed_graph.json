@@ -11,7 +11,7 @@
     "name": "src/Billing/Legacy.cs",
     "origin": "explicit",
     "path": "src/Billing/Legacy.cs",
-    "schema_version": "1.2.0"
+    "schema_version": "1.3.0"
    }
   },
   {
@@ -26,7 +26,7 @@
     "name": "Session Glossary Term",
     "origin": "extracted",
     "rule_id": "subfolder:business",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "07ad05c1e981eea3",
     "status": "",
     "subfolder": "Business"
@@ -43,7 +43,7 @@
     "name": "src/Billing/Rounding.cs",
     "origin": "explicit",
     "path": "src/Billing/Rounding.cs",
-    "schema_version": "1.2.0"
+    "schema_version": "1.3.0"
    }
   },
   {
@@ -64,7 +64,7 @@
     "origin": "extracted",
     "req_id": "BR01",
     "rule_id": "id-pattern-match",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "7047ac7c6991f752",
     "source_file": "Billing spec.docx"
    }
@@ -81,7 +81,7 @@
     "name": "API Gateway",
     "origin": "extracted",
     "rule_id": "subfolder:architecture",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "2f7ba5bc7be549be",
     "status": "",
     "subfolder": "Architecture"
@@ -103,7 +103,7 @@
     "origin": "explicit",
     "project_url": "https://ado.example.test/DefaultCollection/Sample",
     "requirement_ids": [],
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
     "vcs": "tfvc"
    }
@@ -120,7 +120,7 @@
     "name": "Token Format Convention",
     "origin": "extracted",
     "rule_id": "subfolder:conventions",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "33bab1127c23aa47",
     "status": "",
     "subfolder": "Conventions"
@@ -144,7 +144,7 @@
     "requirement_ids": [
      "BR01"
     ],
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "vcs": "tfvc"
    }
@@ -181,7 +181,7 @@
      "BR02",
      "BR03"
     ],
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
     "state": "Resolved",
     "tracker": "azure-devops",
@@ -200,7 +200,7 @@
     "name": "Auth Service",
     "origin": "extracted",
     "rule_id": "subfolder:architecture",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "61e6f8ff245aa497",
     "status": "",
     "subfolder": "Architecture"
@@ -218,7 +218,7 @@
     "name": "User Database",
     "origin": "extracted",
     "rule_id": "subfolder:architecture",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "7313e87fbf0782bb",
     "status": "",
     "subfolder": "Architecture"
@@ -236,7 +236,7 @@
     "name": "Standup Notes",
     "origin": "extracted",
     "rule_id": "keyword-signal:TASK",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "7ecc93de4205be8b",
     "status": "",
     "subfolder": "Notes"
@@ -273,7 +273,7 @@
     "requirement_ids": [
      "BR02"
     ],
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:102",
     "state": "Closed",
     "tracker": "azure-devops",
@@ -292,7 +292,7 @@
     "name": "Migrate Database",
     "origin": "extracted",
     "rule_id": "subfolder:tasks",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "b80e5e08ad6af335",
     "status": "",
     "subfolder": "Tasks"
@@ -318,7 +318,7 @@
     "project_url": "https://ado.example.test/DefaultCollection/Sample",
     "related_ids": [],
     "requirement_ids": [],
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:100",
     "state": "Active",
     "tracker": "azure-devops",
@@ -336,7 +336,7 @@
     "name": "urgent",
     "origin": "extracted",
     "rule_id": "tag-folder",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "c72c31223db4c294"
    }
   },
@@ -352,7 +352,7 @@
     "name": "Fix Login Bug",
     "origin": "extracted",
     "rule_id": "subfolder:tasks",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "cf12bb4cfaf26753",
     "status": "",
     "subfolder": "Tasks"
@@ -369,7 +369,7 @@
     "name": "src/Billing/Invoice.cs",
     "origin": "explicit",
     "path": "src/Billing/Invoice.cs",
-    "schema_version": "1.2.0"
+    "schema_version": "1.3.0"
    }
   },
   {
@@ -383,7 +383,7 @@
     "name": "backend",
     "origin": "extracted",
     "rule_id": "tag-folder",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "d4552810e56f6225"
    }
   },
@@ -404,7 +404,7 @@
     "origin": "extracted",
     "req_id": "BR02",
     "rule_id": "id-pattern-match",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "7047ac7c6991f752",
     "source_file": "Billing spec.docx"
    }
@@ -420,7 +420,7 @@
     "name": "src/Billing/TaxRule.cs",
     "origin": "explicit",
     "path": "src/Billing/TaxRule.cs",
-    "schema_version": "1.2.0"
+    "schema_version": "1.3.0"
    }
   }
  ],
@@ -434,7 +434,7 @@
     "content_hash": "f210a97dbcb961517cd1a95991635c0d",
     "context": "finition of a \"session\" as used across [[Auth Service]] and [[Token Format Convention]].",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "07ad05c1e981eea3"
    }
   },
@@ -447,7 +447,7 @@
     "content_hash": "f210a97dbcb961517cd1a95991635c0d",
     "context": "Domain glossary definition of a \"session\" as used across [[Auth Service]] and [[Token Format Convention]].",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "07ad05c1e981eea3"
    }
   },
@@ -460,7 +460,7 @@
     "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
     "context": "The gateway connects to [[Auth Service]] and to [[User Database]].",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "2f7ba5bc7be549be"
    }
   },
@@ -473,7 +473,7 @@
     "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
     "context": "The gateway connects to [[Auth Service]] and to [[User Database]].",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "2f7ba5bc7be549be"
    }
   },
@@ -486,7 +486,7 @@
     "content_hash": "cs:2002|102@2",
     "origin": "explicit",
     "raw_path": "$/Sample/Dev/src/Billing/Rounding.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
     "via": "changeset 2002"
    }
@@ -498,7 +498,7 @@
    "properties": {
     "content_hash": "cs:2002|102@2",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2002",
     "via": "changeset 2002"
    }
@@ -512,7 +512,7 @@
     "content_hash": "9583b10b3a76338d431a06026b17d7fc",
     "context": "g convention and format standard for session tokens used by [[Auth Service]].",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "33bab1127c23aa47"
    }
   },
@@ -525,7 +525,7 @@
     "content_hash": "cs:2001|101@3,102@2",
     "origin": "explicit",
     "raw_path": "$/Sample/Main/src/Billing/Legacy.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "via": "changeset 2001"
    }
@@ -539,7 +539,7 @@
     "content_hash": "cs:2001|101@3,102@2",
     "origin": "explicit",
     "raw_path": "$/Sample/Main/src/Billing/Invoice.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "via": "changeset 2001"
    }
@@ -553,7 +553,7 @@
     "content_hash": "cs:2001|101@3,102@2",
     "origin": "explicit",
     "raw_path": "$/Sample/Main/src/Billing/TaxRule.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "via": "changeset 2001"
    }
@@ -565,7 +565,7 @@
    "properties": {
     "content_hash": "cs:2001|101@3,102@2",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "via": "changeset 2001"
    }
@@ -577,7 +577,7 @@
    "properties": {
     "content_hash": "cs:2001|101@3,102@2",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:cs:2001",
     "via": "changeset 2001"
    }
@@ -591,7 +591,7 @@
     "content_hash": "rev:3",
     "origin": "explicit",
     "raw_path": "src/Billing/Invoice.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
     "via": "attachment fix-101.diff"
    }
@@ -605,7 +605,7 @@
     "content_hash": "rev:3",
     "origin": "explicit",
     "raw_path": "src/Billing/TaxRule.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:101",
     "via": "attachment fix-101.diff"
    }
@@ -619,7 +619,7 @@
     "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
     "context": "This service depends on [[API Gateway]] for request routing and implements the [[Token Format Conve",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "61e6f8ff245aa497"
    }
   },
@@ -632,7 +632,7 @@
     "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
     "context": "s on [[API Gateway]] for request routing and implements the [[Token Format Convention]] for issuing session tokens.",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "61e6f8ff245aa497"
    }
   },
@@ -645,7 +645,7 @@
     "content_hash": "b310860f6220a47cac7ba12f5ccf90a6",
     "context": " note: opened a ticket to track the login issue, related to [[Fix Login Bug]]. Will follow up with the on-call engineer tomorrow.",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "7ecc93de4205be8b"
    }
   },
@@ -658,7 +658,7 @@
     "content_hash": "rev:2",
     "origin": "explicit",
     "raw_path": "$/Sample/Main/src/Billing/Rounding.cs",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "azure_devops:https://ado.example.test/DefaultCollection/Sample:wi:102",
     "via": "attachment rounding.PATCH"
    }
@@ -672,7 +672,7 @@
     "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
     "context": "ask depends on [[User Database]] being available before the [[API Gateway]] cutover, and follows [[Fix Login Bug]] in the rollout plan.",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "b80e5e08ad6af335"
    }
   },
@@ -685,7 +685,7 @@
     "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
     "context": "This task depends on [[User Database]] being available before the [[API Gateway]] cutover, and fol",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "b80e5e08ad6af335"
    }
   },
@@ -698,7 +698,7 @@
     "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
     "context": "g available before the [[API Gateway]] cutover, and follows [[Fix Login Bug]] in the rollout plan.",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "b80e5e08ad6af335"
    }
   },
@@ -711,7 +711,7 @@
     "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
     "context": "ug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See also [[Ghost Note]], which does no",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "cf12bb4cfaf26753"
    }
   },
@@ -724,7 +724,7 @@
     "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
     "context": "This bug fixes a regression in [[Auth Service]] and was caused by [[API Gateway]] misrouting requests. See ",
     "origin": "explicit",
-    "schema_version": "1.2.0",
+    "schema_version": "1.3.0",
     "source_doc": "cf12bb4cfaf26753"
    }
   }

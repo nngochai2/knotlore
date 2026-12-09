@@ -88,6 +88,30 @@ def test_note_entity_is_classified_by_subfolder_with_extracted_origin(tmp_path):
     assert entity.name == "Auth Service"
 
 
+def test_notes_are_extracted_as_rule_flow_and_decision_entities(tmp_path):
+    config = ObsidianSourceConfig(
+        include_folders=("Project",),
+        tags_folder="Tags",
+        main_folder="Project",
+        subfolder_type_map={"rules": "RULE", "flows": "FLOW"},
+        type_signals={"DECISION": ("we decided",)},
+        rel_keywords={"depends on": "DEPENDS_ON"},
+    )
+    vault = tmp_path / "vault"
+    _write(vault, "Project/Rules/Late fee cap.md", "Late fees never exceed 5%.\n")
+    _write(vault, "Project/Flows/Invoice approval.md", "Depends on [[Late fee cap]].\n")
+    _write(vault, "Project/Notes/Why Neo4j.md", "We decided on Neo4j for the graph.\n")
+    adapter = ObsidianSourceAdapter(config)
+    docs = adapter.discover(str(vault))
+
+    types = {
+        name: _extract_for(adapter, docs, f"{name}.md").entities[0].type
+        for name in ("Late fee cap", "Invoice approval", "Why Neo4j")
+    }
+
+    assert types == {"Late fee cap": "RULE", "Invoice approval": "FLOW", "Why Neo4j": "DECISION"}
+
+
 def test_tag_folder_note_becomes_tag_entity(tmp_path):
     vault = _build_vault(tmp_path)
     adapter = ObsidianSourceAdapter(CONFIG)

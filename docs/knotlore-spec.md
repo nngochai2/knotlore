@@ -186,10 +186,11 @@ loom/
 
 ## 5. The schema contract (`kg-schema`)
 
-`schema.json` defines, versioned (current: **1.2.0**). Rule files and source adapters map their output onto an entity/relationship type already in this enum — they never declare a Neo4j label directly (see [ADR-0002](adr/0002-fixed-versioned-schema-not-dynamic-labels.md)):
+`schema.json` defines, versioned (current: **1.3.0**). Rule files and source adapters map their output onto an entity/relationship type already in this enum — they never declare a Neo4j label directly (see [ADR-0002](adr/0002-fixed-versioned-schema-not-dynamic-labels.md)):
 
 - **Entity types:**
   - *Obsidian* (seeded from NAA's real classifier — see [ADR-0003](adr/0003-schema-vocabulary-source.md)): `ARCHITECTURE`, `CONVENTION`, `TASK`, `BUSINESS_TERM`, `NOTE`, `TAG`.
+  - *Knowledge* (1.3.0, ADR-0003 amendment): `RULE` (a business rule or invariant, with an optional `basis`: `regulatory | business | technical`), `FLOW` (an end-to-end business process) and `DECISION` (a "why we did X" record). A vault reaches them through its config's `subfolder_type_map` or `type_signals`, whose types are checked against this enum when the config is saved.
   - *Docx*: `REQUIREMENT` (added in 1.1.0 with the first docx rule file). It is the generic type; project-specific labels such as NAA's `BR` are ID *prefixes* matched by the rule file's `id_pattern`, never types (ADR-0030).
   - *Traceability* (1.2.0, [ADR-0036](adr/0036-traceability-types-and-shared-entity-nodes.md)): `ISSUE` (tracker-agnostic; carries `tracker`, e.g. `azure-devops`, and `kind`, e.g. Bug/Task/PBI — an Azure DevOps work item), `COMMIT` (a git commit or a TFVC changeset alike; carries `vcs: git | tfvc` and its native id), `SOURCE_FILE` (keyed by code root + normalised repo-relative path; raw paths kept as properties — ADR-0035).
 - **Relationship types:**

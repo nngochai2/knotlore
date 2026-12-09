@@ -33,6 +33,26 @@ def test_validate_obsidian_config_rejects_unknown_properties():
         validate_obsidian_config({**VALID_CONFIG, "unexpected_field": True})
 
 
+def test_validate_obsidian_config_accepts_the_rule_flow_and_decision_types():
+    validate_obsidian_config(
+        {
+            **VALID_CONFIG,
+            "subfolder_type_map": {"rules": "RULE", "flows": "FLOW", "decisions": "DECISION"},
+            "type_signals": {"RULE": ["must"], "FLOW": ["process"], "DECISION": ["we decided"]},
+        }
+    )  # does not raise
+
+
+def test_validate_obsidian_config_rejects_a_subfolder_mapped_to_a_type_outside_kg_schema():
+    with pytest.raises(ValidationError):
+        validate_obsidian_config({**VALID_CONFIG, "subfolder_type_map": {"rules": "BUSINESS_RULE"}})
+
+
+def test_validate_obsidian_config_rejects_a_type_signal_for_a_type_outside_kg_schema():
+    with pytest.raises(ValidationError):
+        validate_obsidian_config({**VALID_CONFIG, "type_signals": {"BUSINESS_RULE": ["must"]}})
+
+
 def test_validate_obsidian_config_rejects_wrong_type_for_rel_keywords():
     with pytest.raises(ValidationError):
         validate_obsidian_config({**VALID_CONFIG, "rel_keywords": ["not", "a", "map"]})

@@ -151,6 +151,22 @@ def test_update_config_rejects_invalid_edit_and_leaves_file_untouched(tmp_path):
     assert (tmp_path / "br_requirements.yml").read_bytes() == original_bytes
 
 
+def test_a_saved_obsidian_config_with_an_off_enum_type_stays_listed_but_cannot_be_saved(tmp_path):
+    # kg-schema's enum is enforced on write (#61), but a config saved before that
+    # must not vanish from the API (detection is by shape, not by enum values).
+    old = {**OBSIDIAN_CONFIG, "subfolder_type_map": {"rules": "BUSINESS_RULE"}}
+    _write_yaml(tmp_path / "old_vault.yml", old)
+    store = ConfigsStore(str(tmp_path))
+
+    assert [s.id for s in store.list_configs()] == ["old_vault"]
+    assert store.get_config("old_vault").source_type == "obsidian"
+
+    with pytest.raises(ConfigSchemaValidationError):
+        store.update_config("old_vault", old)
+    with pytest.raises(ConfigSchemaValidationError):
+        store.create_config("another", "obsidian", old)
+
+
 def test_load_then_unchanged_save_round_trips_data_stably(tmp_path):
     # Loading a config and immediately saving it back unchanged must not
     # churn the data (formatting aside, per the ticket's acceptance

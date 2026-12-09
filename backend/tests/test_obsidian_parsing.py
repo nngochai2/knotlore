@@ -217,6 +217,19 @@ def test_classify_note_prefers_subfolder_signal():
     assert rule_id == "subfolder:architecture"
 
 
+def test_classify_note_maps_notes_onto_rule_flow_and_decision():
+    config = _config(
+        subfolder_type_map={"rules": "RULE", "flows": "FLOW"},
+        type_signals={"DECISION": ("we decided", "decision record")},
+    )
+    assert classify_note("Late fee cap", "Rules", "", config) == ("RULE", "subfolder:rules")
+    assert classify_note("Invoice approval", "Flows", "", config) == ("FLOW", "subfolder:flows")
+    assert classify_note("Why Neo4j", "", "Decision record: we decided on Neo4j.", config) == (
+        "DECISION",
+        "keyword-signal:DECISION",
+    )
+
+
 def test_classify_note_falls_back_to_keyword_scoring_when_no_subfolder_hit():
     config = _config()
     note_type, rule_id = classify_note("A ticket about a bug", "", "we need to fix this bug soon", config)

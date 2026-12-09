@@ -9,6 +9,9 @@ EXPECTED_ENTITY_TYPES = (
     "CONVENTION",
     "TASK",
     "BUSINESS_TERM",
+    "RULE",
+    "FLOW",
+    "DECISION",
     "NOTE",
     "TAG",
     "REQUIREMENT",
@@ -84,10 +87,16 @@ def test_absent_for_origins_matches_spec_notes(origin, absent_properties):
     assert actually_absent == absent_properties
 
 
-def test_schema_version_is_1_2_0_for_traceability_types():
-    # ADR-0036: additive bump adding ISSUE/COMMIT/SOURCE_FILE, REFERENCES/
-    # CHANGES and shared entity types.
-    assert kg_schema.SCHEMA_VERSION == "1.2.0"
+def test_schema_version_is_1_3_0_for_rule_flow_decision_types():
+    # ADR-0003 amendment (#61): additive bump adding RULE/FLOW/DECISION on top
+    # of 1.2.0's traceability types (ADR-0036).
+    assert kg_schema.SCHEMA_VERSION == "1.3.0"
+
+
+def test_rule_flow_and_decision_are_ordinary_owned_entity_types():
+    for t in ("RULE", "FLOW", "DECISION"):
+        assert t in kg_schema.ENTITY_TYPES
+        assert t not in kg_schema.SHARED_ENTITY_TYPES
 
 
 def test_source_file_is_the_only_shared_entity_type():
