@@ -56,3 +56,43 @@ def test_validate_obsidian_config_rejects_a_type_signal_for_a_type_outside_kg_sc
 def test_validate_obsidian_config_rejects_wrong_type_for_rel_keywords():
     with pytest.raises(ValidationError):
         validate_obsidian_config({**VALID_CONFIG, "rel_keywords": ["not", "a", "map"]})
+
+
+# ── frontmatter (#60, ADR-0043) ──────────────────────────────────────────
+
+FRONTMATTER = {
+    "type_key": "type",
+    "type_map": {"business rule": "RULE", "architecture": "ARCHITECTURE"},
+    "property_keys": ["domain", "last_verified"],
+}
+
+
+def test_validate_obsidian_config_accepts_a_frontmatter_section():
+    validate_obsidian_config({**VALID_CONFIG, "frontmatter": FRONTMATTER})  # does not raise
+
+
+def test_validate_obsidian_config_accepts_an_empty_frontmatter_section():
+    validate_obsidian_config({**VALID_CONFIG, "frontmatter": {}})  # does not raise
+
+
+def test_validate_obsidian_config_rejects_unknown_frontmatter_settings():
+    with pytest.raises(ValidationError):
+        validate_obsidian_config({**VALID_CONFIG, "frontmatter": {**FRONTMATTER, "status_key": "state"}})
+
+
+def test_validate_obsidian_config_rejects_a_frontmatter_type_outside_kg_schema():
+    with pytest.raises(ValidationError):
+        validate_obsidian_config({**VALID_CONFIG, "frontmatter": {"type_map": {"rule": "BUSINESS_RULE"}}})
+
+
+@pytest.mark.parametrize("key", ["origin", "source_doc", "schema_version", "status", "name", "subfolder"])
+def test_validate_obsidian_config_rejects_a_reserved_property_key(key):
+    with pytest.raises(ValidationError, match=f"'{key}' is reserved") as excinfo:
+        validate_obsidian_config({**VALID_CONFIG, "frontmatter": {"property_keys": ["domain", key]}})
+    assert list(excinfo.value.path) == ["frontmatter", "property_keys", 1]
+
+
+@pytest.mark.parametrize("key", ["has space", "9starts", "a-b", ""])
+def test_validate_obsidian_config_rejects_a_property_key_that_is_not_an_identifier(key):
+    with pytest.raises(ValidationError):
+        validate_obsidian_config({**VALID_CONFIG, "frontmatter": {"property_keys": [key]}})
