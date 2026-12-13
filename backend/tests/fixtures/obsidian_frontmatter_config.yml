@@ -1,0 +1,23 @@
+include_folders:
+  - Project
+tags_folder: Tags
+main_folder: Project
+subfolder_type_map:
+  architecture: ARCHITECTURE
+type_signals:
+  TASK:
+    - bug
+    - fix
+    - ticket
+rel_keywords:
+  "depends on": DEPENDS_ON
+frontmatter:
+  type_key: type
+  type_map:
+    business rule: RULE
+    flow: FLOW
+  property_keys:
+    - domain
+    - last_verified
+    - confidence
+    - origin

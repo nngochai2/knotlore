@@ -12,13 +12,17 @@ YAML instead of hardcoded Python constants (ADR-0004).
 from __future__ import annotations
 
 import hashlib
+import math
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from app.pipeline.sources.obsidian_schema import RESERVED_PROPERTY_NAMES
 from app.pipeline.types import (
     Entity,
     ExplicitEdge,
@@ -38,6 +42,18 @@ _WIKILINK_RE = re.compile(r"(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?\|?([^\]]*?)\]\]")
 
 
 @dataclass(frozen=True)
+class FrontmatterConfig:
+    """What to read from a note's YAML frontmatter (#60, ADR-0043). The block
+    itself is always stripped from the body; this only says which keys to use."""
+
+    type_key: str = "type"
+    # Lowercased frontmatter value -> kg-schema entity type.
+    type_map: dict[str, str] = field(default_factory=dict)
+    # Frontmatter keys copied onto the entity's properties.
+    property_keys: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ObsidianSourceConfig:
     """Per-vault classification config (ADR-0004) — moved out of NAA's
     hardcoded Python into YAML, loaded via `load_config()`."""
@@ -48,6 +64,7 @@ class ObsidianSourceConfig:
     subfolder_type_map: dict[str, str]
     type_signals: dict[str, tuple[str, ...]]
     rel_keywords: dict[str, str]
+    frontmatter: FrontmatterConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +78,7 @@ class _NoteMetadata:
     subfolder: str = ""
     status: str = ""
     header_created_at: str = ""
+    frontmatter: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -116,6 +134,96 @@ def extract_wikilinks_from_text(
     return links
 
 
+def split_frontmatter(lines: list[str]) -> tuple[dict[str, Any], list[str]]:
+    """Split a leading `---` YAML block off a note (#60, ADR-0043).
+
+    Returns (frontmatter, remaining_lines). The block counts only when the
+    first line is exactly `---` and a closing `---` or `...` follows. A block
+    that does not parse to a mapping is still stripped, as Obsidian treats it
+    as properties, but yields no data. A note without a block comes back
+    untouched, so NAA-format notes are unaffected.
+    """
+    if not lines or lines[0].lstrip("﻿").rstrip() != "---":
+        return {}, lines
+    for i in range(1, len(lines)):
+        if lines[i].rstrip() in ("---", "..."):
+            try:
+                data = yaml.safe_load("\n".join(lines[1:i]))
+            except (yaml.YAMLError, ValueError, OverflowError):
+                # ValueError: a timestamp like 2026-02-30 is valid YAML that
+                # `datetime` refuses; the document must still load.
+                data = None
+            return (data if isinstance(data, dict) else {}), lines[i + 1 :]
+    return {}, lines
+
+
+def _coerce_scalar(value: Any) -> Any:
+    """A YAML scalar as something Neo4j can store, or None for anything else."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None  # `.nan`/`.inf` aren't valid JSON
+    if isinstance(value, bool | int):
+        return value
+    if isinstance(value, datetime | date):
+        return value.isoformat()
+    if isinstance(value, str):
+        return value if value.strip() else None
+    return None
+
+
+def coerce_property(value: Any) -> Any:
+    """A frontmatter value as a Neo4j property value, or None to skip it.
+
+    Neo4j holds scalars and homogeneous lists: dates become ISO strings, a
+    mixed list is stringified, and empty values and nested maps are dropped.
+    """
+    if isinstance(value, list | tuple):
+        items = [v for v in value if v is not None]
+        coerced = [_coerce_scalar(v) for v in items]
+        if not coerced or any(v is None for v in coerced):
+            return None
+        if len({type(v) for v in coerced}) > 1:
+            return [str(v) for v in coerced]
+        return coerced
+    return _coerce_scalar(value)
+
+
+def resolve_status(frontmatter: Mapping[str, Any], header_status: str) -> str:
+    """Frontmatter `status` when it is a usable scalar, else the NAA header's.
+
+    Booleans don't count: YAML reads `status: no` as False, and "False" is
+    not a status."""
+    coerced = coerce_property(frontmatter.get("status")) if frontmatter else None
+    if coerced is None or isinstance(coerced, list | bool):
+        return header_status
+    return str(coerced)
+
+
+def _frontmatter_type(frontmatter: Mapping[str, Any] | None, fm: FrontmatterConfig) -> str:
+    if not frontmatter:
+        return ""
+    raw = frontmatter.get(fm.type_key)
+    if not isinstance(raw, str):
+        return ""
+    wanted = raw.strip().lower()
+    return next((t for key, t in fm.type_map.items() if key.strip().lower() == wanted), "")
+
+
+def frontmatter_properties(frontmatter: Mapping[str, Any], fm: FrontmatterConfig | None) -> dict[str, Any]:
+    """The configured frontmatter keys, coerced, minus reserved property names
+    (the sink merges entity properties over the node, so a key like `origin`
+    must never be copied)."""
+    if fm is None:
+        return {}
+    props: dict[str, Any] = {}
+    for key in fm.property_keys:
+        if key in RESERVED_PROPERTY_NAMES or key not in frontmatter:
+            continue
+        value = coerce_property(frontmatter[key])
+        if value is not None:
+            props[key] = value
+    return props
+
+
 def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
     """Parse custom Obsidian header (non-YAML).
 
@@ -166,13 +274,24 @@ def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
 
 
 def classify_note(
-    title: str, subfolder: str, body: str, config: ObsidianSourceConfig
+    title: str,
+    subfolder: str,
+    body: str,
+    config: ObsidianSourceConfig,
+    frontmatter: Mapping[str, Any] | None = None,
 ) -> tuple[str, str]:
     """Classify a note into an entity type, per spec §5's enum.
 
-    Returns (entity_type, rule_id) — rule_id names whichever classification
-    path fired, since every `origin: extracted` node must carry one (§5).
+    Precedence (ADR-0043): a mapped frontmatter type, then the subfolder map,
+    then keyword scoring, then `NOTE`. Returns (entity_type, rule_id) —
+    rule_id names whichever classification path fired, since every
+    `origin: extracted` node must carry one (§5).
     """
+    if config.frontmatter is not None:
+        fm_type = _frontmatter_type(frontmatter, config.frontmatter)
+        if fm_type:
+            return fm_type, f"frontmatter:{config.frontmatter.type_key}"
+
     note_type = config.subfolder_type_map.get(subfolder.lower(), "")
     if note_type:
         return note_type, f"subfolder:{subfolder.lower()}"
@@ -206,6 +325,16 @@ def obsidian_config_from_dict(raw: dict[str, Any]) -> ObsidianSourceConfig:
     Doesn't validate, matching `load_config`'s pre-existing behavior (see
     `sources/obsidian_schema.py`'s docstring: only the Configs API's write
     path validates)."""
+    fm_raw = raw.get("frontmatter")
+    frontmatter = (
+        FrontmatterConfig(
+            type_key=fm_raw.get("type_key", "type"),
+            type_map=dict(fm_raw.get("type_map", {})),
+            property_keys=tuple(fm_raw.get("property_keys", ())),
+        )
+        if fm_raw
+        else None
+    )
     return ObsidianSourceConfig(
         include_folders=tuple(raw["include_folders"]),
         tags_folder=raw["tags_folder"],
@@ -213,6 +342,7 @@ def obsidian_config_from_dict(raw: dict[str, Any]) -> ObsidianSourceConfig:
         subfolder_type_map=dict(raw["subfolder_type_map"]),
         type_signals={k: tuple(v) for k, v in raw["type_signals"].items()},
         rel_keywords=dict(raw["rel_keywords"]),
+        frontmatter=frontmatter,
     )
 
 
@@ -295,8 +425,9 @@ class ObsidianSourceAdapter:
             return LoadedDoc(doc=doc, content="", metadata={"note": note_metadata})
 
         raw = path.read_text(encoding="utf-8", errors="replace")
-        lines = raw.splitlines()
-        header_created_at, status, tag_links, header_end = parse_header(lines)
+        frontmatter, lines = split_frontmatter(raw.splitlines())
+        header_created_at, header_status, tag_links, header_end = parse_header(lines)
+        status = resolve_status(frontmatter, header_status)
         body = "\n".join(lines[header_end:])
         body_links = extract_wikilinks_from_text(body, self.config.rel_keywords, is_tag_section=False)
 
@@ -325,6 +456,7 @@ class ObsidianSourceAdapter:
                     subfolder=self._folder_hint(path),
                     status=status,
                     header_created_at=header_created_at,
+                    frontmatter=frontmatter,
                 )
             },
         )
@@ -347,7 +479,9 @@ class ObsidianSourceAdapter:
                 rule_id="tag-folder",
             )
         else:
-            note_type, rule_id = classify_note(note.title, note.subfolder, loaded.content, self.config)
+            note_type, rule_id = classify_note(
+                note.title, note.subfolder, loaded.content, self.config, note.frontmatter
+            )
             entity = Entity(
                 id=loaded.doc.doc_id,
                 type=note_type,
@@ -358,6 +492,7 @@ class ObsidianSourceAdapter:
                     "subfolder": note.subfolder,
                     "status": note.status,
                     "header_created_at": note.header_created_at,
+                    **frontmatter_properties(note.frontmatter, self.config.frontmatter),
                 },
             )
 

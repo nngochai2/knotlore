@@ -66,3 +66,45 @@ def test_load_config_preserves_rel_keywords_order_for_first_match_wins(tmp_path)
     config = load_config(str(config_path))
 
     assert list(config.rel_keywords.keys()) == ["see also", "related to", "resolves"]
+
+
+def test_load_config_has_no_frontmatter_settings_when_the_section_is_absent(tmp_path):
+    config_path = tmp_path / "vault_config.yml"
+    config_path.write_text(CONFIG_YAML, encoding="utf-8")
+
+    assert load_config(str(config_path)).frontmatter is None
+
+
+def test_load_config_parses_the_frontmatter_section(tmp_path):
+    config_path = tmp_path / "vault_config.yml"
+    config_path.write_text(
+        CONFIG_YAML
+        + textwrap.dedent(
+            """\
+            frontmatter:
+              type_key: kind
+              type_map:
+                business rule: RULE
+              property_keys: [domain, confidence]
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    fm = load_config(str(config_path)).frontmatter
+
+    assert fm is not None
+    assert fm.type_key == "kind"
+    assert fm.type_map == {"business rule": "RULE"}
+    assert fm.property_keys == ("domain", "confidence")
+
+
+def test_load_config_defaults_the_frontmatter_type_key_to_type(tmp_path):
+    config_path = tmp_path / "vault_config.yml"
+    config_path.write_text(
+        CONFIG_YAML + "frontmatter:\n  type_map:\n    flow: FLOW\n", encoding="utf-8"
+    )
+
+    fm = load_config(str(config_path)).frontmatter
+
+    assert fm is not None and fm.type_key == "type"

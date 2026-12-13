@@ -167,6 +167,19 @@ def test_a_saved_obsidian_config_with_an_off_enum_type_stays_listed_but_cannot_b
         store.create_config("another", "obsidian", old)
 
 
+def test_a_saved_obsidian_config_with_a_bad_frontmatter_key_stays_listed_but_cannot_be_saved(tmp_path):
+    # Same rule as the off-enum type above: write-path checks (an identifier
+    # pattern, reserved names) must not make a saved config undetectable.
+    odd = {**OBSIDIAN_CONFIG, "frontmatter": {"property_keys": ["has space", "origin"]}}
+    _write_yaml(tmp_path / "odd_vault.yml", odd)
+    store = ConfigsStore(str(tmp_path))
+
+    assert [s.id for s in store.list_configs()] == ["odd_vault"]
+
+    with pytest.raises(ConfigSchemaValidationError):
+        store.update_config("odd_vault", odd)
+
+
 def test_load_then_unchanged_save_round_trips_data_stably(tmp_path):
     # Loading a config and immediately saving it back unchanged must not
     # churn the data (formatting aside, per the ticket's acceptance
