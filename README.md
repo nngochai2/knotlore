@@ -6,7 +6,7 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: pre-release, working toward v0.1.** Document ingestion, the job API and the Ingest/Instances UI work today. The Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart work; see the [v0.1 milestone](https://github.com/nngochai2/knotlore/milestones). The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: v0.1.0, the first release.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. Graph browsing ([#13](https://github.com/nngochai2/knotlore/issues/13)) isn't built yet. The project was renamed from its working name, `loom`, which the code still uses in places.
 
 ## Quickstart
 
@@ -55,11 +55,11 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 [SourceAdapter] → [Extraction] → [RuleEngine] → [SinkAdapter(s)] → Neo4j ← knowledge MCP ← your AI assistant
 ```
 
-- **Sources.** Obsidian vaults and `.docx` specs today. **Azure DevOps Server** (on-prem) is coming in v0.1: work items, associated TFVC changesets and attached `.diff` files, linked to the files they change and the requirements they cite.
+- **Sources.** Obsidian vaults and `.docx` specs today. **Azure DevOps Server** (on-prem): work items, associated TFVC changesets and attached `.diff` files, linked to the files they change and the requirements they cite.
 - **Deterministic extraction.** YAML rule files (regex over document tables and text, edited through a form with live preview) map content onto a fixed, versioned schema, [`kg-schema`](kg-schema/schema.json). No LLM in the core path. An opt-in, local-only (Ollama) LLM pass exists for prose sections.
 - **Provenance on everything.** Every node and edge records its `origin` (`extracted` / `explicit` / `curated`), source document, content hash, the rule that produced it and the schema version. Traceability links also record where they came from (`via: changeset 123`, `via: attachment fix.diff`).
 - **Incremental and safe to re-run.** Unchanged documents are skipped by content hash. Changed or removed ones are cleaned up and rewritten. Human corrections (`curated`) always survive re-ingestion, and edges left dangling by a re-ingest are flagged, never silently deleted.
-- **Knowledge MCP** *(v0.1)*: traceability-shaped tools over Streamable HTTP, not raw graph queries.
+- **Knowledge MCP:** traceability-shaped tools over Streamable HTTP, not raw graph queries.
 
 What Knotlore deliberately is **not**: a document manager, a code graph (your assistant already reads code well), or a general-purpose MCP hub.
 
