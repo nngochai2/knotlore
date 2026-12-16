@@ -1,7 +1,7 @@
 # 0026 — Instances page: fourth persistent nav tab, amends ADR-0013
 
 ## Status
-Accepted
+Accepted. Amended below (2026-12-15) to hide the Graph tab.
 
 ## Context
 ADR-0013 fixed the persistent top nav at exactly three tabs (Ingest/Rules/Graph), sized for a desktop-only, single-user tool. ADR-0025 introduces "Instance" as a catalog concept that needs a home for *returning to* existing work — distinct from Landing (ADR-0023), which is specifically for *starting new* work and deliberately sits outside the shell with no persistent nav. Resolved via `/grill-with-docs`.
@@ -17,3 +17,12 @@ ADR-0013 fixed the persistent top nav at exactly three tabs (Ingest/Rules/Graph)
 - Ingest page (issue #10) gains the instance-picker control; Landing (issue #21) needs no behavior change beyond confirming its pre-fill still lands on "New instance."
 - If Landing is ever asked to show existing instances too (e.g. a "continue" shortcut before the three fresh-start cards), that reopens ADR-0023 and should be its own decision, not folded in here.
 - **"Run again" does not actually use Landing's pre-fill mechanism (issue #23).** Landing's cards pre-fill source/sink as blank-slate query params landing on "New instance" (ADR-0023) — reusing that verbatim for "Run again" would resubmit the exact same `(source_type, source_path, sinks)` tuple as a *new* instance and hit ADR-0025's duplicate-instance rejection every time. "Run again" instead links to `/ingest?instance_id=<id>`, which the instance picker resolves through its existing "existing instance" path (pre-filled and locked, same as picking it manually from the picker's dropdown). Functionally equivalent outcome, structurally a different mechanism than this ADR originally specified.
+
+## Amendment (2026-12-15)
+
+**The Graph tab is hidden until #12 and #13 ship.** v0.1.0 shipped with the Graph tab pointing at a "Coming soon" placeholder. The graph page (#12, #13) comes after v0.1 (ADR-0034), so a tab that leads nowhere is removed rather than kept as a promise.
+
+- The nav is **Ingest / Rules / Instances / MCP-Plugins** (ADR-0033's MCP/Plugins tab included).
+- The `/graph` route and the placeholder `frontend/src/pages/Graph.tsx` are removed. `/graph` shows the shell's "There's no page at this address."
+- Comments in `frontend/src/components/nav.tsx` (`TABS`) and `frontend/src/App.tsx` (the shell's routes) mark where the tab and route return. #13 restores both when the graph page and its API (#12) ship; its NVL wording is stale (ADR-0042 chose Cytoscape.js) and is rewritten when it is picked up.
+- The Rules page's graph preview (ADR-0024, ADR-0042) is unaffected: it lives inside Rules, not behind the Graph tab.

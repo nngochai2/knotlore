@@ -337,7 +337,7 @@ Relationship creation validates `type` against `kg-schema` and rejects unknown t
 
 ## 9. Frontend pages
 
-ADRs 0013–0017 and 0023–0026 govern the whole UI, including pages that came from NAA; NAA's UI is not ported (ADR-0033). The top nav grows beyond Ingest/Rules/Graph/Instances to MCP/Plugins (v0.1) and Settings (later).
+ADRs 0013–0017 and 0023–0026 govern the whole UI, including pages that came from NAA; NAA's UI is not ported (ADR-0033). The top nav grows beyond Ingest/Rules/Graph/Instances to MCP/Plugins (v0.1) and Settings (later). The Graph tab is hidden until the graph page ships (ADR-0026 amendment, 2026-12-15).
 
 **v0.1 pages** (ADR-0034): Landing, Ingest (with Instances), Rules, Instances, MCP/Plugins. The Graph page (correction canvas) ships **after v0.1**.
 

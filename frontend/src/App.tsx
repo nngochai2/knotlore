@@ -9,7 +9,6 @@ import { Landing } from "@/pages/Landing";
 // Lazy: the Rules page brings Cytoscape and react-jsonschema-form, which no
 // other page needs (ADR-0042).
 const Rules = lazy(() => import("@/pages/Rules").then((m) => ({ default: m.Rules })));
-import { Graph } from "@/pages/Graph";
 import { Instances } from "@/pages/Instances";
 import { InstanceDetail } from "@/pages/InstanceDetail";
 import { Plugins } from "@/pages/Plugins";
@@ -38,7 +37,8 @@ const router = createBrowserRouter([
           </Suspense>
         ),
       },
-      { path: "/graph", element: <Graph /> },
+      // No /graph route until the graph page (#13) ships: the URL shows the
+      // shell's "no page" message (ADR-0026 amendment, 2026-12-15).
       { path: "/instances", element: <Instances /> },
       { path: "/instances/:id", element: <InstanceDetail /> },
       { path: "/plugins", element: <Plugins /> },
