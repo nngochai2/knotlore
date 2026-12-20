@@ -179,7 +179,13 @@ class HashStore:
 class DuplicateInstanceError(Exception):
     """Raised by `InstanceStore.create_instance` when an instance with the
     identical (source_type, source_path, sinks) tuple already exists
-    (ADR-0025) — the API layer turns this into a 409."""
+    (ADR-0025) — the API layer turns this into a 409. `existing_instance_id`
+    names the instance that already owns the tuple, so the UI can point to
+    it (#75)."""
+
+    def __init__(self, message: str, existing_instance_id: str | None) -> None:
+        super().__init__(message)
+        self.existing_instance_id = existing_instance_id
 
 
 @dataclass(frozen=True)
@@ -249,9 +255,14 @@ class InstanceStore:
                 self._conn.commit()
             except sqlite3.IntegrityError as exc:
                 if "UNIQUE" in str(exc):
+                    existing = self._conn.execute(
+                        "SELECT id FROM instances WHERE source_type = ? AND source_path = ? AND sinks = ?",
+                        (source_type, source_path, sinks_json),
+                    ).fetchone()
                     raise DuplicateInstanceError(
                         f"An instance for {source_type!r} at {source_path!r} with "
-                        f"sinks {sorted(sinks)!r} already exists"
+                        f"sinks {sorted(sinks)!r} already exists",
+                        existing[0] if existing else None,
                     ) from exc
                 raise
 

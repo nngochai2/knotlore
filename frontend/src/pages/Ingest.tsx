@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
-import { createInstance, listInstances, type Instance } from "@/api/instances";
+import { createInstance, duplicateInstanceId, listInstances, type Instance } from "@/api/instances";
 import { cancelJob, createJob, getJob, type DocOutcome, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,12 @@ function OptionCard({
   );
 }
 
+/** An instance's identity (ADR-0025): source type, path and the set of
+ * sinks, as one comparable string. */
+function instanceIdentity(draft: Draft): string {
+  return JSON.stringify([draft.sourceType, draft.sourcePath, [...draft.sinks].sort()]);
+}
+
 export function Ingest() {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -85,6 +91,12 @@ export function Ingest() {
   });
   const [configId, setConfigId] = React.useState("");
   const [jobId, setJobId] = React.useState<string | null>(null);
+  // A "new instance" run whose source and sinks already belong to an
+  // instance (409, #75): that instance's id, and the identity it was for,
+  // so the message disappears as soon as the user changes source, path or
+  // sinks.
+  const [duplicate, setDuplicate] = React.useState<{ instanceId: string; identity: string } | null>(null);
+  const identity = instanceIdentity(draft);
 
   const instancesQuery = useQuery({ queryKey: ["instances"], queryFn: listInstances });
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
@@ -174,6 +186,13 @@ export function Ingest() {
       queryClient.invalidateQueries({ queryKey: ["instances"] });
     },
     onError: (error: unknown) => {
+      const existingId = duplicateInstanceId(error);
+      if (existingId) {
+        // Shown inline on the Review step, with a way forward (#75).
+        setDuplicate({ instanceId: existingId, identity });
+        queryClient.invalidateQueries({ queryKey: ["instances"] });
+        return;
+      }
       const message =
         error instanceof ApiError && error.status === 409
           ? "An instance with this source and sink(s) already exists."
@@ -181,6 +200,20 @@ export function Ingest() {
       toast({ variant: "destructive", title: "Run failed", description: message });
     },
   });
+
+  const duplicateInstance =
+    !isExisting && duplicate?.identity === identity
+      ? (instancesQuery.data?.instances.find((i) => i.id === duplicate.instanceId) ?? { id: duplicate.instanceId, name: null })
+      : null;
+
+  /** Switch this run to the instance that already owns the source and
+   * sinks, keeping the config the user picked rather than seeding that
+   * instance's last one. */
+  function switchToDuplicate(instanceId: string) {
+    seededInstanceId.current = instanceId;
+    setMode("existing");
+    setSelectedInstanceId(instanceId);
+  }
 
   const cancelMutation = useMutation({
     mutationFn: () => cancelJob(jobId!),
@@ -204,7 +237,14 @@ export function Ingest() {
     true,
   ];
   const canRun =
-    stepValid[0] && stepValid[1] && stepValid[2] && (!isExisting || selectedInstanceId !== "") && !runMutation.isPending;
+    stepValid[0] &&
+    stepValid[1] &&
+    stepValid[2] &&
+    (!isExisting || selectedInstanceId !== "") &&
+    !runMutation.isPending &&
+    // Running again would hit the same 409: use the existing instance or
+    // change the path first (#75).
+    !duplicateInstance;
 
   const handleCancel = async () => {
     const confirmed = await confirm({
@@ -365,6 +405,30 @@ export function Ingest() {
                     <span className="font-mono text-[13px]">{value}</span>
                   </div>
                 ))}
+                {duplicateInstance && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-md border border-[var(--fail)] bg-[var(--surface)] p-3 text-sm"
+                  >
+                    <p>
+                      This source and destination already belong to{" "}
+                      {duplicateInstance.name ? <strong>{duplicateInstance.name}</strong> : "an existing instance"}.
+                      Run that instance instead, or change the path.
+                    </p>
+                    <div className="mt-2.5 flex gap-2.5">
+                      <Button size="sm" onClick={() => switchToDuplicate(duplicateInstance.id)}>
+                        Use it for this run
+                      </Button>
+                      {/* A real link (middle-click, new tab), styled like the outline button. */}
+                      <Link
+                        to={`/instances/${duplicateInstance.id}`}
+                        className="inline-flex h-8 items-center rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium hover:bg-neutral-50"
+                      >
+                        Open it
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

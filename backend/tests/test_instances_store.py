@@ -44,6 +44,17 @@ def test_create_instance_rejects_duplicate_source_type_path_sinks(conn: sqlite3.
         store.create_instance("i2", "Second", "docx", "/data/q3", ["neo4j"], "t1")
 
 
+def test_duplicate_instance_error_names_the_existing_instance(conn: sqlite3.Connection):
+    # The Ingest page links to the instance that already owns the tuple (#75).
+    store = InstanceStore(conn)
+    store.create_instance("i1", "First", "docx", "/data/q3", ["neo4j", "chroma"], "t0")
+
+    with pytest.raises(DuplicateInstanceError) as caught:
+        store.create_instance("i2", "Second", "docx", "/data/q3", ["chroma", "neo4j"], "t1")
+
+    assert caught.value.existing_instance_id == "i1"
+
+
 def test_create_instance_treats_sink_order_as_equivalent_for_duplicate_detection(
     conn: sqlite3.Connection,
 ):

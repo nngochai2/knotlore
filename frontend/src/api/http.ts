@@ -34,6 +34,13 @@ export function apiErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** FastAPI's `detail` from an `ApiError` with this status, or `undefined`
+ * for any other error. Callers narrow the shape they expect. */
+export function errorDetail(error: unknown, status: number): unknown {
+  if (!(error instanceof ApiError) || error.status !== status) return undefined;
+  return (error.detail as { detail?: unknown } | null)?.detail;
+}
+
 /** The response body of a successful call, or a thrown `ApiError` carrying
  * FastAPI's error body, so TanStack Query sees failures as errors. */
 export async function unwrap<T>(

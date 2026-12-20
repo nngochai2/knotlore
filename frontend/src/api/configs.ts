@@ -1,6 +1,6 @@
 /** Configs API (spec §7/§8): list for Ingest; get, update, samples and
  * preview for the Rules page (#11). */
-import { api, ApiError, apiErrorMessage, unwrap, type Schemas } from "@/api/http";
+import { api, apiErrorMessage, errorDetail, unwrap, type Schemas } from "@/api/http";
 import { plural } from "@/lib/utils";
 
 export type ConfigSummary = Schemas["ConfigSummaryOut"];
@@ -51,9 +51,7 @@ export type SchemaError = { path: string; message: string };
  * fails validation (the Configs API and preview share it), or `null` for
  * any other error. */
 export function schemaErrors(error: unknown): SchemaError[] | null {
-  if (!(error instanceof ApiError) || error.status !== 422) return null;
-  const detail = (error.detail as { detail?: unknown } | null)?.detail;
-  const errors = (detail as { errors?: unknown } | null)?.errors;
+  const errors = (errorDetail(error, 422) as { errors?: unknown } | null | undefined)?.errors;
   return Array.isArray(errors) ? (errors as SchemaError[]) : null;
 }
 

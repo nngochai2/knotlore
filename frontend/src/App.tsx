@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, isRouteErrorResponse, Outlet, RouterProvider, useRouteError } from "react-router-dom";
+import { createBrowserRouter, isRouteErrorResponse, Link, Outlet, RouterProvider, useRouteError } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TopNav } from "@/components/nav";
 import { Toaster } from "@/components/ui/toaster";
@@ -15,7 +15,9 @@ import { Plugins } from "@/pages/Plugins";
 
 // One shared QueryClientProvider at the app root (ADR-0015) — every page's
 // server state, including job-status polling, goes through this client.
-const queryClient = new QueryClient();
+// One retry instead of TanStack's default three: with three, a failed load
+// showed "Loading…" for about 7 s before its error (#75).
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
 // A data router, so a page can block in-app navigation while it has unsaved
 // edits (useBlocker; the Rules page does, ADR-0042).
@@ -60,11 +62,23 @@ function Layout({ error = false }: { error?: boolean }) {
 
 function RouteError() {
   const error = useRouteError();
-  const message =
-    isRouteErrorResponse(error) && error.status === 404
-      ? "There's no page at this address."
-      : `Something went wrong on this page${error instanceof Error ? `: ${error.message}` : "."}`;
-  return <p className="pt-4 text-sm text-[var(--ink-faint)]">{message}</p>;
+  const notFound = isRouteErrorResponse(error) && error.status === 404;
+  return (
+    <div className="pt-4">
+      <h1 className="text-lg font-semibold text-[var(--ink)]">{notFound ? "Page not found" : "Something went wrong"}</h1>
+      <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+        {notFound
+          ? "There's no page at this address."
+          : error instanceof Error
+            ? error.message
+            : "This page hit an unexpected error."}
+      </p>
+      {/* A way back from a dead end (#75). */}
+      <Link to="/" className="mt-3 inline-block text-sm text-[var(--accent)] underline">
+        Go to the start page
+      </Link>
+    </div>
+  );
 }
 
 function App() {
