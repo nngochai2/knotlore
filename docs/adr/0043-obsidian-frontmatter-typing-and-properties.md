@@ -19,6 +19,12 @@ Resolved in a `/grilling` session on 2026-12-09.
 
 ## Consequences
 - NAA-format notes without frontmatter produce exactly the output they did before; the golden snapshot is unchanged. Frontmatter behaviour has its own fixture vault, `backend/tests/fixtures/vault_frontmatter`, and config.
-- Frontmatter `tags:` and wikilinks inside property values do not become edges: the block is stripped before link extraction. Filed as #71.
+- Frontmatter `tags:` and wikilinks inside property values didn't become edges at first, because the block is stripped before link extraction. Added by the #71 amendment below.
 - The sample project is unchanged.
 - `RULE`'s optional `basis` (ADR-0003's amendment) needs nothing special: list `basis` in `property_keys` and it is copied like any property. Its three values aren't enforced; that stays open until a vault needs it.
+
+## Amendment (#71): tags and property links become edges
+Always on for any note with a frontmatter block, with no new config keys. A note without one produces exactly what it did before.
+- **Tags:** `tags` or `tag`, as a list or a comma- or space-separated string, without a leading `#`. Each becomes a `TAGGED_WITH` edge to the note in the **tags folder** with that title, ignoring case; unlike a header `Tags:` link it never resolves to an ordinary note. A tag with no tag note is dropped, and a nested tag such as `project/alpha` isn't split.
+- **Property links:** wikilinks in any property value (a string or a list of strings) except the type key and `status`. The type is the property's name, `_` and `-` read as spaces, matched through `rel_keywords`; otherwise `LINKS_TO`. A link to a missing note is dropped.
+- Both carry `context: frontmatter:<key>` (`frontmatter:tags` for tags).
