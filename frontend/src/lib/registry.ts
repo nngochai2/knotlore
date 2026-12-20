@@ -2,26 +2,29 @@
  * the backend's registered source_types (app/pipeline/registry.py's
  * SOURCES) and sink_types (SINKS, minus the test-only "dryrun"). Only
  * "neo4j" is wired to a real sink adapter today; a "vector" option isn't
- * listed until the vector-sink ticket registers "chroma" there. */
+ * listed until the vector-sink ticket registers "chroma" there.
+ *
+ * Sources are named and ordered here for every page, the traceability
+ * source first (ADR-0023 as amended). */
 export const SOURCE_TYPES: { value: string; label: string; pathPlaceholder: string; pathExample: string }[] = [
-  {
-    value: "obsidian",
-    label: "Obsidian vault",
-    pathPlaceholder: "/path/to/vault",
-    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/vault",
-  },
-  {
-    value: "docx",
-    label: "Documents folder",
-    pathPlaceholder: "/path/to/folder",
-    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/sample_specs",
-  },
   {
     value: "azure_devops",
     label: "Azure DevOps project",
     pathPlaceholder: "https://server/collection/project  (or fixture:/path/to/fixtures)",
     pathExample:
       "A project URL that machine can reach, e.g. https://server/collection/project (the sample in Docker: fixture:/app/sample/azure_devops)",
+  },
+  {
+    value: "docx",
+    label: "Spec documents",
+    pathPlaceholder: "/path/to/folder",
+    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/sample_specs",
+  },
+  {
+    value: "obsidian",
+    label: "Obsidian vault",
+    pathPlaceholder: "/path/to/vault",
+    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/vault",
   },
 ];
 export const SINK_OPTIONS: { value: string; label: string }[] = [{ value: "neo4j", label: "Knowledge graph (Neo4j)" }];
@@ -39,6 +42,13 @@ export function sourcePathPlaceholder(sourceType: string): string {
 export function sourcePathHint(sourceType: string): string {
   const example = SOURCE_TYPES.find((s) => s.value === sourceType)?.pathExample;
   return ["Resolved on the machine running Knotlore.", example].filter(Boolean).join(" ");
+}
+
+/** A source path as a list shows it (#78): the `fixture:` scheme (ADR-0037)
+ * becomes a "sample data" label instead. */
+export function displaySourcePath(sourcePath: string): { path: string; sample: boolean } {
+  const sample = sourcePath.startsWith("fixture:");
+  return { path: sample ? sourcePath.slice("fixture:".length) : sourcePath, sample };
 }
 
 /** The file type a one-off preview sample of this source type is (#11);

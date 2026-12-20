@@ -95,7 +95,7 @@ export function Plugins() {
       {unreachableForTeammates && (
         <Banner tone="warn">
           Plugins run by Knotlore listen on {bind} only, so teammates can't reach them from other machines. Set{" "}
-          <code>KNOTLORE_BIND</code> on the server to expose them on a trusted network (ADR-0032).
+          <code>KNOTLORE_BIND</code> on the server to expose them on a trusted network.
         </Banner>
       )}
 
@@ -180,14 +180,17 @@ export function Plugins() {
                         Stop
                       </Button>
                     ) : (
-                      <Button
-                        size="sm"
-                        disabled={busy || missing.length > 0}
-                        title={missing.length > 0 ? `Set ${missing.join(", ")} first` : undefined}
-                        onClick={() => lifecycle.mutate({ id: plugin.id, action: "start" })}
-                      >
-                        Start
-                      </Button>
+                      // A disabled button takes no pointer events, so the tooltip sits on a wrapper.
+                      <span title={missing.length > 0 ? `Disabled until ${missing.join(", ")} is set` : undefined}>
+                        <Button
+                          size="sm"
+                          disabled={busy || missing.length > 0}
+                          aria-describedby={missing.length > 0 ? `required-${plugin.id}` : undefined}
+                          onClick={() => lifecycle.mutate({ id: plugin.id, action: "start" })}
+                        >
+                          Start
+                        </Button>
+                      </span>
                     ))}
                   {plugin.kind === "local" && (
                     <Button size="sm" variant="outline" onClick={() => setCredentialsFor(plugin)}>
@@ -216,8 +219,18 @@ export function Plugins() {
                 </div>
               </div>
               {missing.length > 0 && plugin.kind === "local" && (
-                <div className="border-t border-[var(--border)] px-4.5 py-2 text-xs text-[var(--ink-muted)]">
-                  Needs credentials before it can start: {missing.join(", ")}
+                <div
+                  id={`required-${plugin.id}`}
+                  className="border-t border-[var(--border)] px-4.5 py-2 text-xs text-[var(--ink-muted)]"
+                >
+                  <p>Required settings before it can start (add them under Credentials):</p>
+                  <ul className="mt-1 flex flex-wrap gap-1.5">
+                    {missing.map((key) => (
+                      <li key={key} className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[11px]">
+                        {key}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
               {expanded === plugin.id && hasLog && (
@@ -387,7 +400,7 @@ function ConnectDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
         <DialogHeader>
           <DialogTitle>Connect an AI assistant to {plugin.label}</DialogTitle>
           <DialogDescription>
-            Streamable HTTP, no authentication: use it only on a trusted network (ADR-0032).
+            Streamable HTTP, no authentication: use it only on a trusted network.
             {plugin.kind !== "external" && " The address uses the host name you opened Knotlore with."}
           </DialogDescription>
         </DialogHeader>

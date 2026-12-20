@@ -25,8 +25,8 @@ describe("LANDING_CARDS", () => {
     expect(LANDING_CARDS[0]?.sourceType).toBe("azure_devops");
   });
 
-  it("offers each registered source once", () => {
-    expect(LANDING_CARDS.map((c) => c.sourceType).sort()).toEqual(SOURCE_TYPES.map((s) => s.value).sort());
+  it("offers each registered source once, in Ingest's order and under Ingest's names", () => {
+    expect(LANDING_CARDS.map((c) => [c.sourceType, c.title])).toEqual(SOURCE_TYPES.map((s) => [s.value, s.label]));
   });
 
   it("only pre-fills registered sinks", () => {

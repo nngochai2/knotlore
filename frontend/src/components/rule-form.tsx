@@ -20,9 +20,17 @@ export function RuleForm({
   onChange: (data: ConfigData) => void;
 }) {
   const schema = useMemo(() => formSchema(entry.schema) as RJSFSchema, [entry.schema]);
+  // A single setting's field would repeat the panel's own heading (#78). Its
+  // label stays for screen readers; a checkbox's is what you click, so stays.
+  const repeatedTitle = useMemo(() => {
+    const properties = Object.entries((entry.schema.properties ?? {}) as Record<string, { type?: string }>);
+    const [only] = properties;
+    return !entry.rule && properties.length === 1 && only && only[1].type !== "boolean" ? only[0] : null;
+  }, [entry]);
   const uiSchema = useMemo<UiSchema>(
     () => ({
       "ui:submitButtonOptions": { norender: true },
+      ...(repeatedTitle ? { [repeatedTitle]: { "ui:classNames": "repeats-title" } } : {}),
       ...Object.fromEntries(
         entry.readOnlyFields.map((field) => [
           field,
@@ -30,7 +38,7 @@ export function RuleForm({
         ]),
       ),
     }),
-    [entry.readOnlyFields],
+    [entry.readOnlyFields, repeatedTitle],
   );
 
   return (

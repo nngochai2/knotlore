@@ -186,3 +186,22 @@
 .rjsf .glyphicon-arrow-up::before { content: "\2191"; }
 .rjsf .glyphicon-arrow-down::before { content: "\2193"; }
 .rjsf .glyphicon-copy::before { content: "\29c9"; }
+
+/* Labels hidden from view but kept for screen readers: a lone setting's,
+   which repeats the panel heading; an object list item's ("code_roots-1");
+   and a free-form map row's ("TASK Key"), whose key box already says it. */
+.rjsf .rjsf-array-item > :first-child > .form-group > fieldset > legend,
+.rjsf .row > .form-additional > .control-label,
+.rjsf .row > .form-additional > .form-group > .control-label,
+.rjsf .row > .form-additional > fieldset > legend,
+.rjsf .repeats-title > .control-label,
+.rjsf .repeats-title > fieldset > legend,
+.rjsf .repeats-title > .form-group > .control-label,
+.rjsf .repeats-title > .form-group > fieldset > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
