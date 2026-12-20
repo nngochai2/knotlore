@@ -46,15 +46,21 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
         "rel_keywords",
     ],
     "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "include_folders": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "tags_folder": {"type": "string", "minLength": 1},
-        "main_folder": {"type": "string", "minLength": 1},
+        "name": {"title": "Name", "type": "string", "minLength": 1},
+        "include_folders": {
+            "title": "Folders to include",
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+        },
+        "tags_folder": {"title": "Tags folder", "type": "string", "minLength": 1},
+        "main_folder": {"title": "Main folder", "type": "string", "minLength": 1},
         "subfolder_type_map": {
+            "title": "Types by subfolder",
             "type": "object",
             "additionalProperties": {"type": "string", "minLength": 1},
         },
         "type_signals": {
+            "title": "Type signals",
             "type": "object",
             "additionalProperties": {
                 "type": "array",
@@ -62,20 +68,24 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
             },
         },
         "rel_keywords": {
+            "title": "Relationship keywords",
             "type": "object",
             "additionalProperties": {"type": "string", "minLength": 1},
         },
         # Optional (ADR-0043): which YAML frontmatter keys type a note and
         # which are copied onto its entity. Absent = no frontmatter typing.
         "frontmatter": {
+            "title": "Frontmatter",
             "type": "object",
             "properties": {
-                "type_key": {"type": "string", "minLength": 1},
+                "type_key": {"title": "Type property", "type": "string", "minLength": 1},
                 "type_map": {
+                    "title": "Type values",
                     "type": "object",
                     "additionalProperties": {"type": "string", "minLength": 1},
                 },
                 "property_keys": {
+                    "title": "Properties to keep",
                     "type": "array",
                     "items": {"type": "string", "minLength": 1},
                 },

@@ -1,10 +1,11 @@
 manifest_version: 1
 id: knowledge
 label: Knowledge MCP
+# The tools and their answers are described in ADR-0038.
 description: >-
   Read-only traceability tools over the knowledge graph: where a requirement
   is specified, which work items and commits cite it, and which files they
-  changed (ADR-0038).
+  changed.
 tier: core
 transport: streamable-http
 run:

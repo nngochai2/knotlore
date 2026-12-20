@@ -184,3 +184,28 @@ def test_the_repos_own_manifests_are_valid() -> None:
     assert tiers["oracle"] == "example"
     ports = [m.run.port for m in manifests if m.run is not None]
     assert len(ports) == len(set(ports)), "two plugins claim the same port"
+
+
+def _repo_manifests() -> dict[str, str]:
+    """The description each manifest in the repo shows on the Plugins page."""
+    paths = [REPO_ROOT / "knowledge-mcp" / "plugin.yml", *(REPO_ROOT / "plugins").glob("*/plugin.yml")]
+    return {m.id: m.description for m in map(load_manifest, paths)}
+
+
+def test_no_manifest_description_cites_an_adr() -> None:
+    descriptions = _repo_manifests()
+
+    assert descriptions
+    assert [plugin_id for plugin_id, text in descriptions.items() if "ADR" in text] == []
+
+
+@pytest.mark.parametrize(
+    ("plugin_id", "warning"),
+    [
+        ("git", "anyone who can reach this server acts as the token's owner"),
+        ("oracle", "anyone who can reach the server reads as that user"),
+    ],
+)
+def test_the_shared_identity_warnings_stay_in_the_description(plugin_id: str, warning: str) -> None:
+    # A security caveat (ADR-0032): shortening the copy must not drop it.
+    assert warning in _repo_manifests()[plugin_id]
