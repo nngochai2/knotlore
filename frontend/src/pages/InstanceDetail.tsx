@@ -5,7 +5,7 @@ import { ApiError } from "@/api/http";
 import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
 import { listJobs, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
-import { configTitle, sinkLabel, sourceLabel } from "@/lib/registry";
+import { configTitle, displaySourcePath, sinkLabel, sourceLabel } from "@/lib/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -74,7 +74,7 @@ export function InstanceDetail() {
     const confirmed = await confirm({
       title: "Delete this instance?",
       description:
-        "This removes the instance and its job history only — graph/vector data already written by its runs is left exactly as-is (ADR-0025).",
+        "This removes the instance and its job history only — graph/vector data already written by its runs is left exactly as-is.",
       confirmLabel: "Delete instance",
     });
     if (confirmed) deleteMutation.mutate();
@@ -115,7 +115,8 @@ export function InstanceDetail() {
         <div>
           <h1 className="mb-1 text-lg font-semibold text-[var(--ink)]">{instance.name}</h1>
           <div className="text-xs text-[var(--ink-muted)]">
-            {sourceLabel(instance.source_type)} <span className="font-mono">{instance.source_path}</span> ·{" "}
+            {sourceLabel(instance.source_type)} <span className="font-mono">{displaySourcePath(instance.source_path).path}</span>
+            {displaySourcePath(instance.source_path).sample && " (sample data)"} ·{" "}
             {sinkLabel(instance.sinks)} ·{" "}
             <span className="font-mono">{configTitle(configsQuery.data?.configs ?? [], instance.last_config_id)}</span>
           </div>

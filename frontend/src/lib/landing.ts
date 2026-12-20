@@ -4,6 +4,8 @@
  * and sink pre-filled; the graph is the only sink until the vector sink
  * ships, so the cards don't name it. */
 
+import { sourceLabel } from "@/lib/registry";
+
 export interface LandingCard {
   sourceType: string;
   sinks: string[];
@@ -28,27 +30,24 @@ export const BLANK_INGEST_HREF = "/ingest";
 /** The graph, the one sink until the vector sink ships after v0.1. */
 const GRAPH_SINKS = ["neo4j"];
 
-const card = (sourceType: string, title: string, description: string): LandingCard => ({
+const card = (sourceType: string, description: string): LandingCard => ({
   sourceType,
   sinks: GRAPH_SINKS,
-  title,
+  title: sourceLabel(sourceType),
   description,
 });
 
 export const LANDING_CARDS: LandingCard[] = [
   card(
     "azure_devops",
-    "Azure DevOps project",
     "Work items, the changesets that implement them and the files those changed: which requirements a file touches, and why it changed.",
   ),
   card(
     "docx",
-    "Spec documents",
     "Word specs with requirement tables: each requirement, where it's specified and what it relates to.",
   ),
   card(
     "obsidian",
-    "Obsidian vault",
     "Notes and the wikilinks between them: the design decisions and context your team wrote down.",
   ),
 ];

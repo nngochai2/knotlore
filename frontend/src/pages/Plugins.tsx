@@ -37,6 +37,7 @@ import {
   connectionUrl,
   isLoopback,
   mcpJsonSnippet,
+  pluginDescription,
 } from "@/lib/plugin-display";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +96,7 @@ export function Plugins() {
       {unreachableForTeammates && (
         <Banner tone="warn">
           Plugins run by Knotlore listen on {bind} only, so teammates can't reach them from other machines. Set{" "}
-          <code>KNOTLORE_BIND</code> on the server to expose them on a trusted network (ADR-0032).
+          <code>KNOTLORE_BIND</code> on the server to expose them on a trusted network.
         </Banner>
       )}
 
@@ -138,9 +139,7 @@ export function Plugins() {
               <div className="grid grid-cols-[1.6fr_0.6fr_0.8fr_0.8fr_19rem] items-center gap-3.5 px-4.5 py-3.5">
                 <div>
                   <div className="text-sm font-bold">{plugin.label}</div>
-                  {plugin.description && (
-                    <div className="mt-0.5 text-xs text-[var(--ink-muted)]">{plugin.description}</div>
-                  )}
+                  {plugin.description && <Description text={plugin.description} />}
                 </div>
                 <div>
                   <TierBadge tier={plugin.tier ?? "third-party"} />
@@ -180,14 +179,17 @@ export function Plugins() {
                         Stop
                       </Button>
                     ) : (
-                      <Button
-                        size="sm"
-                        disabled={busy || missing.length > 0}
-                        title={missing.length > 0 ? `Set ${missing.join(", ")} first` : undefined}
-                        onClick={() => lifecycle.mutate({ id: plugin.id, action: "start" })}
-                      >
-                        Start
-                      </Button>
+                      // A disabled button takes no pointer events, so the tooltip sits on a wrapper.
+                      <span title={missing.length > 0 ? `Disabled until ${missing.join(", ")} is set` : undefined}>
+                        <Button
+                          size="sm"
+                          disabled={busy || missing.length > 0}
+                          aria-describedby={missing.length > 0 ? `required-${plugin.id}` : undefined}
+                          onClick={() => lifecycle.mutate({ id: plugin.id, action: "start" })}
+                        >
+                          Start
+                        </Button>
+                      </span>
                     ))}
                   {plugin.kind === "local" && (
                     <Button size="sm" variant="outline" onClick={() => setCredentialsFor(plugin)}>
@@ -216,8 +218,18 @@ export function Plugins() {
                 </div>
               </div>
               {missing.length > 0 && plugin.kind === "local" && (
-                <div className="border-t border-[var(--border)] px-4.5 py-2 text-xs text-[var(--ink-muted)]">
-                  Needs credentials before it can start: {missing.join(", ")}
+                <div
+                  id={`required-${plugin.id}`}
+                  className="border-t border-[var(--border)] px-4.5 py-2 text-xs text-[var(--ink-muted)]"
+                >
+                  <p>Required settings before it can start (add them under Credentials):</p>
+                  <ul className="mt-1 flex flex-wrap gap-1.5">
+                    {missing.map((key) => (
+                      <li key={key} className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[11px]">
+                        {key}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
               {expanded === plugin.id && hasLog && (
@@ -235,6 +247,27 @@ export function Plugins() {
       )}
       {connectFor && <ConnectDialog plugin={connectFor} onClose={() => setConnectFor(null)} />}
       {registering && <RegisterDialog onClose={() => setRegistering(false)} onSaved={refresh} />}
+    </div>
+  );
+}
+
+function Description({ text }: { text: string }) {
+  const [open, setOpen] = React.useState(false);
+  const { summary, details } = pluginDescription(text);
+  return (
+    <div className="mt-0.5 text-xs text-[var(--ink-muted)]">
+      {summary}
+      {open && ` ${details}`}
+      {details && (
+        <button
+          type="button"
+          aria-expanded={open}
+          className="ml-1.5 cursor-pointer underline"
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? "Less" : "More"}
+        </button>
+      )}
     </div>
   );
 }
@@ -387,7 +420,7 @@ function ConnectDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
         <DialogHeader>
           <DialogTitle>Connect an AI assistant to {plugin.label}</DialogTitle>
           <DialogDescription>
-            Streamable HTTP, no authentication: use it only on a trusted network (ADR-0032).
+            Streamable HTTP, no authentication: use it only on a trusted network.
             {plugin.kind !== "external" && " The address uses the host name you opened Knotlore with."}
           </DialogDescription>
         </DialogHeader>
