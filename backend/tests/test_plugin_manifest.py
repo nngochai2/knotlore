@@ -247,3 +247,10 @@ def test_the_jenkins_plugin_declares_the_header_each_user_sends() -> None:
     manifest = load_manifest(REPO_ROOT / "plugins" / "jenkins" / "plugin.yml")
 
     assert manifest.connect_headers == {"Authorization": "Basic <base64(user:api_token)>"}
+
+
+@pytest.mark.parametrize("plugin_id", ["git", "jenkins"])
+def test_write_opt_in_is_not_described_as_a_closed_list(plugin_id: str) -> None:
+    # Users decide whether to turn writes on from this text, so naming a few
+    # write tools must not read as all of them.
+    assert "adds write tools, including" in _repo_manifests()[plugin_id]

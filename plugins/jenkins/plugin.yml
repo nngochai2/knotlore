@@ -6,8 +6,8 @@ description: >-
   Jobs, builds, logs and test results on one Jenkins controller. It stores no
   credentials: each user's assistant sends its own "Authorization: Basic
   base64(user:api_token)" header, so calls run with that user's permissions.
-  Read-only unless JENKINS_ALLOW_WRITES is true, which also allows triggering
-  and deleting jobs and restarting Jenkins.
+  Read-only unless JENKINS_ALLOW_WRITES is true, which adds write tools,
+  including deleting jobs and restarting Jenkins.
 tier: example
 transport: streamable-http
 run:
