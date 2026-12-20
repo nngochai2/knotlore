@@ -467,6 +467,8 @@ export interface components {
             doc_id: string;
             /** Error */
             error: string | null;
+            /** Label */
+            label: string | null;
             /**
              * Outcome
              * @enum {string}
@@ -766,6 +768,8 @@ export interface components {
         RelationshipOut: {
             /** From Id */
             from_id: string;
+            /** From Name */
+            from_name: string | null;
             /** Origin */
             origin: string;
             /**
@@ -779,6 +783,8 @@ export interface components {
             rule_id: string | null;
             /** To Id */
             to_id: string;
+            /** To Name */
+            to_name: string | null;
             /** Type */
             type: string;
         };

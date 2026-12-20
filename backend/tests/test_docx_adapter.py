@@ -174,3 +174,13 @@ def test_entity_ids_are_stable_across_repeated_ingestion(adapter):
     second = adapter.extract(adapter.load(doc), adapter.rule_file)
 
     assert {e.id for e in first.entities} == {e.id for e in second.entities}
+
+
+def test_discovered_documents_are_labelled_with_their_folder_relative_path(tmp_path):
+    (tmp_path / "specs").mkdir()
+    (tmp_path / "specs" / "Billing spec.docx").write_bytes(b"not read by discover")
+    rule_file = load_rule_file(str(Path(__file__).parent / "fixtures" / "br_requirements.yml"))
+
+    [found] = DocxSourceAdapter(rule_file).discover(str(tmp_path))
+
+    assert found.label == "specs/Billing spec.docx"

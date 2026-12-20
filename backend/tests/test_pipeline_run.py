@@ -720,6 +720,47 @@ def test_run_with_a_store_does_not_persist_a_hash_when_a_doc_fails(store):
     assert sink.writes == []
 
 
+# --- document labels (#76) ---------------------------------------------------
+
+
+def _labelled(doc_id: str) -> SourceDoc:
+    return SourceDoc(
+        doc_id=doc_id, path=f"/vault/{doc_id}.md", content_hash=f"hash-{doc_id}", label=f"{doc_id}.md"
+    )
+
+
+def _run(docs: list[SourceDoc], store: HashStore) -> list[tuple[str, str, str | None]]:
+    result = Pipeline().run(
+        source=ScriptedSource(docs),
+        source_path="./vault",
+        sinks=[RecordingSink()],
+        config=None,
+        progress=lambda doc_id, fraction: None,
+        store=store,
+    )
+    return [(s.doc_id, s.outcome, s.label) for s in result.doc_statuses]
+
+
+def test_every_doc_status_carries_the_documents_label(store: HashStore):
+    assert _run([_labelled("a"), _labelled("broken")], store) == [
+        ("a", "updated", "a.md"),
+        ("broken", "failed", "broken.md"),
+    ]
+    assert _run([_labelled("a")], store) == [("a", "skipped", "a.md")]
+
+
+def test_a_removed_doc_keeps_the_label_it_was_ingested_with(store: HashStore):
+    _run([_labelled("a")], store)
+
+    # Discovery no longer finds it, so the label can only come from the store.
+    assert _run([], store) == [("a", "removed", "a.md")]
+
+
+def test_a_doc_with_no_label_reports_none(store: HashStore):
+    assert _run([_doc("a")], store) == [("a", "updated", None)]
+    assert _run([], store) == [("a", "removed", None)]
+
+
 # --- tombstones (spec §6.4, ADR-0010) ----------------------------------------
 
 

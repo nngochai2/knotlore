@@ -74,7 +74,14 @@ class DocxSourceAdapter:
             # reasoning as ObsidianSourceAdapter.discover().
             doc_id = hashlib.sha1(relative_path.as_posix().encode()).hexdigest()[:16]
             content_hash = hashlib.md5(f.read_bytes()).hexdigest()
-            docs.append(SourceDoc(doc_id=doc_id, path=str(f), content_hash=content_hash))
+            docs.append(
+                SourceDoc(
+                    doc_id=doc_id,
+                    path=str(f),
+                    content_hash=content_hash,
+                    label=relative_path.as_posix(),
+                )
+            )
         return docs
 
     def load(self, doc: SourceDoc) -> LoadedDoc:

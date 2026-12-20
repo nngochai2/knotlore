@@ -345,6 +345,17 @@
             ],
             "title": "Error"
           },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "outcome": {
             "enum": [
               "skipped",
@@ -371,7 +382,8 @@
           "doc_id",
           "outcome",
           "error",
-          "warning"
+          "warning",
+          "label"
         ],
         "title": "DocStatusOut",
         "type": "object"
@@ -1255,6 +1267,17 @@
             "title": "From Id",
             "type": "string"
           },
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          },
           "origin": {
             "title": "Origin",
             "type": "string"
@@ -1280,6 +1303,17 @@
             "title": "To Id",
             "type": "string"
           },
+          "to_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Name"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -1291,7 +1325,9 @@
           "type",
           "origin",
           "rule_id",
-          "properties"
+          "properties",
+          "from_name",
+          "to_name"
         ],
         "title": "RelationshipOut",
         "type": "object"

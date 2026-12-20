@@ -101,6 +101,7 @@ class Pipeline:
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
                 break
+            label = doc.label or None
             try:
                 previous_hash = (
                     store.get_hash(source.source_type, doc.doc_id) if store is not None else None
@@ -115,7 +116,7 @@ class Pipeline:
                     and previous_hash == doc.content_hash
                     and previous_version == extraction_version
                 ):
-                    result.doc_statuses.append(DocStatus(doc.doc_id, "skipped"))
+                    result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
                     progress(doc.doc_id, (i + 1) / total)
                     continue
 
@@ -153,13 +154,14 @@ class Pipeline:
                             else None
                         ),
                         model=version_to_record.model if version_to_record is not None else None,
+                        label=label,
                     )
 
                 result.doc_statuses.append(
-                    DocStatus(doc.doc_id, "updated", warning=extraction.warning)
+                    DocStatus(doc.doc_id, "updated", warning=extraction.warning, label=label)
                 )
             except Exception as exc:
-                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc)))
+                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))
             progress(doc.doc_id, (i + 1) / total)
 
         return result
@@ -175,9 +177,11 @@ class Pipeline:
         """A doc SQLite previously tracked that `discover()` no longer finds
         (deleted from the vault/folder between runs) gets the same
         non-curated cleanup as a changed doc (ADR-0008), then its hash row
-        is dropped so a later doc reusing the same id starts fresh."""
+        is dropped so a later doc reusing the same id starts fresh. Its
+        label is read from that row: discovery can't supply it any more."""
+        label = store.get_label(source_type, doc_id)
         for sink in sinks:
             report = sink.delete_non_curated_for_doc(doc_id)
             result.orphans.extend(report.orphans)
         store.delete_hash(source_type, doc_id)
-        result.doc_statuses.append(DocStatus(doc_id, "removed"))
+        result.doc_statuses.append(DocStatus(doc_id, "removed", label=label))

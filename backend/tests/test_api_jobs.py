@@ -284,3 +284,20 @@ def test_two_jobs_run_back_to_back_do_not_corrupt_each_others_rows():
     assert [d["doc_id"] for d in body1["doc_statuses"]] == ["a"]
     assert [d["doc_id"] for d in body2["doc_statuses"]] == ["b"]
     assert {doc_id for doc_id, _ in sink.writes} == {"a", "b"}
+
+
+def test_job_results_label_each_document():
+    source = ScriptedSource(
+        [SourceDoc(doc_id="7047ac7c6991f752", path="/vault/a.md", content_hash="h", label="Notes/a.md")]
+    )
+
+    with _single_fake_client(source, RecordingSink()) as client:
+        instance_id = _make_instance(client)
+        job_id = client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}).json()[
+            "job_id"
+        ]
+        body = _poll_until_terminal(client, job_id)
+
+    assert [(d["doc_id"], d["label"]) for d in body["doc_statuses"]] == [
+        ("7047ac7c6991f752", "Notes/a.md")
+    ]

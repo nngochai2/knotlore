@@ -430,3 +430,24 @@ def test_samples_is_empty_when_the_source_type_has_no_fixtures(tmp_path):
 
     assert resp.status_code == 200
     assert resp.json()["fixtures"] == []
+
+
+# --- display names for relationship endpoints (#76) --------------------------
+
+
+def test_preview_names_relationship_endpoints_the_sample_did_not_produce(tmp_path):
+    # Both link targets are other notes: they aren't among the preview's
+    # entities, so their names can only come with the relationship.
+    _copy_obsidian_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        body = client.post(
+            "/api/configs/obsidian_config/preview",
+            data={"fixture_id": "Project/Architecture/API Gateway.md"},
+        ).json()
+
+    assert {e["name"] for e in body["entities"]} == {"API Gateway"}
+    assert {(r["from_name"], r["to_name"]) for r in body["relationships"]} == {
+        ("API Gateway", "Auth Service"),
+        ("API Gateway", "User Database"),
+    }
