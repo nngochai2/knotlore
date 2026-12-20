@@ -3,13 +3,25 @@
  * SOURCES) and sink_types (SINKS, minus the test-only "dryrun"). Only
  * "neo4j" is wired to a real sink adapter today; a "vector" option isn't
  * listed until the vector-sink ticket registers "chroma" there. */
-export const SOURCE_TYPES: { value: string; label: string; pathPlaceholder: string }[] = [
-  { value: "obsidian", label: "Obsidian vault", pathPlaceholder: "/path/to/vault" },
-  { value: "docx", label: "Documents folder", pathPlaceholder: "/path/to/folder" },
+export const SOURCE_TYPES: { value: string; label: string; pathPlaceholder: string; pathExample: string }[] = [
+  {
+    value: "obsidian",
+    label: "Obsidian vault",
+    pathPlaceholder: "/path/to/vault",
+    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/vault",
+  },
+  {
+    value: "docx",
+    label: "Documents folder",
+    pathPlaceholder: "/path/to/folder",
+    pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/sample_specs",
+  },
   {
     value: "azure_devops",
     label: "Azure DevOps project",
     pathPlaceholder: "https://server/collection/project  (or fixture:/path/to/fixtures)",
+    pathExample:
+      "A project URL that machine can reach, e.g. https://server/collection/project (the sample in Docker: fixture:/app/sample/azure_devops)",
   },
 ];
 export const SINK_OPTIONS: { value: string; label: string }[] = [{ value: "neo4j", label: "Knowledge graph (Neo4j)" }];
@@ -20,6 +32,13 @@ export function sourceLabel(sourceType: string): string {
 
 export function sourcePathPlaceholder(sourceType: string): string {
   return SOURCE_TYPES.find((s) => s.value === sourceType)?.pathPlaceholder ?? "/path/to/vault-or-folder";
+}
+
+/** The line under the Path field (#77): the backend reads the path, not the
+ * browser, so it names the machine the path is resolved on. */
+export function sourcePathHint(sourceType: string): string {
+  const example = SOURCE_TYPES.find((s) => s.value === sourceType)?.pathExample;
+  return ["Resolved on the machine running Knotlore.", example].filter(Boolean).join(" ");
 }
 
 /** The file type a one-off preview sample of this source type is (#11);
