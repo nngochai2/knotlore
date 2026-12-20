@@ -70,7 +70,7 @@ export type EdgeStyle = { line: "solid" | "dashed"; color: "gray" | "blue" | "re
 
 /** ADR-0017: the orphaned warning overrides origin, so it's checked first;
  * then extracted is dashed gray, explicit solid gray, curated solid blue. */
-export function edgeStyle(relationship: PreviewRelationship): EdgeStyle {
+export function edgeStyle(relationship: { origin: string; properties: Record<string, unknown> }): EdgeStyle {
   if (relationship.properties["orphaned"] === true) return { line: "solid", color: "red" };
   if (relationship.origin === "curated") return { line: "solid", color: "blue" };
   if (relationship.origin === "extracted") return { line: "dashed", color: "gray" };

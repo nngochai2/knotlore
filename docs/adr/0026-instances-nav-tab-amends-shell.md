@@ -1,7 +1,7 @@
 # 0026 — Instances page: fourth persistent nav tab, amends ADR-0013
 
 ## Status
-Accepted. Amended below (2026-12-15) to hide the Graph tab.
+Accepted. Amended below: the Graph tab was hidden (2026-12-15) until the graph page shipped (#13).
 
 ## Context
 ADR-0013 fixed the persistent top nav at exactly three tabs (Ingest/Rules/Graph), sized for a desktop-only, single-user tool. ADR-0025 introduces "Instance" as a catalog concept that needs a home for *returning to* existing work — distinct from Landing (ADR-0023), which is specifically for *starting new* work and deliberately sits outside the shell with no persistent nav. Resolved via `/grill-with-docs`.
@@ -26,3 +26,7 @@ ADR-0013 fixed the persistent top nav at exactly three tabs (Ingest/Rules/Graph)
 - The `/graph` route and the placeholder `frontend/src/pages/Graph.tsx` are removed. `/graph` shows the shell's "There's no page at this address."
 - Comments in `frontend/src/components/nav.tsx` (`TABS`) and `frontend/src/App.tsx` (the shell's routes) mark where the tab and route return. #13 restores both when the graph page and its API (#12) ship; its NVL wording is stale (ADR-0042 chose Cytoscape.js) and is rewritten when it is picked up.
 - The Rules page's graph preview (ADR-0024, ADR-0042) is unaffected: it lives inside Rules, not behind the Graph tab.
+
+## Amendment (#13)
+
+**The Graph tab is back,** with the graph page (#13) and its API (#12). The nav is **Ingest / Rules / Graph / Instances / MCP-Plugins**, and `/graph` is a lazy-loaded route. This ends the 2026-12-15 amendment.

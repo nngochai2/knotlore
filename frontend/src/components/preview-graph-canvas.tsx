@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
+import { graphStyle, themeColors } from "@/lib/graph-style";
 import { edgeStyle, type PreviewEdge, type PreviewGraph, type PreviewNode } from "@/lib/preview-graph";
 import { fitPreview, layoutPreview } from "@/lib/preview-layout";
 
@@ -27,10 +28,7 @@ export function PreviewGraphCanvas({
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    // Cytoscape can't read CSS variables, so resolve the theme's colours.
-    const css = getComputedStyle(element);
-    const color = (name: string) => css.getPropertyValue(name).trim();
-    const edgeColor = { gray: color("--ink-faint"), blue: color("--accent"), red: color("--fail") };
+    const color = themeColors(element);
 
     const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
     const edgesById = new Map(graph.edges.map((e) => [e.id, e]));
@@ -54,23 +52,7 @@ export function PreviewGraphCanvas({
         }),
       ],
       style: [
-        {
-          selector: "node",
-          style: {
-            label: "data(label)",
-            "font-size": 12,
-            color: color("--ink"),
-            "text-valign": "bottom",
-            "text-margin-y": 4,
-            "text-wrap": "ellipsis",
-            "text-max-width": "140px",
-            width: 22,
-            height: 22,
-            "background-color": color("--accent-soft"),
-            "border-width": 2,
-            "border-color": color("--accent"),
-          },
-        },
+        ...graphStyle(color),
         {
           selector: "node.stub",
           style: {
@@ -80,29 +62,8 @@ export function PreviewGraphCanvas({
             color: color("--ink-faint"),
           },
         },
-        {
-          selector: "edge",
-          style: {
-            width: 1.5,
-            "curve-style": "bezier",
-            "target-arrow-shape": "triangle",
-            label: "data(label)",
-            "font-size": 10,
-            color: color("--ink-muted"),
-            "text-rotation": "autorotate",
-            "text-background-color": color("--surface"),
-            "text-background-opacity": 1,
-            // In a canvas too narrow to read them, leave them out (#79).
-            "min-zoomed-font-size": 7,
-          },
-        },
         // Clicking an edge still names it there.
         { selector: "edge:selected", style: { "min-zoomed-font-size": 0 } },
-        { selector: "edge.dashed", style: { "line-style": "dashed" } },
-        ...(["gray", "blue", "red"] as const).map((name) => ({
-          selector: `edge.${name}`,
-          style: { "line-color": edgeColor[name], "target-arrow-color": edgeColor[name] },
-        })),
         {
           selector: ":selected",
           style: { "overlay-color": color("--accent"), "overlay-opacity": 0.15, "overlay-padding": 6 },

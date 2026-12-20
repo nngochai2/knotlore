@@ -342,9 +342,9 @@ The `/graph` shapes: a node is `{id, type, name, origin, rule_id, source_doc, pr
 
 ## 9. Frontend pages
 
-ADRs 0013–0017 and 0023–0026 govern the whole UI, including pages that came from NAA; NAA's UI is not ported (ADR-0033). The top nav grows beyond Ingest/Rules/Graph/Instances to MCP/Plugins (v0.1) and Settings (later). The Graph tab is hidden until the graph page ships (ADR-0026 amendment, 2026-12-15).
+ADRs 0013–0017 and 0023–0026 govern the whole UI, including pages that came from NAA; NAA's UI is not ported (ADR-0033). The top nav grows beyond Ingest/Rules/Graph/Instances to MCP/Plugins (v0.1) and Settings (later).
 
-**v0.1 pages** (ADR-0034): Landing, Ingest (with Instances), Rules, Instances, MCP/Plugins. The Graph page (correction canvas) ships **after v0.1**.
+**v0.1 pages** (ADR-0034): Landing, Ingest (with Instances), Rules, Instances, MCP/Plugins. The Graph page (correction canvas) came **after v0.1**.
 
 ### Landing
 Entry point at `/`, outside the nav shell (ADR-0023, amended for #21) — no persistent top nav, a branding-only navbar; the shell's "Knotlore" wordmark links back here. Compact hero copy plus one shortcut card per source, visible without scrolling, each a single click into the Ingest page with source and sink pre-filled (`?source_type=&sinks=`). The cards **lead with the traceability flow** (ADR-0027, ADR-0034): Azure DevOps project, then Spec documents, then Obsidian vault; the graph is the only sink until the vector sink ships after v0.1. A plain link ("Or start from a blank form") opens Ingest with nothing pre-filled. A secondary row links to Instances ("See what the sample project ingested") and MCP / Plugins ("Connect your AI assistant").
@@ -356,12 +356,12 @@ Instance picker first (ADR-0026): choose an existing instance (pre-fills source 
 Graph-primary (ADR-0024, amended by ADR-0042). A toolbar holds the config picker, the sample selector (a fixture from `GET /configs/{id}/samples`, or an upload for docx and Obsidian), "Preview" and "Save". A narrow left rail lists the config's parts: a docx rule file's file settings, then each category signal and named extraction; one entry per top-level setting for other configs. Clicking an entry opens its schema-generated form in a left slide-over over the graph; errors show inline and block Save, and a rule's `id` is read-only. The main area is a read-only Cytoscape.js graph of the preview's output, edges styled by origin per ADR-0017; endpoints the sample didn't produce show as stub nodes. Clicking a node or edge opens a panel with its properties. "View as table" opens a bottom drawer of the extracted entities and relationships with the `rule_id` that produced each. One "Preview" click updates both and previews the unsaved edits — no per-keystroke live update, no merge with existing Neo4j graph state. Save writes YAML.
 
 ### Graph *(after v0.1)*
-Search box → pick center node → NVL canvas renders `subgraph`. Interactions, in NVL terms (written before ADR-0042 replaced NVL with Cytoscape.js; read them as its equivalents):
-- Click = select (NVL selection state); Ctrl/Cmd-click = multi-select.
-- With exactly two nodes selected in order: "Create relationship" button → type dropdown (from kg-schema) → `POST /graph/relationships` → `addAndUpdateElementsInGraph` to sync canvas without refetch.
-- Select an edge: side panel shows properties (`origin`, `rule_id`, `source_doc`) + Retype / Delete actions → `removeRelationshipsWithIds` on success.
-- Visual encoding: edge style differs by `origin` (e.g. solid = explicit, dashed = extracted, colored = curated); `orphaned: true` edges rendered in warning color.
-- Expand-node (fetch neighbors of a node and merge into canvas) is in scope; it is a second `subgraph` call centered on that node.
+A Cytoscape.js canvas (ADR-0042) filling the page under the nav, with a search box over its top-left. Search box → pick a center node → the canvas draws `GET /graph/subgraph`.
+- Click selects a node; Ctrl/Cmd-click selects more than one.
+- With exactly two nodes selected in order: "Create relationship" → type dropdown (kg-schema's types, from the generated API schema) → `POST /graph/relationships`; the canvas updates without a refetch.
+- Select an edge: a side panel shows `origin`, `rule_id` and `source_doc`, with Retype and Delete actions, each reflected at once. Delete asks first (ADR-0016).
+- Edges are styled per ADR-0017, `orphaned: true` in the warning color. Node colors and the legend follow the entity types on the canvas.
+- Expanding a node merges its neighbors into the view (a second `subgraph` call centered on it) without moving what's drawn.
 
 No node creation, no node property editing, no bulk operations in v1. Requirement ↔ issue links are a property joined at query time (§5), so the canvas doesn't draw them until it gains display-only derived edges, and they can't be curated (ADR-0036).
 
