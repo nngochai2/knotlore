@@ -1,0 +1,185 @@
+"""The Graph API (#12; spec §8): what the graph canvas reads, and the human
+corrections it writes.
+
+    GET    /graph/subgraph            ?center_id&depth&types -> {nodes, relationships, truncated}
+    GET    /graph/search              ?q=&limit= -> {nodes}
+    POST   /graph/relationships       {from_id, to_id, type} -> {relationship, created}
+    PUT    /graph/relationships/{id}  {type} -> relationship
+    DELETE /graph/relationships/{id}
+
+Every correction is logged before the graph is written (spec §6.4). The log
+doubles as the tombstone list ingestion consults, so a deleted or retyped
+edge isn't recreated from its source (ADR-0010). No endpoint creates or
+edits nodes.
+
+Handlers are plain `def`: the Neo4j driver blocks, so FastAPI runs them in
+its thread pool.
+"""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from app.api._models import ResponseModel
+from app.db.graph_store import GraphRelationship, GraphStore, GraphUnavailableError
+from app.jobs.store import CorrectionStore, now_iso
+
+_kg_schema = importlib.import_module("kg-schema")
+
+NODE_CAP = 300
+MAX_DEPTH = 5
+
+# The type is checked in the handler; the enum here types the generated client.
+_REL_TYPE_FIELD = Field(json_schema_extra={"enum": list(_kg_schema.RELATIONSHIP_TYPES)})
+
+
+class GraphNodeOut(ResponseModel):
+    id: str
+    type: str | None
+    name: str
+    origin: str | None
+    rule_id: str | None
+    source_doc: str | None
+    properties: dict[str, Any]
+
+
+class GraphRelationshipOut(ResponseModel):
+    id: str
+    from_id: str
+    to_id: str
+    type: str
+    origin: str
+    rule_id: str | None
+    source_doc: str | None
+    properties: dict[str, Any]
+
+
+class SubgraphOut(ResponseModel):
+    nodes: list[GraphNodeOut]
+    relationships: list[GraphRelationshipOut]
+    truncated: bool
+
+
+class SearchOut(ResponseModel):
+    nodes: list[GraphNodeOut]
+
+
+class RelationshipWriteOut(ResponseModel):
+    relationship: GraphRelationshipOut
+    # False when an existing edge of this type was made curated instead.
+    created: bool
+
+
+class CreateRelationshipRequest(BaseModel):
+    from_id: str
+    to_id: str
+    type: str = _REL_TYPE_FIELD
+
+
+class RetypeRelationshipRequest(BaseModel):
+    type: str = _REL_TYPE_FIELD
+
+
+def _relationship_out(relationship: GraphRelationship) -> GraphRelationshipOut:
+    return GraphRelationshipOut(**asdict(relationship))
+
+
+@contextmanager
+def _graph_errors() -> Iterator[None]:
+    try:
+        yield
+    except GraphUnavailableError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+def _check_type(rel_type: str) -> None:
+    if rel_type not in _kg_schema.RELATIONSHIP_TYPES:
+        raise HTTPException(422, f"Unknown relationship type: {rel_type!r}")
+
+
+def create_graph_router(
+    store: GraphStore, corrections: CorrectionStore, node_cap: int = NODE_CAP
+) -> APIRouter:
+    router = APIRouter(prefix="/graph", tags=["graph"])
+
+    def log(action: str, edge_type: str, from_id: str, to_id: str, rule_id: str | None) -> None:
+        corrections.log(action, edge_type, from_id, to_id, rule_id, now_iso())
+
+    def existing(relationship_id: str) -> GraphRelationship:
+        edge = store.relationship(relationship_id)
+        if edge is None:
+            raise HTTPException(404, "Relationship not found")
+        return edge
+
+    @router.get("/subgraph", response_model=SubgraphOut)
+    def subgraph(
+        center_id: str,
+        depth: Annotated[int, Query(ge=1, le=MAX_DEPTH)] = 1,
+        types: Annotated[list[str] | None, Query(description="Entity types of the neighbours")] = None,
+    ) -> SubgraphOut:
+        unknown = sorted(set(types or ()) - set(_kg_schema.ENTITY_TYPES))
+        if unknown:
+            raise HTTPException(422, f"Unknown entity types: {unknown}")
+        with _graph_errors():
+            found = store.subgraph(center_id, depth, types or [], node_cap)
+        if found is None:
+            raise HTTPException(404, f"Node not found: {center_id!r}")
+        return SubgraphOut(
+            nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
+            relationships=[_relationship_out(r) for r in found.relationships],
+            truncated=found.truncated,
+        )
+
+    @router.get("/search", response_model=SearchOut)
+    def search(
+        q: Annotated[str, Query(min_length=1)],
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    ) -> SearchOut:
+        with _graph_errors():
+            nodes = store.search(q, limit)
+        return SearchOut(nodes=[GraphNodeOut(**asdict(n)) for n in nodes])
+
+    @router.post("/relationships", response_model=RelationshipWriteOut)
+    def create_relationship(payload: CreateRelationshipRequest) -> RelationshipWriteOut:
+        _check_type(payload.type)
+        with _graph_errors():
+            for node_id in (payload.from_id, payload.to_id):
+                if not store.node_exists(node_id):
+                    raise HTTPException(404, f"Node not found: {node_id!r}")
+            edge = store.find(payload.from_id, payload.to_id, payload.type)
+            log("create", payload.type, payload.from_id, payload.to_id, edge.rule_id if edge else None)
+            relationship, created = store.curate(payload.from_id, payload.to_id, payload.type)
+        return RelationshipWriteOut(relationship=_relationship_out(relationship), created=created)
+
+    @router.put("/relationships/{relationship_id}", response_model=GraphRelationshipOut)
+    def retype_relationship(
+        relationship_id: str, payload: RetypeRelationshipRequest
+    ) -> GraphRelationshipOut:
+        """The returned edge has a new id when the type changed."""
+        _check_type(payload.type)
+        with _graph_errors():
+            edge = existing(relationship_id)
+            if edge.type == payload.type:
+                # Confirming the edge. A "retype" row would tombstone it.
+                log("create", edge.type, edge.from_id, edge.to_id, edge.rule_id)
+                updated, _created = store.curate(edge.from_id, edge.to_id, edge.type)
+            else:
+                log("retype", edge.type, edge.from_id, edge.to_id, edge.rule_id)
+                updated = store.retype(relationship_id, payload.type)
+        return _relationship_out(updated)
+
+    @router.delete("/relationships/{relationship_id}", status_code=204)
+    def delete_relationship(relationship_id: str) -> None:
+        with _graph_errors():
+            edge = existing(relationship_id)
+            log("delete", edge.type, edge.from_id, edge.to_id, edge.rule_id)
+            store.delete(relationship_id)
+
+    return router

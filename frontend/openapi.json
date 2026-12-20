@@ -221,6 +221,46 @@
         "title": "CreateJobResponse",
         "type": "object"
       },
+      "CreateRelationshipRequest": {
+        "properties": {
+          "from_id": {
+            "title": "From Id",
+            "type": "string"
+          },
+          "to_id": {
+            "title": "To Id",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "DEPENDS_ON",
+              "EXTENDS",
+              "USES",
+              "CONNECTS_TO",
+              "IMPLEMENTS",
+              "RELATES_TO",
+              "FIXES",
+              "RESOLVES",
+              "CAUSED_BY",
+              "FOLLOWS",
+              "VIOLATES",
+              "LINKS_TO",
+              "TAGGED_WITH",
+              "REFERENCES",
+              "CHANGES"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_id",
+          "to_id",
+          "type"
+        ],
+        "title": "CreateRelationshipRequest",
+        "type": "object"
+      },
       "CredentialOut": {
         "properties": {
           "is_set": {
@@ -415,6 +455,141 @@
           "relationships"
         ],
         "title": "ExtractionResultOut",
+        "type": "object"
+      },
+      "GraphNodeOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "source_doc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Doc"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "origin",
+          "rule_id",
+          "source_doc",
+          "properties"
+        ],
+        "title": "GraphNodeOut",
+        "type": "object"
+      },
+      "GraphRelationshipOut": {
+        "properties": {
+          "from_id": {
+            "title": "From Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "source_doc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Doc"
+          },
+          "to_id": {
+            "title": "To Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "from_id",
+          "to_id",
+          "type",
+          "origin",
+          "rule_id",
+          "source_doc",
+          "properties"
+        ],
+        "title": "GraphRelationshipOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1121,6 +1296,23 @@
         "title": "RelationshipOut",
         "type": "object"
       },
+      "RelationshipWriteOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/GraphRelationshipOut"
+          }
+        },
+        "required": [
+          "relationship",
+          "created"
+        ],
+        "title": "RelationshipWriteOut",
+        "type": "object"
+      },
       "RenameInstanceRequest": {
         "properties": {
           "name": {
@@ -1132,6 +1324,36 @@
           "name"
         ],
         "title": "RenameInstanceRequest",
+        "type": "object"
+      },
+      "RetypeRelationshipRequest": {
+        "properties": {
+          "type": {
+            "enum": [
+              "DEPENDS_ON",
+              "EXTENDS",
+              "USES",
+              "CONNECTS_TO",
+              "IMPLEMENTS",
+              "RELATES_TO",
+              "FIXES",
+              "RESOLVES",
+              "CAUSED_BY",
+              "FOLLOWS",
+              "VIOLATES",
+              "LINKS_TO",
+              "TAGGED_WITH",
+              "REFERENCES",
+              "CHANGES"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "RetypeRelationshipRequest",
         "type": "object"
       },
       "SamplesOut": {
@@ -1158,6 +1380,51 @@
           "accepts_upload"
         ],
         "title": "SamplesOut",
+        "type": "object"
+      },
+      "SearchOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "title": "SearchOut",
+        "type": "object"
+      },
+      "SubgraphOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "relationships": {
+            "items": {
+              "$ref": "#/components/schemas/GraphRelationshipOut"
+            },
+            "title": "Relationships",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodes",
+          "relationships",
+          "truncated"
+        ],
+        "title": "SubgraphOut",
         "type": "object"
       },
       "UpdateConfigRequest": {
@@ -1464,6 +1731,263 @@
         "summary": "List Samples",
         "tags": [
           "configs"
+        ]
+      }
+    },
+    "/api/graph/relationships": {
+      "post": {
+        "operationId": "create_relationship_api_graph_relationships_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRelationshipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipWriteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Relationship",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/graph/relationships/{relationship_id}": {
+      "delete": {
+        "operationId": "delete_relationship_api_graph_relationships__relationship_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relationship_id",
+            "required": true,
+            "schema": {
+              "title": "Relationship Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Relationship",
+        "tags": [
+          "graph"
+        ]
+      },
+      "put": {
+        "description": "The returned edge has a new id when the type changed.",
+        "operationId": "retype_relationship_api_graph_relationships__relationship_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relationship_id",
+            "required": true,
+            "schema": {
+              "title": "Relationship Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetypeRelationshipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRelationshipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retype Relationship",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/graph/search": {
+      "get": {
+        "operationId": "search_api_graph_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
+        "tags": [
+          "graph"
+        ]
+      }
+    },
+    "/api/graph/subgraph": {
+      "get": {
+        "operationId": "subgraph_api_graph_subgraph_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "center_id",
+            "required": true,
+            "schema": {
+              "title": "Center Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "depth",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 5,
+              "minimum": 1,
+              "title": "Depth",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Entity types of the neighbours",
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entity types of the neighbours",
+              "title": "Types"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubgraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subgraph",
+        "tags": [
+          "graph"
         ]
       }
     },

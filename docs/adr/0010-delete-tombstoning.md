@@ -9,6 +9,11 @@ Accepted
 ## Decision
 A deletion via `DELETE /graph/relationships/{id}` records a durable suppression (keyed on doc_id + endpoints + relationship type, or equivalently treated as a live row in `corrections`) that the extracted/explicit rewrite step consults before recreating an edge. A suppressed edge is skipped on rewrite rather than recreated. This is symmetric with §6.2's curated-wins rule for creates.
 
+## Amendment (#12)
+- **A retype tombstones the old type.** The person said the edge isn't of that type, so re-ingestion mustn't write it again beside the curated one. The `corrections` row for a retype holds the type being replaced.
+- **The latest correction for `(from, type, to)` decides:** `delete` or `retype` suppresses the edge; a later `create` lifts it, which is the "re-create" action this ADR left open. There is no separate suppression table.
+- **`Pipeline.run` filters tombstoned edges** out of a document's extraction before any sink writes it, rather than each sink doing it.
+
 ## Consequences
 - Phase 4's gate (§10) gains an assertion: a deleted edge stays deleted across a subsequent re-ingestion of the underlying doc, not just that a created curated edge survives one.
 - If a user later wants a suppressed edge back, they'd need an explicit "un-suppress"/re-create action — not specified further here; out of scope for this round.
