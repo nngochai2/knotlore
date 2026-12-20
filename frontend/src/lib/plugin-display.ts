@@ -74,12 +74,3 @@ export function mcpJsonSnippet(id: string, url: string): string {
 export function claudeAddCommand(id: string, url: string): string {
   return `claude mcp add --transport http ${id} ${url}`;
 }
-
-/** A manifest description as the Plugins page shows it (#78): without the
- * decision-record numbers, which mean nothing to a user, and split so only
- * the first sentence shows until "More". */
-export function pluginDescription(description: string): { summary: string; details: string } {
-  const text = description.replace(/\s*\(ADR-\d+(?:, ADR-\d+)*\)/g, "");
-  const [summary = "", ...rest] = text.split(/(?<=\.)\s+(?=[A-Z])/);
-  return { summary, details: rest.join(" ") };
-}

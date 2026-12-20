@@ -35,7 +35,6 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { configErrors } from "@/lib/form-schema";
-import { withFieldTitles } from "@/lib/schema-titles";
 import { toPreviewGraph, type PreviewResult } from "@/lib/preview-graph";
 import {
   addRule,
@@ -120,7 +119,7 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
   const navigate = useNavigate();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const schema = useMemo(() => withFieldTitles(saved.json_schema as JsonSchema), [saved.json_schema]);
+  const schema = saved.json_schema as JsonSchema;
 
   const [draft, setDraft] = useState<ConfigData>(saved.data);
   const [openKey, setOpenKey] = useState<string | null>(null);

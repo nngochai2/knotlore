@@ -37,7 +37,6 @@ import {
   connectionUrl,
   isLoopback,
   mcpJsonSnippet,
-  pluginDescription,
 } from "@/lib/plugin-display";
 import { cn } from "@/lib/utils";
 
@@ -139,7 +138,9 @@ export function Plugins() {
               <div className="grid grid-cols-[1.6fr_0.6fr_0.8fr_0.8fr_19rem] items-center gap-3.5 px-4.5 py-3.5">
                 <div>
                   <div className="text-sm font-bold">{plugin.label}</div>
-                  {plugin.description && <Description text={plugin.description} />}
+                  {plugin.description && (
+                    <div className="mt-0.5 text-xs text-[var(--ink-muted)]">{plugin.description}</div>
+                  )}
                 </div>
                 <div>
                   <TierBadge tier={plugin.tier ?? "third-party"} />
@@ -247,27 +248,6 @@ export function Plugins() {
       )}
       {connectFor && <ConnectDialog plugin={connectFor} onClose={() => setConnectFor(null)} />}
       {registering && <RegisterDialog onClose={() => setRegistering(false)} onSaved={refresh} />}
-    </div>
-  );
-}
-
-function Description({ text }: { text: string }) {
-  const [open, setOpen] = React.useState(false);
-  const { summary, details } = pluginDescription(text);
-  return (
-    <div className="mt-0.5 text-xs text-[var(--ink-muted)]">
-      {summary}
-      {open && ` ${details}`}
-      {details && (
-        <button
-          type="button"
-          aria-expanded={open}
-          className="ml-1.5 cursor-pointer underline"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? "Less" : "More"}
-        </button>
-      )}
     </div>
   );
 }
