@@ -15,6 +15,8 @@ instead of writing to Neo4j/ChromaDB. If preview ever needed a separate
 extraction path, the `Pipeline.run` abstraction would have failed its
 design test (`pipeline/core.py`); it doesn't, so this module is nothing
 more than "resolve a directory + a target doc, then call Pipeline.run".
+An Azure DevOps work item is previewed together with the changeset documents
+it links: ingestion writes its commits, and their links, from those.
 
 A "sample" is either a named fixture (`fixture_id`, a path relative to
 `fixtures_dir/{docs,vault}` matching what that source type's adapter would
@@ -32,7 +34,7 @@ so it's dropped into a throwaway directory of its own.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable
@@ -50,7 +52,10 @@ from app.configs.store import (
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import CONFIG_FROM_DICT, SOURCES
 from app.pipeline.sinks.dryrun import DryRunSink
-from app.pipeline.sources.azure_devops.adapter import fixture_source_path
+from app.pipeline.sources.azure_devops.adapter import (
+    AzureDevOpsSourceAdapter,
+    fixture_source_path,
+)
 from app.pipeline.sources.obsidian import default_include_subfolder
 from app.pipeline.types import ExtractionResult, SourceDoc
 
@@ -191,7 +196,8 @@ def _parse_unsaved_data(data: str) -> dict[str, Any]:
 def _run_dryrun_for_doc(adapter: Any, source_root: str, config: Any, target_doc_id: str) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
-    sink, then pull out the one doc the caller actually wants."""
+    sink, then pull out the doc the caller actually wants, along with any
+    document that doc's preview covers."""
     sink = DryRunSink()
     job_result = Pipeline().run(
         source=adapter,
@@ -200,12 +206,34 @@ def _run_dryrun_for_doc(adapter: Any, source_root: str, config: Any, target_doc_
         config=config,
         progress=lambda doc_id, fraction: None,
     )
-    if target_doc_id in sink.results:
-        return sink.results[target_doc_id]
+    doc_ids = [target_doc_id]
+    if isinstance(adapter, AzureDevOpsSourceAdapter):
+        doc_ids += adapter.linked_doc_ids(target_doc_id)
 
-    status = next((s for s in job_result.doc_statuses if s.doc_id == target_doc_id), None)
-    error = status.error if status is not None and status.error else "extraction produced no result"
-    raise HTTPException(422, f"Preview extraction failed: {error}")
+    errors = {s.doc_id: s.error for s in job_result.doc_statuses}
+    for doc_id in doc_ids:
+        if doc_id not in sink.results:
+            error = errors.get(doc_id) or "extraction produced no result"
+            subject = "" if doc_id == target_doc_id else f" for linked document {doc_id}"
+            raise HTTPException(422, f"Preview extraction failed{subject}: {error}")
+
+    results = [sink.results[doc_id] for doc_id in doc_ids]
+    return results[0] if len(results) == 1 else _merge_results(results)
+
+
+def _merge_results(results: list[ExtractionResult]) -> ExtractionResult:
+    """Several documents' results as one, under the first one's identity. A
+    node or edge more than one of them writes appears once, as the sink's
+    MERGE would leave it."""
+    entities = {e.id: e for result in results for e in result.entities}
+    relationships = {
+        (r.from_id, r.type, r.to_id): r for result in results for r in result.relationships
+    }
+    return replace(
+        results[0],
+        entities=tuple(entities.values()),
+        relationships=tuple(relationships.values()),
+    )
 
 
 def _place_upload(tmp_dir: Path, source_type: str, config: Any, filename: str, content: bytes) -> None:

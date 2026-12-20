@@ -51,8 +51,8 @@ def test_preview_runs_a_fixture_work_item_through_the_real_pipeline(tmp_path: Pa
     body = resp.json()
     assert body["doc_id"].endswith(":wi:101")
     types = sorted(e["type"] for e in body["entities"])
-    assert types == ["ISSUE", "SOURCE_FILE", "SOURCE_FILE"]
-    assert {r["type"] for r in body["relationships"]} == {"CHANGES"}
+    assert set(types) == {"COMMIT", "ISSUE", "SOURCE_FILE"}
+    assert {r["type"] for r in body["relationships"]} == {"CHANGES", "REFERENCES"}
 
 
 def test_preview_of_an_unknown_work_item_is_not_found(tmp_path: Path) -> None:

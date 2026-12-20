@@ -293,6 +293,15 @@ class AzureDevOpsSourceAdapter:
             )
         return docs
 
+    def linked_doc_ids(self, doc_id: str) -> list[str]:
+        """The changeset documents a discovered work item links, in
+        changeset order; none for any other document. A preview of the work
+        item covers them too."""
+        if self._kinds.get(doc_id) != "work_item":
+            return []
+        item_id = int(self._work_items[doc_id]["id"])
+        return [cs_doc for cs_doc, (_, linked) in self._changesets.items() if item_id in linked]
+
     # ── load: every network read for one document ───────────────────────
 
     def load(self, doc: SourceDoc) -> LoadedDoc:
