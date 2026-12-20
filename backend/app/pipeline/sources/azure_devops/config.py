@@ -44,69 +44,84 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
     "required": ["name", "requirement_id", "code_roots"],
     "additionalProperties": False,
     "properties": {
-        "name": {"type": "string", "minLength": 1},
+        "name": {"title": "Name", "type": "string", "minLength": 1},
         "area_paths": {
+            "title": "Area paths",
             "description": "Area paths to include (matched with UNDER). Empty means the whole project.",
             "type": "array",
             "items": {"type": "string", "minLength": 1},
         },
         "wiql_where": {
+            "title": "WIQL filter",
             "description": "Extra WIQL WHERE clause, ANDed with the project and area-path filter.",
             "type": "string",
             "minLength": 1,
         },
         "auth": {
+            "title": "Authentication",
             "description": "Names of the environment variables holding credentials. Never the values.",
             "oneOf": [
                 {
+                    "title": "Access token",
                     "type": "object",
                     "required": ["pat_env"],
                     "additionalProperties": False,
-                    "properties": {"pat_env": _ENV_NAME},
+                    "properties": {"pat_env": {"title": "Token environment variable", **_ENV_NAME}},
                 },
                 {
+                    "title": "Username and password",
                     "type": "object",
                     "required": ["username_env", "password_env"],
                     "additionalProperties": False,
                     "properties": {
-                        "username_env": _ENV_NAME,
-                        "password_env": _ENV_NAME,
-                        "scheme": {"enum": ["ntlm", "basic"], "default": "ntlm"},
+                        "username_env": {"title": "Username environment variable", **_ENV_NAME},
+                        "password_env": {"title": "Password environment variable", **_ENV_NAME},
+                        "scheme": {"title": "Scheme", "enum": ["ntlm", "basic"], "default": "ntlm"},
                     },
                 },
             ],
         },
         "ca_bundle": {
+            "title": "CA bundle",
             "description": "Path to a CA bundle for a server with an internal certificate authority.",
             "type": "string",
             "minLength": 1,
         },
         "verify_tls": {
+            "title": "Verify TLS",
             "description": "Verify the server's TLS certificate. false adds a warning to every document.",
             "type": "boolean",
             "default": True,
         },
         "fields": {
+            "title": "Work item fields",
             "description": "Override the work item field reference names tried for each logical field.",
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                name: {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}
+                name: {
+                    "title": name.replace("_", " ").capitalize(),
+                    "type": "array",
+                    "items": {"type": "string", "minLength": 1},
+                    "minItems": 1,
+                }
                 for name in DEFAULT_FIELDS
             },
         },
         "requirement_id": {
+            "title": "Requirement ID",
             "description": "How requirement IDs are found in work item text and changeset comments.",
             "type": "object",
             "required": ["pattern"],
             "additionalProperties": False,
             "properties": {
-                "pattern": {"type": "string", "minLength": 1},
-                "flags": {"type": "string"},
-                "format": {"type": "string"},
+                "pattern": {"title": "Pattern", "type": "string", "minLength": 1},
+                "flags": {"title": "Regex flags", "type": "string"},
+                "format": {"title": "ID format", "type": "string"},
             },
         },
         "code_roots": {
+            "title": "Code roots",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -114,8 +129,9 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
                 "required": ["name", "prefixes"],
                 "additionalProperties": False,
                 "properties": {
-                    "name": {"type": "string", "minLength": 1},
+                    "name": {"title": "Name", "type": "string", "minLength": 1},
                     "prefixes": {
+                        "title": "Path prefixes",
                         "type": "array",
                         "minItems": 1,
                         "items": {"type": "string", "minLength": 1},
@@ -124,16 +140,19 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
             },
         },
         "diff_code_root": {
+            "title": "Code root for diffs",
             "description": "Code root that repo-relative diff paths belong to. Defaults to the first code root.",
             "type": "string",
             "minLength": 1,
         },
         "diff_globs": {
+            "title": "Diff file patterns",
             "type": "array",
             "items": {"type": "string", "minLength": 1},
             "default": list(DEFAULT_DIFF_GLOBS),
         },
         "max_attachment_bytes": {
+            "title": "Max attachment size (bytes)",
             "type": "integer",
             "minimum": 1,
             "default": DEFAULT_MAX_ATTACHMENT_BYTES,

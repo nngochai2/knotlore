@@ -31,10 +31,10 @@ from jsonschema import Draft202012Validator
 _kg_schema = importlib.import_module("kg-schema")
 
 _STABLE_ID_ENTRY_PROPERTIES: dict[str, Any] = {
-    "id": {"type": "string", "minLength": 1},
-    "name": {"type": "string", "minLength": 1},
-    "pattern": {"type": "string", "minLength": 1},
-    "flags": {"type": "string"},
+    "id": {"title": "Rule ID", "type": "string", "minLength": 1},
+    "name": {"title": "Name", "type": "string", "minLength": 1},
+    "pattern": {"title": "Pattern", "type": "string", "minLength": 1},
+    "flags": {"title": "Regex flags", "type": "string"},
 }
 
 CATEGORY_SIGNAL_SCHEMA: dict[str, Any] = {
@@ -49,11 +49,11 @@ NAMED_EXTRACTION_SCHEMA: dict[str, Any] = {
     "required": ["id", "name", "pattern"],
     "properties": {
         **_STABLE_ID_ENTRY_PROPERTIES,
-        "group": {"type": "integer", "minimum": 0},
-        "transform": {"type": "string", "enum": ["", "uppercase", "lowercase"]},
-        "filter": {"type": "string", "enum": ["", "no_spaces"]},
-        "deduplicate": {"type": "boolean"},
-        "sort": {"type": "boolean"},
+        "group": {"title": "Capture group", "type": "integer", "minimum": 0},
+        "transform": {"title": "Transform", "type": "string", "enum": ["", "uppercase", "lowercase"]},
+        "filter": {"title": "Filter", "type": "string", "enum": ["", "no_spaces"]},
+        "deduplicate": {"title": "Remove duplicates", "type": "boolean"},
+        "sort": {"title": "Sort values", "type": "boolean"},
     },
     "additionalProperties": False,
 }
@@ -62,13 +62,15 @@ PROSE_EXTRACTION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["id"],
     "properties": {
-        "enabled": {"type": "boolean"},
-        "id": {"type": "string", "minLength": 1},
+        "enabled": {"title": "Enabled", "type": "boolean"},
+        "id": {"title": "Rule ID", "type": "string", "minLength": 1},
         "target_entity_types": {
+            "title": "Target entity types",
             "type": "array",
             "items": {"type": "string", "enum": list(_kg_schema.ENTITY_TYPES)},
         },
         "target_relationship_types": {
+            "title": "Target relationship types",
             "type": "array",
             "items": {"type": "string", "enum": list(_kg_schema.RELATIONSHIP_TYPES)},
         },
@@ -82,20 +84,29 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["name", "node_label", "id_pattern"],
     "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "node_label": {"type": "string", "minLength": 1},
-        "id_pattern": {"type": "string", "minLength": 1},
-        "id_flags": {"type": "string"},
-        "id_format": {"type": "string"},
-        "title_from": {"type": "string", "minLength": 1},
-        "category_signals": {"type": "array", "items": CATEGORY_SIGNAL_SCHEMA},
-        "named_extractions": {"type": "array", "items": NAMED_EXTRACTION_SCHEMA},
+        "name": {"title": "Name", "type": "string", "minLength": 1},
+        "node_label": {"title": "Node label", "type": "string", "minLength": 1},
+        "id_pattern": {"title": "ID pattern", "type": "string", "minLength": 1},
+        "id_flags": {"title": "ID pattern flags", "type": "string"},
+        "id_format": {"title": "ID format", "type": "string"},
+        "title_from": {"title": "Title source", "type": "string", "minLength": 1},
+        "category_signals": {
+            "title": "Category signals",
+            "type": "array",
+            "items": CATEGORY_SIGNAL_SCHEMA,
+        },
+        "named_extractions": {
+            "title": "Named extractions",
+            "type": "array",
+            "items": NAMED_EXTRACTION_SCHEMA,
+        },
         "context": {
+            "title": "Context",
             "type": "object",
             "properties": {
-                "include_paragraphs": {"type": "boolean"},
-                "include_non_br_tables": {"type": "boolean"},
-                "prose_extraction": PROSE_EXTRACTION_SCHEMA,
+                "include_paragraphs": {"title": "Include paragraphs", "type": "boolean"},
+                "include_non_br_tables": {"title": "Include non-requirement tables", "type": "boolean"},
+                "prose_extraction": {"title": "Prose extraction (LLM)", **PROSE_EXTRACTION_SCHEMA},
             },
             "additionalProperties": False,
         },

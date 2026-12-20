@@ -1,14 +1,13 @@
 manifest_version: 1
 id: oracle
 label: Oracle
+# sql/db_setup.sql creates the read-only user; its grants are the real limit
+# on what this server can see. Oracle 12.1+ works without Instant Client.
 description: >-
-  Read-only access to one Oracle database: table and view columns, view DDL,
-  constraints, indexes, PL/SQL source, dependencies, invalid objects, and a
-  row-capped execute_query for SELECTs. It connects as one shared database
-  user, so anyone who can reach the server reads as that user: give it a
-  read-only user with only the grants it needs (sql/db_setup.sql), which is
-  the real limit on what it can see. Oracle 12.1+ works out of the box;
-  Oracle 11g needs Oracle Instant Client and ORACLE_CLIENT_LIB_DIR.
+  Read-only access to one Oracle database: columns, DDL, constraints, PL/SQL
+  source and row-capped SELECTs. It connects as one shared database user, so
+  anyone who can reach the server reads as that user: give it a read-only
+  user with only the grants it needs.
 tier: example
 transport: streamable-http
 run:
