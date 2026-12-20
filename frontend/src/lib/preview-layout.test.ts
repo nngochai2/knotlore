@@ -56,6 +56,10 @@ describe("layoutPreview", () => {
     }
   });
 
+  it("doesn't stretch the graph down a very tall canvas, where edge labels crowd nodes", () => {
+    for (const { y } of laidOut(400, 1200)) expect(y).toBeLessThanOrEqual(400 * 1.2 * 0.85);
+  });
+
   it("puts a pair side by side", () => {
     const [a, b] = laidOut(900, 600, [["a", "b"]]);
     expect(a!.y).toBe(b!.y);

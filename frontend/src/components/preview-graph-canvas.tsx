@@ -1,11 +1,13 @@
 /** The Rules page's read-only preview graph (#11), drawn with Cytoscape.js
  * (ADR-0042). Edges follow ADR-0017; stub nodes, endpoints the sample
  * didn't produce, are muted with a dotted outline. Clicking a node or edge
- * selects it; clicking the background clears the selection. */
+ * selects it; clicking the background clears the selection. It's laid out
+ * to fill its box, and again whenever that box changes size (#79). */
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
 import { edgeStyle, type PreviewEdge, type PreviewGraph, type PreviewNode } from "@/lib/preview-graph";
+import { fitPreview, layoutPreview } from "@/lib/preview-layout";
 
 export type GraphSelection = { kind: "node"; node: PreviewNode } | { kind: "edge"; edge: PreviewEdge } | null;
 
@@ -56,7 +58,7 @@ export function PreviewGraphCanvas({
           selector: "node",
           style: {
             label: "data(label)",
-            "font-size": 11,
+            "font-size": 12,
             color: color("--ink"),
             "text-valign": "bottom",
             "text-margin-y": 4,
@@ -85,13 +87,17 @@ export function PreviewGraphCanvas({
             "curve-style": "bezier",
             "target-arrow-shape": "triangle",
             label: "data(label)",
-            "font-size": 9,
+            "font-size": 10,
             color: color("--ink-muted"),
             "text-rotation": "autorotate",
             "text-background-color": color("--surface"),
             "text-background-opacity": 1,
+            // In a canvas too narrow to read them, leave them out (#79).
+            "min-zoomed-font-size": 7,
           },
         },
+        // Clicking an edge still names it there.
+        { selector: "edge:selected", style: { "min-zoomed-font-size": 0 } },
         { selector: "edge.dashed", style: { "line-style": "dashed" } },
         ...(["gray", "blue", "red"] as const).map((name) => ({
           selector: `edge.${name}`,
@@ -102,10 +108,23 @@ export function PreviewGraphCanvas({
           style: { "overlay-color": color("--accent"), "overlay-opacity": 0.15, "overlay-padding": 6 },
         },
       ],
-      layout: { name: graph.nodes.length > 2 ? "cose" : "grid", animate: false, padding: 40 },
-      // Fitting a two- or three-node graph would otherwise zoom it right in.
-      maxZoom: 1.3,
+      // Laid out below, once Cytoscape knows the canvas size.
+      layout: { name: "preset" },
+      maxZoom: 3,
     });
+
+    let size = "";
+    const draw = () => {
+      cy.resize();
+      const next = `${cy.width()}x${cy.height()}`;
+      if (next === size) return;
+      size = next;
+      layoutPreview(cy, { width: cy.width(), height: cy.height() });
+      fitPreview(cy);
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(element);
 
     cy.on("tap", "node", (event) => {
       const node = nodesById.get(event.target.id());
@@ -119,7 +138,10 @@ export function PreviewGraphCanvas({
       if (event.target === cy) onSelectRef.current(null);
     });
 
-    return () => cy.destroy();
+    return () => {
+      observer.disconnect();
+      cy.destroy();
+    };
   }, [graph]);
 
   return <div ref={container} className="h-full w-full" data-testid="preview-graph" />;

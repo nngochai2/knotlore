@@ -9,11 +9,14 @@ export type CanvasSize = { width: number; height: number };
  * out past it. */
 const SPREAD = 0.85;
 const FIT_PADDING = 32;
+/** Height over width: stretched any taller, edges run near vertical and their
+ * labels hit the node labels. */
+const MAX_ASPECT = 1.2;
 /** A one- or three-node preview would otherwise be blown up to fill. */
 const MAX_FIT_ZOOM = 1.5;
 
 export function layoutPreview(cy: cytoscape.Core, { width, height }: CanvasSize): void {
-  const boundingBox = { x1: 0, y1: 0, w: width * SPREAD, h: height * SPREAD };
+  const boundingBox = { x1: 0, y1: 0, w: width * SPREAD, h: Math.min(height, width * MAX_ASPECT) * SPREAD };
   if (cy.nodes().length <= 2) {
     cy.layout({ name: "grid", rows: 1, boundingBox }).run();
     return;

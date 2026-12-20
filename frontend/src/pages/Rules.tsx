@@ -347,15 +347,18 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
 
         {/* Graph, with the slide-over, inspect panel and table drawer over it */}
         <div className="relative min-w-0 flex-1">
-          {graph ? (
-            graph.nodes.length > 0 ? (
-              <PreviewGraphCanvas graph={graph} onSelect={setSelection} />
+          {/* Kept clear of the slide-over and the drawer's bar, so neither hides part of the graph (#79). */}
+          <div className={cn("h-full", openEntry && "pl-[440px]", preview && "pb-[33px]")}>
+            {graph ? (
+              graph.nodes.length > 0 ? (
+                <PreviewGraphCanvas graph={graph} onSelect={setSelection} />
+              ) : (
+                <Centered>This sample produced no entities with this config.</Centered>
+              )
             ) : (
-              <Centered>This sample produced no entities with this config.</Centered>
-            )
-          ) : (
-            <Centered>Pick a sample and click Preview to see what this config extracts.</Centered>
-          )}
+              <Centered>Pick a sample and click Preview to see what this config extracts.</Centered>
+            )}
+          </div>
 
           {openEntry && (
             <aside
