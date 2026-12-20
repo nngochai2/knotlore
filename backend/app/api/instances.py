@@ -108,7 +108,11 @@ def create_instances_router(
                 instance_id, name, payload.source_type, payload.source_path, payload.sinks, now_iso()
             )
         except DuplicateInstanceError as exc:
-            raise HTTPException(409, str(exc)) from exc
+            # An object detail, like the Configs API's 422 `{errors}`, so the
+            # Ingest page can link to the instance that already exists (#75).
+            raise HTTPException(
+                409, {"message": str(exc), "existing_instance_id": exc.existing_instance_id}
+            ) from exc
         return CreateInstanceResponse(instance_id=instance_id)
 
     @router.get("", response_model=InstanceListResponse)

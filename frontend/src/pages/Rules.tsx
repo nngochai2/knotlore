@@ -47,6 +47,7 @@ import {
   type RailEntry,
 } from "@/lib/rule-rail";
 import { sampleFileExtension, sourceLabel } from "@/lib/registry";
+import { rulesPageState } from "@/lib/rules-page";
 import { cn, plural } from "@/lib/utils";
 
 export function Rules() {
@@ -67,20 +68,30 @@ export function Rules() {
     enabled: configId !== undefined,
   });
 
-  if (configsQuery.isSuccess && configs.length === 0) {
-    return <Message>No rule configs yet. Add a YAML file to the configs folder to edit it here.</Message>;
-  }
-  if (detailQuery.isError) {
+  const state = rulesPageState(
+    { isError: configsQuery.isError, isSuccess: configsQuery.isSuccess, count: configs.length },
+    { isError: detailQuery.isError, hasData: detailQuery.data !== undefined },
+  );
+  if (state === "configs-error") {
     return (
-      <Message>
-        Couldn't load this config: {apiErrorMessage(detailQuery.error)}{" "}
-        <button type="button" className="cursor-pointer underline" onClick={() => detailQuery.refetch()}>
-          Retry
-        </button>
-      </Message>
+      <ErrorMessage onRetry={() => configsQuery.refetch()}>
+        Couldn't load configs: {apiErrorMessage(configsQuery.error)}
+      </ErrorMessage>
     );
   }
-  if (!detailQuery.data) return <Message>Loading…</Message>;
+  if (state === "no-configs") {
+    return <Message>No rule configs yet. Add a YAML file to the configs folder to edit it here.</Message>;
+  }
+  if (state === "config-error") {
+    return (
+      <ErrorMessage onRetry={() => detailQuery.refetch()}>
+        Couldn't load this config: {apiErrorMessage(detailQuery.error)}
+      </ErrorMessage>
+    );
+  }
+  // `!detailQuery.data` narrows the type for the editor; it holds whenever
+  // the state is "loading".
+  if (state === "loading" || !detailQuery.data) return <Message>Loading…</Message>;
 
   // Keyed by config, so switching config starts a fresh draft.
   return <RulesEditor key={detailQuery.data.id} saved={detailQuery.data} configs={configs} />;
@@ -88,6 +99,18 @@ export function Rules() {
 
 function Message({ children }: { children: React.ReactNode }) {
   return <p className="pt-4 text-sm text-[var(--ink-faint)]">{children}</p>;
+}
+
+/** A load failure with Retry, styled like the Instances page's. */
+function ErrorMessage({ children, onRetry }: { children: React.ReactNode; onRetry: () => void }) {
+  return (
+    <p className="pt-4 text-sm text-[var(--fail)]">
+      {children}{" "}
+      <button type="button" className="cursor-pointer underline" onClick={onRetry}>
+        Retry
+      </button>
+    </p>
+  );
 }
 
 const UPLOAD = "__upload__";

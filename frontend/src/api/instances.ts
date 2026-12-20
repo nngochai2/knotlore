@@ -1,5 +1,5 @@
 /** Instances API (spec §8, ADR-0025/0026). */
-import { api, unwrap, type Schemas } from "@/api/http";
+import { api, errorDetail, unwrap, type Schemas } from "@/api/http";
 
 export type Instance = Schemas["InstanceOut"];
 export type CreateInstanceRequest = Schemas["CreateInstanceRequest"];
@@ -16,6 +16,14 @@ export function getInstance(instanceId: string) {
 
 export function createInstance(payload: CreateInstanceRequest) {
   return unwrap(api.POST("/api/instances", { body: payload }));
+}
+
+/** The id of the instance that already owns this source and sinks, from a
+ * duplicate-instance 409's `{message, existing_instance_id}` detail (#75),
+ * or `null` for any other error. */
+export function duplicateInstanceId(error: unknown): string | null {
+  const id = (errorDetail(error, 409) as { existing_instance_id?: unknown } | null | undefined)?.existing_instance_id;
+  return typeof id === "string" ? id : null;
 }
 
 export function renameInstance(instanceId: string, name: string) {

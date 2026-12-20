@@ -80,6 +80,20 @@ def test_post_instances_rejects_duplicate_source_type_path_sinks():
     assert resp.status_code == 409
 
 
+def test_duplicate_instance_409_carries_the_existing_instance_id():
+    # The Ingest page links to the existing instance instead of a dead-end
+    # toast (#75).
+    body = {"source_type": "fake", "source_path": "/data/q3", "sinks": ["dryrun"]}
+    with _client() as client:
+        first = client.post("/api/instances", json=body).json()["instance_id"]
+        resp = client.post("/api/instances", json=body)
+
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert detail["existing_instance_id"] == first
+    assert "already exists" in detail["message"]
+
+
 def test_post_instances_rejects_unknown_source_type():
     with _client() as client:
         resp = client.post(
