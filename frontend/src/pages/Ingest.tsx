@@ -12,10 +12,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useConfirm } from "@/components/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { configTitle, SINK_OPTIONS, sinkLabel, SOURCE_TYPES, sourceLabel, sourcePathPlaceholder } from "@/lib/registry";
+import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
+import {
+  configTitle,
+  SINK_OPTIONS,
+  sinkLabel,
+  SOURCE_TYPES,
+  sourceLabel,
+  sourcePathHint,
+  sourcePathPlaceholder,
+} from "@/lib/registry";
 
 const STEPS = ["Source", "Destination", "Path & config", "Review & run"] as const;
 const NEW_INSTANCE = "__new__";
+
+/** A picked choice's accent fill, on a button or a summary alike. */
+const CHOSEN_STYLE = "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]";
 
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
 
@@ -51,10 +63,11 @@ function OptionCard({
       type="button"
       disabled={disabled}
       onClick={onClick}
+      aria-pressed={chosen}
       className={cn(
         "rounded-lg border px-4 py-2.5 text-left text-sm transition-colors disabled:cursor-default",
         chosen
-          ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]"
+          ? CHOSEN_STYLE
           : "border-[var(--border)] text-[var(--ink)] enabled:hover:border-[var(--accent)]",
       )}
     >
@@ -79,7 +92,9 @@ export function Ingest() {
   // its last config) comes from the same existing-instance pre-fill below,
   // not duplicated into its own set of query params.
   const prefilledInstanceId = searchParams.get("instance_id");
-  const [wizardStep, setWizardStep] = React.useState(1);
+  const [wizardStep, setWizardStep] = React.useState(() => openingStep(prefilledInstanceId));
+  // "Run again" (#77) until its instance has loaded or the user picks another.
+  const openingRunAgain = React.useRef(prefilledInstanceId !== null);
   const [mode, setMode] = React.useState<"existing" | "new">(prefilledInstanceId ? "existing" : "new");
   const isExisting = mode === "existing";
   const [selectedInstanceId, setSelectedInstanceId] = React.useState<string>(prefilledInstanceId ?? "");
@@ -87,7 +102,7 @@ export function Ingest() {
     name: "",
     sourceType: searchParams.get("source_type") ?? "",
     sourcePath: searchParams.get("source_path") ?? "",
-    sinks: searchParams.get("sinks")?.split(",").filter(Boolean) ?? [],
+    sinks: searchParams.get("sinks")?.split(",").filter(Boolean) ?? defaultSinks(SINK_OPTIONS),
   });
   const [configId, setConfigId] = React.useState("");
   const [jobId, setJobId] = React.useState<string | null>(null);
@@ -106,6 +121,7 @@ export function Ingest() {
   );
 
   function pickInstance(value: string) {
+    openingRunAgain.current = false;
     setWizardStep(1);
     if (value === NEW_INSTANCE) {
       setMode("new");
@@ -140,6 +156,14 @@ export function Ingest() {
     }));
     setConfigId(selectedInstance.last_config_id ?? "");
   }, [isExisting, selectedInstance]);
+
+  const { data: instancesData, isFetching: instancesFetching } = instancesQuery;
+  React.useEffect(() => {
+    // A cached list can predate the instance, so "not found" waits for a fresh one.
+    if (!openingRunAgain.current || !instancesData || (!selectedInstance && instancesFetching)) return;
+    openingRunAgain.current = false;
+    setWizardStep(runAgainStep(selectedInstance));
+  }, [instancesData, instancesFetching, selectedInstance]);
 
   const jobQuery = useQuery({
     queryKey: ["job", jobId],
@@ -327,24 +351,38 @@ export function Ingest() {
             {wizardStep === 2 && (
               <div>
                 <h2 className="mb-4 text-base font-semibold">Step 2 — Destination</h2>
-                <div className="flex gap-2.5">
-                  {SINK_OPTIONS.map((sink) => (
-                    <OptionCard
-                      key={sink.value}
-                      label={sink.label}
-                      chosen={draft.sinks.includes(sink.value)}
-                      disabled={identityLocked}
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          sinks: prev.sinks.includes(sink.value)
-                            ? prev.sinks.filter((s) => s !== sink.value)
-                            : [...prev.sinks, sink.value],
-                        }))
-                      }
-                    />
-                  ))}
-                </div>
+                {/* With one sink there's nothing to pick: say where the run goes (#77). */}
+                {SINK_OPTIONS.length === 1 && draft.sinks.length === 1 ? (
+                  <div>
+                    <p className={cn("w-fit rounded-lg border px-4 py-2.5 text-sm", CHOSEN_STYLE)}>
+                      <span aria-hidden="true">✓ </span>
+                      {sinkLabel(draft.sinks)}
+                      <span className="sr-only"> (selected)</span>
+                    </p>
+                    <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                      The only destination so far, so it&apos;s already selected.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex gap-2.5">
+                    {SINK_OPTIONS.map((sink) => (
+                      <OptionCard
+                        key={sink.value}
+                        label={sink.label}
+                        chosen={draft.sinks.includes(sink.value)}
+                        disabled={identityLocked}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            sinks: prev.sinks.includes(sink.value)
+                              ? prev.sinks.filter((s) => s !== sink.value)
+                              : [...prev.sinks, sink.value],
+                          }))
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -370,7 +408,11 @@ export function Ingest() {
                     onChange={(e) => setDraft((prev) => ({ ...prev, sourcePath: e.target.value }))}
                     disabled={identityLocked}
                     placeholder={sourcePathPlaceholder(draft.sourceType)}
+                    aria-describedby="source-path-hint"
                   />
+                  <p id="source-path-hint" className="mt-1 text-xs text-[var(--ink-muted)]">
+                    {sourcePathHint(draft.sourceType)}
+                  </p>
                 </div>
                 <div>
                   <Label htmlFor="config">Config</Label>
@@ -400,9 +442,9 @@ export function Ingest() {
                   ["Path", draft.sourcePath || "—"],
                   ["Config", configTitle(availableConfigs, configId)],
                 ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between border-b border-[var(--border)] py-2 text-sm">
+                  <div key={label} className="flex justify-between gap-4 border-b border-[var(--border)] py-2 text-sm">
                     <span className="text-[var(--ink-faint)]">{label}</span>
-                    <span className="font-mono text-[13px]">{value}</span>
+                    <span className="text-right font-mono text-[13px] break-all">{value}</span>
                   </div>
                 ))}
                 {duplicateInstance && (
