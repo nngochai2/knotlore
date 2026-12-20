@@ -13,8 +13,9 @@ class SinkAdapter(Protocol):
 
     def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
         """Remove origin='extracted' AND origin='explicit' elements sourced
-        from doc_id, skipping any that are tombstoned as deleted (§6.4).
-        Never touches origin='curated'. See §6.1, §6.2, ADR-0009, ADR-0010.
+        from doc_id. Never touches origin='curated'. See §6.1, §6.2,
+        ADR-0009. Tombstoned edges (§6.4, ADR-0010) are left out of the
+        rewrite by `Pipeline.run`, before any sink sees them.
 
         Returns both how much was deleted and any curated edges left
         resting on content that no longer exists as a result (§6.3) — a

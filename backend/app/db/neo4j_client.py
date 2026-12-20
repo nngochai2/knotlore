@@ -11,6 +11,11 @@ from __future__ import annotations
 import os
 
 from neo4j import Driver, GraphDatabase
+from neo4j.exceptions import AuthError, ServiceUnavailable
+
+# Raised when the database can't be reached or won't let us in. Named here so
+# callers can handle it without importing the driver.
+UNAVAILABLE_ERRORS: tuple[type[Exception], ...] = (ServiceUnavailable, AuthError)
 
 _driver: Driver | None = None
 

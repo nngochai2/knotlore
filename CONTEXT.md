@@ -35,7 +35,7 @@ A note's leading `---` YAML block, which is what Obsidian's Properties feature w
 The generic, source-agnostic mechanism for structuring docx-sourced requirement nodes: an optional single `parent_node_id` per item. Deliberately *not* NAA's project-specific `Flow → UseCase → Document` hierarchy, which is not part of Loom's core (ADR-0006).
 
 ## Tombstone
-A durable record of a human's deletion of an extracted or explicit edge (§6.4), consulted by `delete_non_curated_for_doc`'s rewrite step so re-ingestion doesn't silently recreate an edge a human removed. Symmetric with curated-create immunity (§6.2). See ADR-0010.
+A durable record of a human's deletion or retype of an edge (§6.4): the latest `corrections` row for that `(from, type, to)`. `Pipeline.run` leaves tombstoned edges out of a document's rewrite, so re-ingestion doesn't silently recreate an edge a human removed. Creating the edge again lifts it. Symmetric with curated-create immunity (§6.2). See ADR-0010.
 
 ## delete_non_curated_for_doc
 The (renamed, broadened) sink method that cleans up a document's prior contribution to the graph before rewriting it — covers both `origin: extracted` and `origin: explicit`, skips tombstoned edges, never touches `origin: curated`. Runs both when a doc's content changes and when a doc disappears from the source entirely (doc removal, ADR-0008). Formerly `delete_extracted_for_doc` in the original spec draft — see ADR-0009.

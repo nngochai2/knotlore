@@ -20,7 +20,7 @@ import argparse
 import sys
 from typing import Any, Callable
 
-from app.jobs.store import HashStore, connect
+from app.jobs.store import CorrectionStore, HashStore, connect
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
@@ -60,7 +60,8 @@ def run_ingest(
     source: SourceAdapter = adapter_cls(config)
     active_sinks = [sinks[name]() for name in args.sink]
 
-    store = HashStore(connect(args.db)) if args.db else None
+    conn = connect(args.db) if args.db else None
+    store = HashStore(conn) if conn else None
 
     def progress(doc_id: str, fraction: float) -> None:
         print(f"[{fraction:5.0%}] {doc_id}")
@@ -73,6 +74,7 @@ def run_ingest(
         progress=progress,
         store=store,
         extraction_version=EXTRACTION_VERSION[args.source](config),
+        tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
     )
 
     failed = [s for s in result.doc_statuses if s.outcome == "failed"]

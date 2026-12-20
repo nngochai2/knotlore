@@ -8,6 +8,7 @@ from app.pipeline.types import (
     ExtractionVersion,
     LoadedDoc,
     OrphanFlag,
+    Relationship,
     SinkReport,
     SourceDoc,
 )
@@ -758,3 +759,30 @@ def test_a_removed_doc_keeps_the_label_it_was_ingested_with(store: HashStore):
 def test_a_doc_with_no_label_reports_none(store: HashStore):
     assert _run([_doc("a")], store) == [("a", "updated", None)]
     assert _run([], store) == [("a", "removed", None)]
+
+
+# --- tombstones (spec §6.4, ADR-0010) ----------------------------------------
+
+
+class _LinkingSource(ScriptedSource):
+    def extract(self, loaded: LoadedDoc, config: object) -> ExtractionResult:
+        edges = tuple(
+            Relationship(from_id="a", to_id=to_id, type="USES", origin="explicit") for to_id in ("b", "c")
+        )
+        return ExtractionResult(doc_id=loaded.doc.doc_id, relationships=edges)
+
+
+def test_a_tombstoned_edge_is_not_written():
+    sink = RecordingSink()
+
+    Pipeline().run(
+        source=_LinkingSource([_doc("a")]),
+        source_path="./vault",
+        sinks=[sink],
+        config=None,
+        progress=lambda doc_id, fraction: None,
+        tombstones=lambda: {("a", "USES", "b")},
+    )
+
+    [(_, written)] = sink.writes
+    assert [r.to_id for r in written.relationships] == ["c"]

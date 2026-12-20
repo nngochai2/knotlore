@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from app.jobs.store import HashStore, InstanceStore, JobStore, connect
+from app.jobs.store import CorrectionStore, HashStore, InstanceStore, JobStore, connect
 from app.pipeline.types import DocStatus, ExtractionVersion, JobResult, OrphanFlag
 
 
@@ -466,3 +466,15 @@ def test_connect_adds_the_label_column_to_an_existing_database(tmp_path):
     store.set_hash("obsidian", "a", "h2", "t1", label="a.md")
     assert store.get_label("obsidian", "a") == "a.md"
     assert HashStore(connect(path)).get_label("obsidian", "a") == "a.md"
+
+
+def test_an_edge_is_tombstoned_while_its_latest_correction_removed_it():
+    corrections = CorrectionStore(connect(":memory:"))
+
+    corrections.log("delete", "USES", "a", "b", None, "t1")
+    corrections.log("retype", "USES", "c", "d", "cs-1", "t2")
+    corrections.log("delete", "USES", "e", "f", None, "t3")
+    corrections.log("create", "USES", "e", "f", None, "t4")
+    corrections.log("create", "USES", "g", "h", None, "t5")
+
+    assert corrections.tombstoned_edges() == {("a", "USES", "b"), ("c", "USES", "d")}

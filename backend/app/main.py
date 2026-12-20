@@ -27,13 +27,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from app.api.configs import create_configs_router
+from app.api.graph import create_graph_router
 from app.api.instances import create_instances_router
 from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
 from app.api.preview import create_preview_router
 from app.configs.store import ConfigsStore
+from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
-from app.jobs.store import connect
+from app.jobs.store import CorrectionStore, connect
 from app.plugins.catalog import PluginCatalog
 from app.plugins.credentials import CredentialStore
 from app.plugins.health import Prober
@@ -77,6 +79,7 @@ def create_app(
     static_dir: str | None = None,
     seed_sample: bool | None = None,
     sample_dir: str | None = None,
+    graph_store: GraphStore | None = None,
 ) -> FastAPI:
     """`sources`/`sinks` default to the real registries but are injectable —
     the same seam `cli.run_ingest` and `JobRunner` leave at their defaults —
@@ -141,6 +144,9 @@ def create_app(
         create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources), prefix=API_PREFIX
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
+    app.include_router(
+        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn)), prefix=API_PREFIX
+    )
     if static_dir:
         _serve_frontend(app, Path(static_dir))
     return app
