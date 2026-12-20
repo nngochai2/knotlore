@@ -13,11 +13,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.pipeline.registry import SINKS, SOURCES
+from app.pipeline.core import Pipeline
+from app.pipeline.registry import CONFIG_FROM_DICT, SINKS, SOURCES
+from app.pipeline.sinks.dryrun import DryRunSink
+from app.pipeline.sources.azure_devops.adapter import fixture_source_path
 from fakes_jobs import RecordingSink
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -345,6 +349,68 @@ def test_samples_lists_azure_devops_work_items_and_each_one_previews(tmp_path):
     # Work items only: changesets are pulled in through them, not sampled.
     assert body == {"source_type": "azure_devops", "fixtures": ["100", "101", "102"], "accepts_upload": False}
     assert [p.status_code for p in previews] == [200, 200, 200]
+
+
+# --- Azure DevOps: a work item sample covers its changesets (#74) -----------
+
+
+def _ingested(*doc_suffixes: str) -> tuple[set[str], set[tuple[str, str, str]]]:
+    """Entity ids and (from, type, to) edges a full ingestion run of the
+    fixture project writes for the named documents (`wi:<id>`, `cs:<n>`)."""
+    data = yaml.safe_load((FIXTURES_DIR / "azure_devops_config.yml").read_text(encoding="utf-8"))
+    config = CONFIG_FROM_DICT["azure_devops"](data)
+    sink = DryRunSink()
+    Pipeline().run(
+        source=SOURCES["azure_devops"][0](config),
+        source_path=fixture_source_path(FIXTURES_DIR / "azure_devops"),
+        sinks=[sink],
+        config=config,
+        progress=lambda doc_id, fraction: None,
+    )
+    results = [r for doc_id, r in sink.results.items() if doc_id.endswith(doc_suffixes)]
+    assert len(results) == len(doc_suffixes)
+    return (
+        {e.id for r in results for e in r.entities},
+        {(x.from_id, x.type, x.to_id) for r in results for x in r.relationships},
+    )
+
+
+@pytest.mark.parametrize(
+    ("work_item", "docs"),
+    [
+        ("100", (":wi:100",)),
+        ("101", (":wi:101", ":cs:2001")),
+        ("102", (":wi:102", ":cs:2001", ":cs:2002")),
+    ],
+)
+def test_work_item_preview_matches_what_ingestion_writes_for_it(tmp_path, work_item, docs):
+    _copy_azure_devops_config(tmp_path)
+
+    with _client(str(tmp_path)) as client:
+        body = client.post(
+            "/api/configs/azure_devops_config/preview", data={"fixture_id": work_item}
+        ).json()
+
+    entity_ids = [e["id"] for e in body["entities"]]
+    edges = [(r["from_id"], r["type"], r["to_id"]) for r in body["relationships"]]
+    assert (set(entity_ids), set(edges)) == _ingested(*docs)
+    # A file named by both the attached diff and a changeset appears once.
+    assert len(entity_ids) == len(set(entity_ids))
+    assert len(edges) == len(set(edges))
+    assert body["doc_id"].endswith(f":wi:{work_item}")
+
+
+def test_work_item_preview_fails_when_a_linked_changeset_cannot_be_read(tmp_path):
+    _copy_azure_devops_config(tmp_path)
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES_DIR / "azure_devops", fixtures / "azure_devops")
+    (fixtures / "azure_devops" / "changesets" / "2001.json").unlink()
+
+    with _client(str(tmp_path), fixtures_dir=str(fixtures)) as client:
+        resp = client.post("/api/configs/azure_devops_config/preview", data={"fixture_id": "101"})
+
+    assert resp.status_code == 422
+    assert "2001" in resp.json()["detail"]
 
 
 def test_samples_404s_for_unknown_config(tmp_path):
