@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS doc_hashes (
     prompt_version TEXT,
     model TEXT,
     updated_at TEXT NOT NULL,
+    label TEXT,
     PRIMARY KEY (source_type, doc_id)
 );
 
@@ -95,7 +96,16 @@ def connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(_SCHEMA)
+    _add_missing_columns(conn)
     return conn
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    """Columns added after a table first shipped: `CREATE TABLE IF NOT
+    EXISTS` leaves an existing database without them."""
+    if "label" not in {row[1] for row in conn.execute("PRAGMA table_info(doc_hashes)")}:
+        conn.execute("ALTER TABLE doc_hashes ADD COLUMN label TEXT")
+        conn.commit()
 
 
 class HashStore:
@@ -127,6 +137,7 @@ class HashStore:
         *,
         prompt_version: str | None = None,
         model: str | None = None,
+        label: str | None = None,
     ) -> None:
         """`prompt_version`/`model` are the LLM re-extraction trigger fields
         (ADR-0020) — optional and `None` for sources/docs with no prose-
@@ -135,16 +146,24 @@ class HashStore:
         with _WRITE_LOCK:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
-                "(source_type, doc_id, content_hash, prompt_version, model, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
+                "(source_type, doc_id, content_hash, prompt_version, model, updated_at, label) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (source_type, doc_id) DO UPDATE SET "
                 "content_hash = excluded.content_hash, "
                 "prompt_version = excluded.prompt_version, "
                 "model = excluded.model, "
-                "updated_at = excluded.updated_at",
-                (source_type, doc_id, content_hash, prompt_version, model, updated_at),
+                "updated_at = excluded.updated_at, "
+                "label = excluded.label",
+                (source_type, doc_id, content_hash, prompt_version, model, updated_at, label),
             )
             self._conn.commit()
+
+    def get_label(self, source_type: str, doc_id: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT label FROM doc_hashes WHERE source_type = ? AND doc_id = ?",
+            (source_type, doc_id),
+        ).fetchone()
+        return row[0] if row is not None else None
 
     def get_extraction_version(self, source_type: str, doc_id: str) -> ExtractionVersion | None:
         """The fingerprint a doc's current LLM-derived extractions came from

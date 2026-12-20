@@ -18,7 +18,17 @@ function rel(
   to_id: string,
   extra: Partial<Result["relationships"][number]> = {},
 ): Result["relationships"][number] {
-  return { from_id, to_id, type: "RELATES_TO", origin: "extracted", rule_id: "cs-a", properties: {}, ...extra };
+  return {
+    from_id,
+    to_id,
+    type: "RELATES_TO",
+    origin: "extracted",
+    rule_id: "cs-a",
+    properties: {},
+    from_name: null,
+    to_name: null,
+    ...extra,
+  };
 }
 
 describe("toPreviewGraph", () => {

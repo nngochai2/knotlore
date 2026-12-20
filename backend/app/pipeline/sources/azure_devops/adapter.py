@@ -273,6 +273,7 @@ class AzureDevOpsSourceAdapter:
                     doc_id=doc_id,
                     path=f"{client.project_url}/_workitems/edit/{item_id}",
                     content_hash=f"rev:{rev}",
+                    label=f"Work item {item_id}: {(item.get('fields') or {}).get('System.Title', '')}",
                 )
             )
             for changeset_id in changeset_ids_linked_from(item):
@@ -289,6 +290,7 @@ class AzureDevOpsSourceAdapter:
                     doc_id=doc_id,
                     path=f"{client.project_url}/_versionControl/changeset/{changeset_id}",
                     content_hash=f"cs:{changeset_id}|{revisions}",
+                    label=f"Changeset {changeset_id}",
                 )
             )
         return docs
