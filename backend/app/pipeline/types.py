@@ -43,6 +43,8 @@ class SourceDoc:
     doc_id: str
     path: str
     content_hash: str
+    # What a person calls this document: a source-relative path or a title.
+    label: str = ""
 
 
 @dataclass(frozen=True)
@@ -152,12 +154,16 @@ class DocStatus:
     still wrote) — distinct from `error`, which only ever accompanies
     `outcome="failed"`. Surfaced the same way `JobResult.orphans` is meant
     to be: expandable per-row detail in the Ingest results table, not a
-    reason to treat the whole doc as failed."""
+    reason to treat the whole doc as failed.
+
+    `label` is the document's `SourceDoc.label`, so the table can name it
+    without showing `doc_id`."""
 
     doc_id: str
     outcome: DocOutcome
     error: str | None = None
     warning: str | None = None
+    label: str | None = None
 
 
 @dataclass

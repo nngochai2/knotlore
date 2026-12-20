@@ -97,6 +97,10 @@ class RelationshipOut(ResponseModel):
     origin: str
     rule_id: str | None = None
     properties: dict[str, Any] = {}
+    # The endpoints' names, so one outside the previewed document can still
+    # be labelled; null if nothing in the source produced that node.
+    from_name: str | None = None
+    to_name: str | None = None
 
 
 class ExtractionResultOut(ResponseModel):
@@ -112,7 +116,10 @@ class SamplesOut(ResponseModel):
     accepts_upload: bool
 
 
-def _to_extraction_result_out(result: ExtractionResult) -> ExtractionResultOut:
+def _to_extraction_result_out(
+    result: ExtractionResult, names: dict[str, str]
+) -> ExtractionResultOut:
+    """`names` maps node id to entity name, over everything the run produced."""
     return ExtractionResultOut(
         doc_id=result.doc_id,
         content_hash=result.content_hash,
@@ -127,6 +134,7 @@ def _to_extraction_result_out(result: ExtractionResult) -> ExtractionResultOut:
             RelationshipOut(
                 from_id=r.from_id, to_id=r.to_id, type=r.type, origin=r.origin,
                 rule_id=r.rule_id, properties=dict(r.properties),
+                from_name=names.get(r.from_id), to_name=names.get(r.to_id),
             )
             for r in result.relationships
         ],
@@ -193,7 +201,9 @@ def _parse_unsaved_data(data: str) -> dict[str, Any]:
     return parsed
 
 
-def _run_dryrun_for_doc(adapter: Any, source_root: str, config: Any, target_doc_id: str) -> ExtractionResult:
+def _run_dryrun_for_doc(
+    adapter: Any, source_root: str, config: Any, target_doc_id: str, names: dict[str, str]
+) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
     sink, then pull out the doc the caller actually wants, along with any
@@ -206,6 +216,9 @@ def _run_dryrun_for_doc(adapter: Any, source_root: str, config: Any, target_doc_
         config=config,
         progress=lambda doc_id, fraction: None,
     )
+    # The run covered every document in the source, so the names of nodes
+    # the target only links to are here too.
+    names.update({e.id: e.name for result in sink.results.values() for e in result.entities})
     doc_ids = [target_doc_id]
     if isinstance(adapter, AzureDevOpsSourceAdapter):
         doc_ids += adapter.linked_doc_ids(target_doc_id)
@@ -321,8 +334,9 @@ def create_preview_router(
             if target is None:
                 raise HTTPException(404, f"Fixture {fixture_id!r} not found")
 
-            result = _run_dryrun_for_doc(adapter, catalog.source_path, config, target.doc_id)
-            return _to_extraction_result_out(result)
+            names: dict[str, str] = {}
+            result = _run_dryrun_for_doc(adapter, catalog.source_path, config, target.doc_id, names)
+            return _to_extraction_result_out(result, names)
 
         assert sample is not None
         if detail.source_type not in _UPLOAD_EXTENSION_BY_SOURCE_TYPE:
@@ -344,7 +358,8 @@ def create_preview_router(
                 )
             target = docs[0]
 
-            result = _run_dryrun_for_doc(adapter, str(tmp_path), config, target.doc_id)
-            return _to_extraction_result_out(result)
+            upload_names: dict[str, str] = {}
+            result = _run_dryrun_for_doc(adapter, str(tmp_path), config, target.doc_id, upload_names)
+            return _to_extraction_result_out(result, upload_names)
 
     return router

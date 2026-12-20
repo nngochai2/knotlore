@@ -11,8 +11,9 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
-from app.pipeline.sources.azure_devops.adapter import AzureDevOpsSourceAdapter
+from app.pipeline.sources.azure_devops.adapter import AzureDevOpsSourceAdapter, fixture_source_path
 from app.pipeline.sources.azure_devops.client import AzureDevOpsError
 from app.pipeline.sources.azure_devops.config import azure_devops_config_from_dict
 from app.pipeline.types import Entity, ExtractionResult
@@ -449,3 +450,19 @@ def test_a_delete_in_any_attached_diff_wins_over_an_edit_in_another(project: Pat
 
     assert rel.properties["change"] == "delete"
     assert rel.properties["via"] == "attachment fix-101.diff; attachment followup.diff"
+
+
+def test_discovered_documents_are_labelled_by_work_item_and_changeset():
+    fixtures = Path(__file__).parent / "fixtures"
+    data = yaml.safe_load((fixtures / "azure_devops_config.yml").read_text(encoding="utf-8"))
+    adapter = AzureDevOpsSourceAdapter(azure_devops_config_from_dict(data))
+
+    labels = [doc.label for doc in adapter.discover(fixture_source_path(fixtures / "azure_devops"))]
+
+    assert labels == [
+        "Work item 100: Billing",
+        "Work item 101: Invoice totals include tax",
+        "Work item 102: Rounding error on totals",
+        "Changeset 2001",
+        "Changeset 2002",
+    ]

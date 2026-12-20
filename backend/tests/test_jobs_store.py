@@ -444,3 +444,25 @@ def test_job_store_two_jobs_do_not_corrupt_each_others_rows(conn: sqlite3.Connec
     assert [s.doc_id for s in job2.result.doc_statuses] == ["b.docx"]  # type: ignore[union-attr]
     assert hash_store.get_hash("obsidian", "a.md") == "hash-a"
     assert hash_store.get_hash("docx", "b.docx") == "hash-b"
+
+
+def test_connect_adds_the_label_column_to_an_existing_database(tmp_path):
+    # v0.1.0 created `doc_hashes` without it, and CREATE TABLE IF NOT EXISTS
+    # leaves such a table alone.
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE doc_hashes (source_type TEXT NOT NULL, doc_id TEXT NOT NULL, "
+        "content_hash TEXT NOT NULL, prompt_version TEXT, model TEXT, updated_at TEXT NOT NULL, "
+        "PRIMARY KEY (source_type, doc_id))"
+    )
+    old.execute("INSERT INTO doc_hashes VALUES ('obsidian', 'a', 'h', NULL, NULL, 't0')")
+    old.commit()
+    old.close()
+
+    store = HashStore(connect(path))
+
+    assert store.get_label("obsidian", "a") is None
+    store.set_hash("obsidian", "a", "h2", "t1", label="a.md")
+    assert store.get_label("obsidian", "a") == "a.md"
+    assert HashStore(connect(path)).get_label("obsidian", "a") == "a.md"
