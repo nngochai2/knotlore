@@ -6,9 +6,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 import { Ingest } from "@/pages/Ingest";
 import { Landing } from "@/pages/Landing";
-// Lazy: the Rules page brings Cytoscape and react-jsonschema-form, which no
-// other page needs (ADR-0042).
+// Lazy: only these two pages draw with Cytoscape, and only Rules needs
+// react-jsonschema-form (ADR-0042).
 const Rules = lazy(() => import("@/pages/Rules").then((m) => ({ default: m.Rules })));
+const Graph = lazy(() => import("@/pages/Graph").then((m) => ({ default: m.Graph })));
 import { Instances } from "@/pages/Instances";
 import { InstanceDetail } from "@/pages/InstanceDetail";
 import { Plugins } from "@/pages/Plugins";
@@ -39,8 +40,14 @@ const router = createBrowserRouter([
           </Suspense>
         ),
       },
-      // No /graph route until the graph page (#13) ships: the URL shows the
-      // shell's "no page" message (ADR-0026 amendment, 2026-12-15).
+      {
+        path: "/graph",
+        element: (
+          <Suspense fallback={null}>
+            <Graph />
+          </Suspense>
+        ),
+      },
       { path: "/instances", element: <Instances /> },
       { path: "/instances/:id", element: <InstanceDetail /> },
       { path: "/plugins", element: <Plugins /> },

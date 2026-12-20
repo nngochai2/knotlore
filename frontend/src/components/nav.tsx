@@ -2,14 +2,13 @@ import { Link, NavLink } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 /** Persistent top nav shell (ADR-0013), amended to 4 tabs by ADR-0026 and
- * grown to MCP/Plugins by ADR-0033; the Graph tab is hidden until #13
- * (ADR-0026 amendment).
+ * grown to MCP/Plugins by ADR-0033. The Graph tab returned with the graph
+ * page (#13).
  * Colors match the validated prototype's vB-nav (prototype/loom-ui-flow). */
 const TABS = [
   { to: "/ingest", label: "Ingest" },
   { to: "/rules", label: "Rules" },
-  // The Graph tab ({ to: "/graph", label: "Graph" }) is hidden until the
-  // graph page (#13) ships; ADR-0026 amendment (2026-12-15).
+  { to: "/graph", label: "Graph" },
   { to: "/instances", label: "Instances" },
   { to: "/plugins", label: "MCP / Plugins" },
 ];
