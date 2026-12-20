@@ -4,9 +4,9 @@ label: Git (GitLab / GitHub)
 # Read-only by default (ADR-0041).
 description: >-
   Issues and pull/merge requests on GitLab or GitHub. Read-only unless
-  GIT_ALLOW_WRITES is true, which also allows merging and deleting. Knotlore
-  has no authentication: with writes on, anyone who can reach this server
-  acts as the token's owner.
+  GIT_ALLOW_WRITES is true, which adds write tools, including merging pull
+  requests and deleting issues. Knotlore has no authentication: with writes
+  on, anyone who can reach this server acts as the token's owner.
 tier: example
 transport: streamable-http
 run:

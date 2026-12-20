@@ -209,3 +209,10 @@ def test_no_manifest_description_cites_an_adr() -> None:
 def test_the_shared_identity_warnings_stay_in_the_description(plugin_id: str, warning: str) -> None:
     # A security caveat (ADR-0032): shortening the copy must not drop it.
     assert warning in _repo_manifests()[plugin_id]
+
+
+@pytest.mark.parametrize("plugin_id", ["git", "jenkins"])
+def test_write_opt_in_is_not_described_as_a_closed_list(plugin_id: str) -> None:
+    # Users decide whether to turn writes on from this text, so naming a few
+    # write tools must not read as all of them.
+    assert "adds write tools, including" in _repo_manifests()[plugin_id]
