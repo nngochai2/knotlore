@@ -50,6 +50,10 @@ class PluginOut(ResponseModel):
     enabled: bool | None = Field(description="local plugins only: started on backend boot")
     port: int | None = Field(description="local and unmanaged: the port assistants connect to")
     mcp_path: str | None
+    connect_headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="headers each user adds to their client; values hold <placeholders>",
+    )
     url: str | None = Field(description="external: the MCP URL; unmanaged: where the backend reaches it")
     exit_code: int | None = None
     log_tail: list[str] = Field(default_factory=list)
@@ -151,6 +155,7 @@ def create_plugins_router(
             enabled=supervisor.is_enabled(m) if m is not None and entry.kind == "local" else None,
             port=m.run.port if m else None,
             mcp_path=m.run.mcp_path if m else None,
+            connect_headers=m.connect_headers if m else {},
             url=entry.url,
             exit_code=status.exit_code,
             log_tail=status.log_tail,

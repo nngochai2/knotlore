@@ -15,6 +15,9 @@ run:
   port: 8768
   mcp_path: /mcp
 health_path: /health
+connect:
+  headers:
+    Authorization: "Basic <base64(user:api_token)>"
 credentials:
   - key: JENKINS_URL
     label: Jenkins base URL

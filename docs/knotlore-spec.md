@@ -311,7 +311,7 @@ DELETE /graph/relationships/{id}  → logs §6.4 first (tombstones the edge, ADR
 GET    /plugins                   → {plugins[], errors[], bind} (ADR-0031, ADR-0039). Each plugin: id, label,
                                     description, tier (core | maintained | example; null = third-party),
                                     kind (local | unmanaged | external), status, enabled, port + mcp_path
-                                    (local) or url (unmanaged/external), stderr tail when crashed,
+                                    (local) or url (unmanaged/external), connect_headers (ADR-0039), stderr tail when crashed,
                                     missing_credentials. errors[]: {path, message} per rejected manifest;
                                     bind: KNOTLORE_BIND, for the UI's "teammates can't reach this" warning
 GET    /plugins/{id}              → one plugin as above, plus its credential fields: non-secret values,
