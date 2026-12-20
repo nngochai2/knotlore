@@ -67,10 +67,27 @@ export function connectionUrl(plugin: Plugin, hostname: string = window.location
   return `http://${host}:${plugin.port}${plugin.mcp_path}`;
 }
 
-export function mcpJsonSnippet(id: string, url: string): string {
-  return JSON.stringify({ mcpServers: { [id]: { type: "http", url } } }, null, 2);
+/** The headers each user adds to their own client (manifest
+ * `connect.headers`, #50). Their values hold <placeholders>: the snippets
+ * pass them on as they are, and Knotlore never takes or stores the values. */
+export type ConnectHeaders = Plugin["connect_headers"];
+
+export function connectionNote(headers: ConnectHeaders): string {
+  return Object.keys(headers).length === 0
+    ? "Streamable HTTP, no authentication: use it only on a trusted network."
+    : "Streamable HTTP: replace each <placeholder> with your own value, which Knotlore never sees or stores. " +
+        "Use it only on a trusted network.";
 }
 
-export function claudeAddCommand(id: string, url: string): string {
-  return `claude mcp add --transport http ${id} ${url}`;
+export function mcpJsonSnippet(id: string, url: string, headers: ConnectHeaders): string {
+  const server = { type: "http", url, ...(Object.keys(headers).length > 0 && { headers }) };
+  return JSON.stringify({ mcpServers: { [id]: server } }, null, 2);
+}
+
+export function claudeAddCommand(id: string, url: string, headers: ConnectHeaders): string {
+  const options = Object.entries(headers).map(
+    // Escaped so a shell passes the header on exactly as written.
+    ([name, value]) => ` --header "${name}: ${value.replace(/["\\$`]/g, "\\$&")}"`,
+  );
+  return `claude mcp add --transport http ${id} ${url}${options.join("")}`;
 }

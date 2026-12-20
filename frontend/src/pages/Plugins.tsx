@@ -34,6 +34,7 @@ import {
   TIER_HINTS,
   TIER_LABELS,
   claudeAddCommand,
+  connectionNote,
   connectionUrl,
   isLoopback,
   mcpJsonSnippet,
@@ -387,7 +388,7 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="overflow-x-auto rounded-md bg-[var(--surface-2)] px-3 py-2 text-[11px]">{text}</pre>
+      <pre className="rounded-md bg-[var(--surface-2)] px-3 py-2 text-[11px] break-all whitespace-pre-wrap">{text}</pre>
     </div>
   );
 }
@@ -400,15 +401,15 @@ function ConnectDialog({ plugin, onClose }: { plugin: Plugin; onClose: () => voi
         <DialogHeader>
           <DialogTitle>Connect an AI assistant to {plugin.label}</DialogTitle>
           <DialogDescription>
-            Streamable HTTP, no authentication: use it only on a trusted network.
+            {connectionNote(plugin.connect_headers)}
             {plugin.kind !== "external" && " The address uses the host name you opened Knotlore with."}
           </DialogDescription>
         </DialogHeader>
         {url ? (
           <div className="flex flex-col gap-3">
             <CopyBlock label="URL" text={url} />
-            <CopyBlock label="Claude Code" text={claudeAddCommand(plugin.id, url)} />
-            <CopyBlock label="MCP client config (JSON)" text={mcpJsonSnippet(plugin.id, url)} />
+            <CopyBlock label="Claude Code" text={claudeAddCommand(plugin.id, url, plugin.connect_headers)} />
+            <CopyBlock label="MCP client config (JSON)" text={mcpJsonSnippet(plugin.id, url, plugin.connect_headers)} />
           </div>
         ) : (
           <p className="text-sm text-[var(--ink-faint)]">This plugin has no connection address.</p>
