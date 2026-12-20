@@ -40,6 +40,14 @@ _TAGS_START_RE = re.compile(r"^Tags:\s*(.*)", re.IGNORECASE)
 # Group 1 is greedy ([^\]|#]+) so the full target name is always captured
 _WIKILINK_RE = re.compile(r"(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?\|?([^\]]*?)\]\]")
 
+# Markdown structure, for the keywords a link inherits (#68).
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*))?$")
+_LIST_ITEM_RE = re.compile(r"^([ \t]*)(?:[-*+]|\d+[.)])(?:[ \t]+(.*))?$")
+_FENCE_RE = re.compile(r"^[ \t]*(?:```|~~~)")
+_THEMATIC_BREAK_RE = re.compile(r"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_LINK_OR_EMBED_RE = re.compile(r"!?\[\[[^\]]*\]\]")
+_TAB_COLUMNS = 4
+
 
 @dataclass(frozen=True)
 class FrontmatterConfig:
@@ -98,9 +106,14 @@ def infer_relationship(context: str, rel_keywords: dict[str, str]) -> str:
     end at the same position (one a suffix of the other) tie-break by
     `rel_keywords` order. No keyword -> LINKS_TO.
     """
+    return _keyword_type(context, rel_keywords) or "LINKS_TO"
+
+
+def _keyword_type(context: str, rel_keywords: dict[str, str]) -> str | None:
+    """The type of the keyword ending nearest the end of `context`, if any."""
     context = context.lower()
     best_end = -1
-    best_type = "LINKS_TO"
+    best_type = None
     for keyword, rel_type in rel_keywords.items():
         pos = context.rfind(keyword)
         if pos < 0:
@@ -112,10 +125,76 @@ def infer_relationship(context: str, rel_keywords: dict[str, str]) -> str:
     return best_type
 
 
+def _indent_columns(line: str) -> int:
+    indent = line[: len(line) - len(line.lstrip(" \t"))]
+    return len(indent) + indent.count("\t") * (_TAB_COLUMNS - 1)
+
+
+def _is_link_only(line: str) -> bool:
+    return "[[" in line and not _LINK_OR_EMBED_RE.sub("", line).strip(" \t,;&/")
+
+
+def _inherited_types(lines: list[str], rel_keywords: dict[str, str]) -> list[str | None]:
+    """For each line, the type its links take from the structure above it
+    when their own line names none: the nearest keyword parent bullet, else
+    the nearest keyword heading (#68, ADR-0007 amendment).
+
+    A heading reaches the list items and link-only lines beneath it, up to a
+    heading of its level or higher, or the first prose paragraph. A bullet
+    reaches everything indented further than it."""
+    headings: list[tuple[int, str | None]] = []  # (level, its own type)
+    bullets: list[tuple[int, str | None]] = []  # (indent columns, its own type)
+    in_fence = False
+    inherited: list[str | None] = []
+
+    def own_type(text: str | None) -> str | None:
+        # Without the links: a note's title is not a keyword.
+        return _keyword_type(_WIKILINK_RE.sub("", text or ""), rel_keywords)
+
+    def nearest(stack: list[tuple[int, str | None]]) -> str | None:
+        return next((found for _, found in reversed(stack) if found), None)
+
+    def end_at_prose() -> None:
+        bullets.clear()
+        headings[:] = [(level, None) for level, _ in headings]
+
+    for raw_line in lines:
+        line = raw_line.rstrip("\r")
+        inherits: str | None = None
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            end_at_prose()
+        elif in_fence or not line.strip():
+            pass
+        elif heading := _HEADING_RE.match(line):
+            level = len(heading.group(1))
+            bullets.clear()
+            while headings and headings[-1][0] >= level:
+                headings.pop()
+            headings.append((level, own_type(heading.group(2))))
+        elif _THEMATIC_BREAK_RE.match(line):
+            bullets.clear()
+        else:
+            indent = _indent_columns(line)
+            while bullets and bullets[-1][0] >= indent:
+                bullets.pop()
+            if item := _LIST_ITEM_RE.match(line):
+                inherits = nearest(bullets) or nearest(headings)
+                bullets.append((indent, own_type(item.group(2))))
+            elif bullets or _is_link_only(line):
+                # Indented under a list item, it is part of that item.
+                inherits = nearest(bullets) or nearest(headings)
+            else:
+                end_at_prose()
+        inherited.append(inherits)
+    return inherited
+
+
 def extract_wikilinks_from_text(
     text: str, rel_keywords: dict[str, str], is_tag_section: bool = False
 ) -> list[_WikiLink]:
     links = []
+    inherited = _inherited_types(text.split("\n"), rel_keywords)
     for m in _WIKILINK_RE.finditer(text):
         target = m.group(1).strip()
         alias = m.group(2).strip() or target
@@ -127,7 +206,14 @@ def extract_wikilinks_from_text(
         # lines let neighbouring "Related to:" / "Depends on:" lines leak.
         line_start = text.rfind("\n", 0, m.start()) + 1
         before_link = text[line_start : m.start()]
-        rel = "TAGGED_WITH" if is_tag_section else infer_relationship(before_link, rel_keywords)
+        if is_tag_section:
+            rel = "TAGGED_WITH"
+        else:
+            rel = (
+                _keyword_type(before_link, rel_keywords)
+                or inherited[text.count("\n", 0, m.start())]
+                or "LINKS_TO"
+            )
         links.append(
             _WikiLink(target=target, alias=alias, context=ctx, relationship=rel, is_tag_link=is_tag_section)
         )

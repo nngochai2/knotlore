@@ -17,4 +17,11 @@ Replace the benchmark-check gate with a golden-fixture parity test: run NAA's cu
 ## Amendment (2026-12-06, #62)
 Loom now deliberately diverges from NAA in one place: the Obsidian adapter infers a wikilink's relationship type from the text before the link **on its own line**, and the keyword nearest the link wins (ties by `rel_keywords` order). NAA took the first `rel_keywords` entry found in its window, in dict order, so on one line like `extends X and depends on [[Y]]` the nearer keyword now wins where dict order used to. NAA searched a ±60-character window that crossed lines, so a `Related to:` line leaked onto the `Depends on:` line below it, and keywords fell out of range on long lines. We took the divergence rather than a `rel_keyword_scope` switch: the window behavior is a bug, and a switch would leave it as the default.
 - **The snapshot stays NAA's output.** Regenerating it would reproduce the old behavior, since NAA is unchanged. `test_golden_fixture_parity.py` instead lists the expected divergences (`_KNOWN_EDGE_DIVERGENCES`) and fails if one stops occurring. The one on the fixture vault is Fix Login Bug → API Gateway, `RELATES_TO` in NAA and `CAUSED_BY` in Loom.
-- **Headings** such as `## Depends on` over a list are not handled; that would be a separate change.
+- **Headings** such as `## Depends on` over a list were left for a separate change: the #68 amendment below.
+
+## Amendment (#68): inherited keywords
+A link whose own line names no keyword may take one from the structure above it. NAA only ever typed these by its cross-line window. There is no config switch (ADR-0004).
+- **Precedence:** a keyword on the link's own line, then the nearest keyword parent bullet, then the nearest keyword heading. Headings and bullets are matched like any line, ignoring the text of wikilinks in them.
+- **Parent bullets** type everything indented further than themselves; a tab counts as 4 columns. Siblings and anything after the list are not typed.
+- **Headings** type the list items and link-only lines beneath them, up to a heading of the same or a higher level, or the first prose paragraph. A subheading with no keyword of its own inherits. A code fence counts as prose; blank lines don't end anything.
+- The fixture vault's output is unchanged by this.

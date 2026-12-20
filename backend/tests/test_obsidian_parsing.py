@@ -242,3 +242,118 @@ def test_classify_note_defaults_to_note_when_nothing_matches():
     note_type, rule_id = classify_note("Untitled", "", "nothing recognizable at all", config)
     assert note_type == "NOTE"
     assert rule_id == "default"
+
+
+# ── inherited keywords: headings and parent bullets (#68) ─────────────────
+
+
+def _types(text: str) -> dict[str, str]:
+    return {link.target: link.relationship for link in extract_wikilinks_from_text(text, REL_KEYWORDS)}
+
+
+def test_a_keyword_heading_types_the_list_beneath_it():
+    text = "## Depends on\n- [[Auth Service]]\n- [[User Database]]\n"
+
+    assert _types(text) == {"Auth Service": "DEPENDS_ON", "User Database": "DEPENDS_ON"}
+
+
+def test_a_keyword_bullet_types_its_children():
+    text = "- Depends on:\n  - [[Auth Service]]\n  - [[User Database]]\n"
+
+    assert _types(text) == {"Auth Service": "DEPENDS_ON", "User Database": "DEPENDS_ON"}
+
+
+def test_a_heading_is_matched_as_a_line_is():
+    assert _types("## Things this depends on\n- [[A]]") == {"A": "DEPENDS_ON"}
+    assert _types("## Uses, and what it depends on\n- [[A]]") == {"A": "DEPENDS_ON"}
+
+
+def test_a_heading_types_link_only_lines_and_blank_lines_do_not_end_its_reach():
+    text = "## Depends on\n\n- [[A]]\n\n- [[B]]\n\n[[C]], [[D]]\n"
+
+    assert _types(text) == dict.fromkeys(["A", "B", "C", "D"], "DEPENDS_ON")
+
+
+def test_the_first_prose_paragraph_ends_a_headings_reach():
+    text = "## Depends on\n- [[A]]\n\nWe also looked at [[B]] once.\n\n- [[C]]\n"
+
+    assert _types(text) == {"A": "DEPENDS_ON", "B": "LINKS_TO", "C": "LINKS_TO"}
+
+
+def test_a_heading_of_the_same_or_a_higher_level_ends_its_reach():
+    text = "## Depends on\n- [[A]]\n## Notes\n- [[B]]\n## Uses\n- [[C]]\n# Other\n- [[D]]\n"
+
+    assert _types(text) == {"A": "DEPENDS_ON", "B": "LINKS_TO", "C": "USES", "D": "LINKS_TO"}
+
+
+def test_a_subheading_inherits_unless_it_has_its_own_keyword():
+    text = "## Depends on\n### Services\n- [[A]]\n### Uses\n- [[B]]\n### Stores\n- [[C]]\n"
+
+    assert _types(text) == {"A": "DEPENDS_ON", "B": "USES", "C": "DEPENDS_ON"}
+
+
+def test_prose_under_a_subheading_ends_the_outer_headings_reach_too():
+    text = "## Depends on\n### Services\nSome prose.\n### Stores\n- [[A]]\n"
+
+    assert _types(text) == {"A": "LINKS_TO"}
+
+
+def test_a_keyword_bullet_types_every_deeper_descendant_but_no_sibling():
+    text = (
+        "- Depends on:\n"
+        "  - [[A]]\n"
+        "    - [[B]]\n"
+        "  - Uses:\n"
+        "    - [[C]]\n"
+        "  - [[D]]\n"
+        "- [[Sibling]]\n"
+    )
+
+    assert _types(text) == {
+        "A": "DEPENDS_ON", "B": "DEPENDS_ON", "C": "USES", "D": "DEPENDS_ON", "Sibling": "LINKS_TO",
+    }
+
+
+def test_nothing_after_the_list_ends_is_typed_by_its_bullets():
+    text = "- Depends on:\n  - [[A]]\n\n[[B]]\n\nProse.\n\n  - [[C]]\n"
+
+    assert _types(text) == {"A": "DEPENDS_ON", "B": "LINKS_TO", "C": "LINKS_TO"}
+
+
+def test_a_link_only_line_indented_under_a_keyword_bullet_is_its_descendant():
+    assert _types("- Depends on:\n  [[A]]\n") == {"A": "DEPENDS_ON"}
+
+
+def test_a_tab_counts_as_four_columns():
+    # A tab-indented child of a space-indented parent, and the reverse.
+    assert _types("  - Depends on:\n\t- [[A]]\n") == {"A": "DEPENDS_ON"}
+    assert _types("\t- Depends on:\n    - [[B]]\n") == {"B": "LINKS_TO"}
+
+
+def test_inheritance_works_on_crlf_text():
+    text = "## Depends on\r\n- [[A]]\r\n\r\n- Uses:\r\n  - [[B]]\r\n\r\nProse [[C]].\r\n"
+
+    assert _types(text) == {"A": "DEPENDS_ON", "B": "USES", "C": "LINKS_TO"}
+
+
+def test_the_links_own_line_beats_a_parent_bullet_which_beats_a_heading():
+    text = "## Extends\n- Uses:\n  - [[A]]\n  - depends on [[B]]\n- [[C]]\n"
+
+    assert _types(text) == {"A": "USES", "B": "DEPENDS_ON", "C": "EXTENDS"}
+
+
+def test_numbered_and_star_lists_are_lists():
+    assert _types("## Depends on\n1. [[A]]\n* [[B]]\n+ [[C]]\n") == dict.fromkeys("ABC", "DEPENDS_ON")
+
+
+def test_a_link_title_on_a_heading_or_bullet_is_not_a_keyword():
+    text = "## About [[Uses of Redis]]\n- [[A]]\n- see [[Depends on everything]]\n  - [[B]]\n"
+
+    assert _types(text)["A"] == "LINKS_TO"
+    assert _types(text)["B"] == "LINKS_TO"
+
+
+def test_a_code_fence_ends_a_headings_reach_and_holds_no_headings():
+    text = "## Depends on\n```\n# uses\n```\n- [[A]]\n"
+
+    assert _types(text) == {"A": "LINKS_TO"}
