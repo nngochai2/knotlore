@@ -209,3 +209,41 @@ def test_no_manifest_description_cites_an_adr() -> None:
 def test_the_shared_identity_warnings_stay_in_the_description(plugin_id: str, warning: str) -> None:
     # A security caveat (ADR-0032): shortening the copy must not drop it.
     assert warning in _repo_manifests()[plugin_id]
+
+
+# --- connect.headers: what each user sends with their own requests (#50) -----
+
+CONNECT = 'connect:\n  headers:\n    Authorization: "Basic <base64(user:api_token)>"\n'
+
+
+def test_connect_headers_are_loaded(tmp_path: Path) -> None:
+    path = _write(tmp_path / "demo", VALID + CONNECT)
+
+    assert load_manifest(path).connect_headers == {"Authorization": "Basic <base64(user:api_token)>"}
+
+
+def test_connect_headers_are_optional(tmp_path: Path) -> None:
+    assert load_manifest(_write(tmp_path / "demo", VALID)).connect_headers == {}
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        'Authorization: "Basic dXNlcjpzM2NyZXQ="',  # a real credential, not a placeholder
+        'Authorization: "Bearer <token>\\r\\nX-Injected: 1"',
+        '"Bad Name": "<value>"',
+    ],
+)
+def test_a_connect_header_must_be_a_well_formed_placeholder(tmp_path: Path, header: str) -> None:
+    path = _write(tmp_path / "demo", VALID + f"connect:\n  headers:\n    {header}\n")
+
+    with pytest.raises(ManifestError) as exc:
+        load_manifest(path)
+
+    assert "connect.headers" in exc.value.message
+
+
+def test_the_jenkins_plugin_declares_the_header_each_user_sends() -> None:
+    manifest = load_manifest(REPO_ROOT / "plugins" / "jenkins" / "plugin.yml")
+
+    assert manifest.connect_headers == {"Authorization": "Basic <base64(user:api_token)>"}

@@ -80,6 +80,7 @@ credentials:
 
 - Validate it against `plugins/manifest.schema.v1.json`. `backend/tests/test_plugin_manifest.py` checks every manifest in the repo.
 - The server must speak Streamable HTTP and bind to `KNOTLORE_BIND` on port `KNOTLORE_MCP_PORT`; the backend sets both.
+- A plugin that authenticates each caller declares the header to send in `connect: {headers: {Authorization: "Basic <base64(user:api_token)>"}}`. Values are placeholders, never credentials.
 - Credentials reach the process as environment variables. Nothing else from the backend's environment does, apart from `PATH`, the home and temp directories, proxy settings and `UV_*`.
 - Give it its own `pyproject.toml`, tests and a CI job. Commit its `uv.lock`.
 - **Read-only by default** ([ADR-0041](docs/adr/0041-example-plugins-read-only-by-default-opt-in-writes.md)). Tools that change anything are listed and run only when the plugin's `<PREFIX>_ALLOW_WRITES` field is `true`. Annotate every tool: `readOnlyHint` on reads, `destructiveHint` on anything that can't be undone. Say in the manifest's `description` that, with writes on, anyone who can reach the server acts as the token's owner (a plugin that forwards each caller's own credentials, like `plugins/jenkins/`, says that instead). `plugins/git/` shows the pattern.

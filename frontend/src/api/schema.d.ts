@@ -516,6 +516,13 @@ export interface components {
         };
         /** PluginDetailOut */
         PluginDetailOut: {
+            /**
+             * Connect Headers
+             * @description headers each user adds to their client; values hold <placeholders>
+             */
+            connect_headers: {
+                [key: string]: string;
+            };
             /** Credentials */
             credentials: components["schemas"]["CredentialOut"][];
             /** Description */
@@ -577,6 +584,13 @@ export interface components {
         };
         /** PluginOut */
         PluginOut: {
+            /**
+             * Connect Headers
+             * @description headers each user adds to their client; values hold <placeholders>
+             */
+            connect_headers: {
+                [key: string]: string;
+            };
             /** Description */
             description: string;
             /**

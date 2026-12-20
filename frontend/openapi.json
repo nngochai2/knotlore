@@ -705,6 +705,14 @@
       },
       "PluginDetailOut": {
         "properties": {
+          "connect_headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "headers each user adds to their client; values hold <placeholders>",
+            "title": "Connect Headers",
+            "type": "object"
+          },
           "credentials": {
             "items": {
               "$ref": "#/components/schemas/CredentialOut"
@@ -847,6 +855,7 @@
           "enabled",
           "port",
           "mcp_path",
+          "connect_headers",
           "url",
           "exit_code",
           "log_tail",
@@ -888,6 +897,14 @@
       },
       "PluginOut": {
         "properties": {
+          "connect_headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "headers each user adds to their client; values hold <placeholders>",
+            "title": "Connect Headers",
+            "type": "object"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -1023,6 +1040,7 @@
           "enabled",
           "port",
           "mcp_path",
+          "connect_headers",
           "url",
           "exit_code",
           "log_tail",

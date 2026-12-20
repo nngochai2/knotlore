@@ -299,3 +299,17 @@ def test_bind_setting_is_passed_to_plugins_and_reported(tmp_path: Path) -> None:
 def test_plugin_dirs_default_to_the_repo_and_can_be_emptied() -> None:
     assert plugin_dirs_from_env({}) == [REPO_ROOT / "knowledge-mcp", REPO_ROOT / "plugins"]
     assert plugin_dirs_from_env({"KNOTLORE_PLUGIN_DIRS": ""}) == []
+
+
+def test_connect_headers_are_returned_for_the_connect_snippets(tmp_path: Path) -> None:
+    per_user = EXAMPLE.replace("id: demo", "id: per-user").replace("8800", "8802") + (
+        'connect:\n  headers:\n    Authorization: "Basic <base64(user:api_token)>"\n'
+    )
+    with _ctx(tmp_path, extra={"per-user": per_user}) as ctx:
+        ctx.client.post("/api/plugins", json={"id": "outside", "label": "Outside", "url": "https://x.test/mcp"})
+        listed = _by_id(ctx.client.get("/api/plugins").json())
+        detail = ctx.client.get("/api/plugins/per-user").json()
+
+    expected = {"Authorization": "Basic <base64(user:api_token)>"}
+    assert listed["per-user"]["connect_headers"] == detail["connect_headers"] == expected
+    assert listed["demo"]["connect_headers"] == listed["outside"]["connect_headers"] == {}
