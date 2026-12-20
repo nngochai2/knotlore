@@ -86,4 +86,4 @@ How much Knotlore stands behind a [[plugin]]: **core** (the knowledge MCP; ships
 What the Rules page previews a config against: a fixture its source adapter discovers in the fixture directory (`GET /configs/{id}/samples`), or a one-off uploaded docx or Obsidian note. An Azure DevOps work item sample also covers the changesets it links, since ingestion writes their [[commit]]s from separate documents. Preview runs the real pipeline with a `DryRunSink`, against the unsaved edits when the page sends them; nothing is written. See ADR-0024, ADR-0042.
 
 ## Stub node
-In a preview graph, a node drawn for a relationship endpoint the [[preview sample]] didn't produce (an Obsidian wikilink to another note, say). It has no entity data, only its id. See ADR-0042.
+In a preview graph, a node drawn for a relationship endpoint the [[preview sample]] didn't produce (an Obsidian wikilink to another note, say). It has no entity data: it shows the endpoint's name, or its id when nothing in the source named it. See ADR-0042.

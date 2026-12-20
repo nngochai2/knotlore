@@ -13,6 +13,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
+import { docLabel } from "@/lib/job-status";
 import {
   configTitle,
   SINK_OPTIONS,
@@ -528,11 +529,14 @@ export function Ingest() {
               <tbody>
                 {job.doc_statuses.map((doc) => (
                   <tr key={doc.doc_id} className="border-b border-[var(--border)] align-top">
-                    <td className="py-1.5">{doc.doc_id}</td>
+                    <td className="py-1.5 pr-3 break-all">{docLabel(doc)}</td>
                     <td className="py-1.5">
                       <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", OUTCOME_STYLES[doc.outcome])}>
                         {doc.outcome}
                       </span>
+                      {doc.outcome === "skipped" && (
+                        <span className="ml-2 text-xs text-[var(--ink-muted)]">unchanged since last run</span>
+                      )}
                     </td>
                     <td className="py-1.5">
                       {doc.warning && <span className="text-[var(--fail)]">{doc.warning}</span>}
@@ -547,6 +551,15 @@ export function Ingest() {
                 ))}
               </tbody>
             </table>
+          )}
+
+          {job.status === "completed" && (
+            <Link
+              to={`/instances/${job.instance_id}`}
+              className="mt-4 inline-block text-sm font-medium text-[var(--accent-ink)] underline"
+            >
+              View instance
+            </Link>
           )}
 
           {job.orphans.length > 0 && (

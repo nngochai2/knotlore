@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { GraphSelection } from "@/components/preview-graph-canvas";
-import type { PreviewResult } from "@/lib/preview-graph";
+import { endpointName, type PreviewResult } from "@/lib/preview-graph";
 import { cn, plural } from "@/lib/utils";
 
 export function InspectPanel({ selection, onClose }: { selection: NonNullable<GraphSelection>; onClose: () => void }) {
@@ -21,6 +21,7 @@ export function InspectPanel({ selection, onClose }: { selection: NonNullable<Gr
             ...propertyRows(selection.node.entity.properties),
           ]
         : [
+            ["Name", selection.node.label],
             ["Id", selection.node.id],
             ["", "Not in this sample's output: another document's entity."],
           ]
@@ -28,8 +29,8 @@ export function InspectPanel({ selection, onClose }: { selection: NonNullable<Gr
           ["Relationship", selection.edge.relationship.type],
           ["Origin", selection.edge.relationship.origin],
           ["Rule", selection.edge.relationship.rule_id ?? "—"],
-          ["From", selection.edge.source],
-          ["To", selection.edge.target],
+          ["From", endpointName(selection.edge.source, selection.edge.relationship.from_name)],
+          ["To", endpointName(selection.edge.target, selection.edge.relationship.to_name)],
           ...propertyRows(selection.edge.relationship.properties),
         ];
 
@@ -74,9 +75,6 @@ export function TableDrawer({
   onToggle: () => void;
   className?: string;
 }) {
-  const names = new Map(preview.entities.map((e) => [e.id, e.name]));
-  const name = (id: string) => names.get(id) ?? id;
-
   return (
     <div
       className={cn(
@@ -131,9 +129,9 @@ export function TableDrawer({
               <tbody>
                 {preview.relationships.map((r, i) => (
                   <tr key={i} className="border-t border-[var(--border)]">
-                    <td className="py-1 pr-3">{name(r.from_id)}</td>
+                    <td className="py-1 pr-3">{endpointName(r.from_id, r.from_name)}</td>
                     <td className="py-1 pr-3">{r.type}</td>
-                    <td className="py-1 pr-3">{name(r.to_id)}</td>
+                    <td className="py-1 pr-3">{endpointName(r.to_id, r.to_name)}</td>
                     <td className="py-1 pr-3">{r.origin}</td>
                     <td className="py-1 font-mono whitespace-nowrap">{r.rule_id ?? "—"}</td>
                   </tr>
