@@ -1,7 +1,8 @@
 /** One rail entry's form, generated from its slice of the config's JSON
  * Schema by react-jsonschema-form (#11, ADR-0042). Errors show inline as
- * the user types; a rule's `id` is read-only (ADR-0005). */
-import { useMemo } from "react";
+ * the user types; a rule's `id` is read-only (ADR-0005). Only what the user
+ * does reaches `onChange`: opening a form leaves the config as it was (#86). */
+import { useEffect, useMemo, useRef } from "react";
 import Form from "@rjsf/core";
 import validator from "@rjsf/validator-ajv8";
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
@@ -20,6 +21,13 @@ export function RuleForm({
   onChange: (data: ConfigData) => void;
 }) {
   const schema = useMemo(() => formSchema(entry.schema) as RJSFSchema, [entry.schema]);
+  // While it is being constructed, the form reports its data with the schema's
+  // defaults filled in. It shows them either way; they aren't an edit. Nothing
+  // the user does can arrive before the first effect.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+  }, []);
   // A single setting's field would repeat the panel's own heading (#78). Its
   // label stays for screen readers; a checkbox's is what you click, so stays.
   const repeatedTitle = useMemo(() => {
@@ -50,11 +58,15 @@ export function RuleForm({
       schema={schema}
       uiSchema={uiSchema}
       validator={validator}
+      // A list with a minimum length starts empty, not with blank rows.
+      experimental_defaultFormStateBehavior={{ arrayMinItems: { populate: "never" } }}
       formData={entry.read(data)}
       liveValidate
       showErrorList={false}
       noHtml5Validate
-      onChange={(event) => onChange(entry.write(data, (event.formData ?? {}) as ConfigData))}
+      onChange={(event) => {
+        if (mounted.current) onChange(entry.write(data, (event.formData ?? {}) as ConfigData));
+      }}
     />
   );
 }
