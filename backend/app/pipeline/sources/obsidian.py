@@ -401,7 +401,14 @@ class ObsidianSourceAdapter:
                 raw = f.read_text(encoding="utf-8", errors="replace")
                 content_hash = hashlib.md5(raw.encode()).hexdigest()
 
-            docs.append(SourceDoc(doc_id=doc_id, path=str(f), content_hash=content_hash))
+            docs.append(
+                SourceDoc(
+                    doc_id=doc_id,
+                    path=str(f),
+                    content_hash=content_hash,
+                    label=relative_path.as_posix(),
+                )
+            )
             title_to_id[f.stem.lower()] = doc_id
 
         self._title_to_id = title_to_id

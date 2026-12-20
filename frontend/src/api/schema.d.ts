@@ -74,6 +74,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/graph/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Relationship */
+        post: operations["create_relationship_api_graph_relationships_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/graph/relationships/{relationship_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Retype Relationship
+         * @description The returned edge has a new id when the type changed.
+         */
+        put: operations["retype_relationship_api_graph_relationships__relationship_id__put"];
+        post?: never;
+        /** Delete Relationship */
+        delete: operations["delete_relationship_api_graph_relationships__relationship_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/graph/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["search_api_graph_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/graph/subgraph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subgraph */
+        get: operations["subgraph_api_graph_subgraph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -350,6 +422,18 @@ export interface components {
             /** Job Id */
             job_id: string;
         };
+        /** CreateRelationshipRequest */
+        CreateRelationshipRequest: {
+            /** From Id */
+            from_id: string;
+            /** To Id */
+            to_id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "DEPENDS_ON" | "EXTENDS" | "USES" | "CONNECTS_TO" | "IMPLEMENTS" | "RELATES_TO" | "FIXES" | "RESOLVES" | "CAUSED_BY" | "FOLLOWS" | "VIOLATES" | "LINKS_TO" | "TAGGED_WITH" | "REFERENCES" | "CHANGES";
+        };
         /** CredentialOut */
         CredentialOut: {
             /** Is Set */
@@ -383,6 +467,8 @@ export interface components {
             doc_id: string;
             /** Error */
             error: string | null;
+            /** Label */
+            label: string | null;
             /**
              * Outcome
              * @enum {string}
@@ -421,6 +507,46 @@ export interface components {
             entities: components["schemas"]["EntityOut"][];
             /** Relationships */
             relationships: components["schemas"]["RelationshipOut"][];
+        };
+        /** GraphNodeOut */
+        GraphNodeOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Origin */
+            origin: string | null;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /** Rule Id */
+            rule_id: string | null;
+            /** Source Doc */
+            source_doc: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /** GraphRelationshipOut */
+        GraphRelationshipOut: {
+            /** From Id */
+            from_id: string;
+            /** Id */
+            id: string;
+            /** Origin */
+            origin: string;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            };
+            /** Rule Id */
+            rule_id: string | null;
+            /** Source Doc */
+            source_doc: string | null;
+            /** To Id */
+            to_id: string;
+            /** Type */
+            type: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -516,6 +642,13 @@ export interface components {
         };
         /** PluginDetailOut */
         PluginDetailOut: {
+            /**
+             * Connect Headers
+             * @description headers each user adds to their client; values hold <placeholders>
+             */
+            connect_headers: {
+                [key: string]: string;
+            };
             /** Credentials */
             credentials: components["schemas"]["CredentialOut"][];
             /** Description */
@@ -577,6 +710,13 @@ export interface components {
         };
         /** PluginOut */
         PluginOut: {
+            /**
+             * Connect Headers
+             * @description headers each user adds to their client; values hold <placeholders>
+             */
+            connect_headers: {
+                [key: string]: string;
+            };
             /** Description */
             description: string;
             /**
@@ -642,6 +782,8 @@ export interface components {
         RelationshipOut: {
             /** From Id */
             from_id: string;
+            /** From Name */
+            from_name: string | null;
             /** Origin */
             origin: string;
             /**
@@ -655,13 +797,29 @@ export interface components {
             rule_id: string | null;
             /** To Id */
             to_id: string;
+            /** To Name */
+            to_name: string | null;
             /** Type */
             type: string;
+        };
+        /** RelationshipWriteOut */
+        RelationshipWriteOut: {
+            /** Created */
+            created: boolean;
+            relationship: components["schemas"]["GraphRelationshipOut"];
         };
         /** RenameInstanceRequest */
         RenameInstanceRequest: {
             /** Name */
             name: string;
+        };
+        /** RetypeRelationshipRequest */
+        RetypeRelationshipRequest: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "DEPENDS_ON" | "EXTENDS" | "USES" | "CONNECTS_TO" | "IMPLEMENTS" | "RELATES_TO" | "FIXES" | "RESOLVES" | "CAUSED_BY" | "FOLLOWS" | "VIOLATES" | "LINKS_TO" | "TAGGED_WITH" | "REFERENCES" | "CHANGES";
         };
         /** SamplesOut */
         SamplesOut: {
@@ -671,6 +829,20 @@ export interface components {
             fixtures: string[];
             /** Source Type */
             source_type: string;
+        };
+        /** SearchOut */
+        SearchOut: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNodeOut"][];
+        };
+        /** SubgraphOut */
+        SubgraphOut: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNodeOut"][];
+            /** Relationships */
+            relationships: components["schemas"]["GraphRelationshipOut"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** UpdateConfigRequest */
         UpdateConfigRequest: {
@@ -873,6 +1045,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SamplesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_relationship_api_graph_relationships_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRelationshipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationshipWriteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retype_relationship_api_graph_relationships__relationship_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetypeRelationshipRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphRelationshipOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_relationship_api_graph_relationships__relationship_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_graph_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subgraph_api_graph_subgraph_get: {
+        parameters: {
+            query: {
+                center_id: string;
+                depth?: number;
+                /** @description Entity types of the neighbours */
+                types?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubgraphOut"];
                 };
             };
             /** @description Validation Error */

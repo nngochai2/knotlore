@@ -67,6 +67,9 @@ NAA's `host` and `env_file` are gone: the backend owns the bind address and the 
 
 **Connection details.** The API returns a local plugin's `port` and `mcp_path`, and the UI builds `http://<the hostname the browser used>:<port><mcp_path>`, which is right both on localhost and on a team server. `localhost` is written as `127.0.0.1`, because plugins bind the IPv4 loopback and some clients resolve `localhost` to `::1` first. External plugins show their registered URL. The UI offers a generic MCP-client JSON snippet and a `claude mcp add --transport http` line, and warns when the backend binds to localhost but the page was loaded from another host.
 
+## Amendment (#50): connect headers
+A plugin that authenticates each caller, rather than holding a stored token, declares what that caller sends: an optional, additive `connect: {headers: {Name: value}}` in manifest v1. Each value must contain a `<placeholder>`, which catches a real credential committed by mistake. `GET /plugins` returns it as `connect_headers` (empty for external plugins), and the UI puts it in the connection snippets for the user to fill in. Nothing a user fills in is stored.
+
 ## Consequences
 - The control plane reads manifests and registrations, never a hard-coded server list (ADR-0031).
 - Health checks of registered external servers are requests the backend makes to any URL someone on the network gives it, through the environment's proxy. That is the trust ADR-0032 already extends to the subnet; it is revisited with authentication.

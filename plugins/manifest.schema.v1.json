@@ -51,6 +51,22 @@
       "type": "string",
       "pattern": "^/"
     },
+    "connect": {
+      "description": "Optional. What each user adds to their own MCP client when connecting.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "headers": {
+          "description": "HTTP headers shown in the Connect dialog's snippets. A value must hold a <placeholder> the user fills in: never put a credential here.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9-]+$" },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^\\r\\n]*<[^<>\\r\\n]+>[^\\r\\n]*$"
+          }
+        }
+      }
+    },
     "credentials": {
       "type": "array",
       "items": {

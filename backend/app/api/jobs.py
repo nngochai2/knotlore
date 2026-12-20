@@ -48,6 +48,7 @@ class DocStatusOut(ResponseModel):
     outcome: DocOutcome
     error: str | None = None
     warning: str | None = None
+    label: str | None = None
 
 
 class OrphanFlagOut(ResponseModel):
@@ -91,7 +92,13 @@ def _to_job_out(row: JobRow) -> JobOut:
         status=row.status,
         progress=row.progress,
         doc_statuses=[
-            DocStatusOut(doc_id=s.doc_id, outcome=s.outcome, error=s.error, warning=s.warning)
+            DocStatusOut(
+                doc_id=s.doc_id,
+                outcome=s.outcome,
+                error=s.error,
+                warning=s.warning,
+                label=s.label,
+            )
             for s in doc_statuses
         ],
         orphans=[OrphanFlagOut(edge_id=o.edge_id, reason=o.reason) for o in orphans],

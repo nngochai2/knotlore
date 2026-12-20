@@ -18,7 +18,17 @@ function rel(
   to_id: string,
   extra: Partial<Result["relationships"][number]> = {},
 ): Result["relationships"][number] {
-  return { from_id, to_id, type: "RELATES_TO", origin: "extracted", rule_id: "cs-a", properties: {}, ...extra };
+  return {
+    from_id,
+    to_id,
+    type: "RELATES_TO",
+    origin: "extracted",
+    rule_id: "cs-a",
+    properties: {},
+    from_name: null,
+    to_name: null,
+    ...extra,
+  };
 }
 
 describe("toPreviewGraph", () => {
@@ -42,6 +52,23 @@ describe("toPreviewGraph", () => {
     const stubs = graph.nodes.filter((n) => n.stub);
     expect(stubs.map((n) => n.id)).toEqual(["elsewhere", "other"]);
     expect(stubs[0]).toEqual({ id: "elsewhere", label: "elsewhere", type: null, stub: true, entity: null });
+  });
+
+  it("labels a stub with the endpoint's name, keeping its id", () => {
+    const graph = toPreviewGraph(
+      result({
+        entities: [entity("e1")],
+        relationships: [
+          rel("e1", "61e6f8ff245aa497", { from_name: "e1", to_name: "Billing Service" }),
+          rel("9c1b7ac6c991f752", "e1", { from_name: "Payment Gateway", to_name: "e1" }),
+        ],
+      }),
+    );
+
+    expect(graph.nodes.filter((n) => n.stub).map((n) => [n.id, n.label])).toEqual([
+      ["61e6f8ff245aa497", "Billing Service"],
+      ["9c1b7ac6c991f752", "Payment Gateway"],
+    ]);
   });
 
   it("gives parallel edges distinct ids", () => {

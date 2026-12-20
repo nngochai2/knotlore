@@ -25,7 +25,14 @@ import threading
 import uuid
 from typing import Any, Callable
 
-from app.jobs.store import HashStore, InstanceStore, JobStatusValue, JobStore, now_iso
+from app.jobs.store import (
+    CorrectionStore,
+    HashStore,
+    InstanceStore,
+    JobStatusValue,
+    JobStore,
+    now_iso,
+)
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
@@ -53,6 +60,7 @@ class JobRunner:
         # CRUD wrapper over `conn` (see `store.py`'s write lock), so there's
         # nothing job-specific to isolate by holding a separate instance.
         self._hash_store = HashStore(conn)
+        self._corrections = CorrectionStore(conn)
         self._cancel_events: dict[str, threading.Event] = {}
         # asyncio only holds a weak reference to a task once nothing else
         # references it — without this, a run started here could be
@@ -145,6 +153,7 @@ class JobRunner:
                 store=self._hash_store,
                 should_cancel=cancel_event.is_set,
                 extraction_version=extraction_version,
+                tombstones=self._corrections.tombstoned_edges,
             )
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())

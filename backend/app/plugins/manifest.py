@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -65,6 +65,8 @@ class Manifest:
     health_path: str | None
     credentials: tuple[CredentialField, ...]
     path: Path
+    # Header name -> a value with a <placeholder>, for the Connect snippets.
+    connect_headers: dict[str, str] = field(default_factory=dict)
 
     @property
     def folder(self) -> Path:
@@ -127,6 +129,7 @@ def load_manifest(path: Path) -> Manifest:
         health_path=data.get("health_path"),
         credentials=credentials,
         path=path,
+        connect_headers=dict(data.get("connect", {}).get("headers", {})),
     )
 
 

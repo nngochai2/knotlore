@@ -164,3 +164,12 @@ def test_extraction_result_carries_doc_id_and_content_hash(tmp_path):
 
     assert result.doc_id == doc.doc_id
     assert result.content_hash == doc.content_hash
+
+
+def test_discovered_notes_are_labelled_with_their_vault_relative_path(tmp_path):
+    vault = tmp_path / "vault"
+    _write(vault, "Project/Architecture/API Gateway.md", "body")
+
+    [found] = ObsidianSourceAdapter(CONFIG).discover(str(vault))
+
+    assert found.label == "Project/Architecture/API Gateway.md"

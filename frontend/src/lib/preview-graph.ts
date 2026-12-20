@@ -27,6 +27,12 @@ export type PreviewEdge = {
 
 export type PreviewGraph = { nodes: PreviewNode[]; edges: PreviewEdge[] };
 
+/** What a relationship endpoint is called: its name, or its id when
+ * nothing in the source named it. */
+export function endpointName(id: string, name: string | null | undefined): string {
+  return name || id;
+}
+
 export function toPreviewGraph(result: PreviewResult): PreviewGraph {
   const nodes: PreviewNode[] = result.entities.map((entity) => ({
     id: entity.id,
@@ -38,10 +44,14 @@ export function toPreviewGraph(result: PreviewResult): PreviewGraph {
   const known = new Set(nodes.map((n) => n.id));
 
   const edges = result.relationships.map((relationship, index) => {
-    for (const endpoint of [relationship.from_id, relationship.to_id]) {
+    for (const [endpoint, name] of [
+      [relationship.from_id, relationship.from_name],
+      [relationship.to_id, relationship.to_name],
+    ] as const) {
       if (!known.has(endpoint)) {
         known.add(endpoint);
-        nodes.push({ id: endpoint, label: endpoint, type: null, stub: true, entity: null });
+        const label = endpointName(endpoint, name);
+        nodes.push({ id: endpoint, label, type: null, stub: true, entity: null });
       }
     }
     return {

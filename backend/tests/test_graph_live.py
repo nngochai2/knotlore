@@ -1,0 +1,223 @@
+"""The Graph API against a real Neo4j (#12): the Cypher, and the Phase 4 gate
+that human corrections survive re-ingestion (spec §6.2, §6.4; ADR-0010,
+ADR-0011). Jobs run through the app's own runner and the real sink."""
+
+from __future__ import annotations
+
+import shutil
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db.neo4j_client import get_driver
+from app.main import create_app
+
+pytestmark = [pytest.mark.neo4j, pytest.mark.usefixtures("live_neo4j")]
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+GATEWAY = "Project/Architecture/API Gateway.md"
+
+
+class Project:
+    """A copy of the sample vault, ingested into the graph through the API."""
+
+    def __init__(self, client: TestClient, vault: Path) -> None:
+        self.client = client
+        self.vault = vault
+        created = client.post(
+            "/api/instances",
+            json={"source_type": "obsidian", "source_path": str(vault), "sinks": ["neo4j"]},
+        )
+        assert created.status_code == 201, created.text
+        self.instance_id = created.json()["instance_id"]
+
+    def ingest(self) -> dict[str, Any]:
+        job_id = self.client.post(
+            "/api/jobs", json={"instance_id": self.instance_id, "config_id": "vault"}
+        ).json()["job_id"]
+        deadline = time.monotonic() + 30
+        while True:
+            job: dict[str, Any] = self.client.get(f"/api/jobs/{job_id}").json()
+            if job["status"] not in ("pending", "running"):
+                assert job["status"] == "completed", job
+                return job
+            assert time.monotonic() < deadline, job
+            time.sleep(0.05)
+
+    def reingest_the_gateway_note(self) -> None:
+        """Change the note, so its next run cleans up and rewrites it."""
+        note = self.vault / GATEWAY
+        note.write_text(note.read_text(encoding="utf-8") + "\nEdited.\n", encoding="utf-8")
+        assert [d["outcome"] for d in self.ingest()["doc_statuses"]].count("updated") == 1
+
+    def node(self, name: str) -> str:
+        hits = self.client.get("/api/graph/search", params={"q": name}).json()["nodes"]
+        return next(str(n["id"]) for n in hits if n["name"] == name)
+
+    def edges(self, center: str) -> dict[tuple[str, str, str], dict[str, Any]]:
+        """The edges one hop around `center`, keyed by endpoint names and type."""
+        body = self.client.get("/api/graph/subgraph", params={"center_id": self.node(center)}).json()
+        names = {n["id"]: n["name"] for n in body["nodes"]}
+        return {(names[r["from_id"]], r["type"], names[r["to_id"]]): r for r in body["relationships"]}
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Iterator[Project]:
+    vault = tmp_path / "vault"
+    shutil.copytree(FIXTURES_DIR / "vault", vault)
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    shutil.copy(FIXTURES_DIR / "obsidian_config.yml", configs / "vault.yml")
+    app = create_app(db_path=str(tmp_path / "db.sqlite3"), configs_dir=str(configs))
+    with TestClient(app) as client:
+        project = Project(client, vault)
+        project.ingest()
+        yield project
+
+
+EXTRACTED = ("API Gateway", "CONNECTS_TO", "Auth Service")
+
+
+def test_a_subgraph_holds_the_neighbourhood_of_its_center(project: Project) -> None:
+    body = project.client.get(
+        "/api/graph/subgraph", params={"center_id": project.node("API Gateway")}
+    ).json()
+
+    assert body["truncated"] is False
+    by_name = {n["name"]: n for n in body["nodes"]}
+    assert {"API Gateway", "Auth Service", "User Database"} <= set(by_name)
+    assert by_name["API Gateway"]["type"] == "ARCHITECTURE"
+    assert by_name["API Gateway"]["origin"] == "extracted"
+    assert by_name["API Gateway"]["source_doc"]
+    edge = project.edges("API Gateway")[EXTRACTED]
+    assert edge["origin"] == "explicit" and edge["source_doc"] and edge["rule_id"] is None
+    assert edge["properties"]["alias"] == "Auth Service"
+
+
+def test_a_deeper_subgraph_reaches_further(project: Project) -> None:
+    center = project.node("User Database")
+
+    def names(depth: int) -> set[str]:
+        body = project.client.get(
+            "/api/graph/subgraph", params={"center_id": center, "depth": depth}
+        ).json()
+        return {n["name"] for n in body["nodes"]}
+
+    assert names(1) < names(2)
+
+
+def test_types_limit_the_neighbours_but_keep_the_center(project: Project) -> None:
+    body = project.client.get(
+        "/api/graph/subgraph",
+        params={"center_id": project.node("API Gateway"), "depth": 2, "types": ["TASK"]},
+    ).json()
+
+    assert {n["type"] for n in body["nodes"] if n["name"] != "API Gateway"} <= {"TASK"}
+    assert "API Gateway" in {n["name"] for n in body["nodes"]}
+
+
+def test_a_subgraph_stops_at_the_node_cap_and_says_so(project: Project) -> None:
+    center = project.node("API Gateway")
+    with get_driver().session() as session:
+        session.run(
+            "MATCH (c {id: $id}) UNWIND range(1, 320) AS i "
+            "CREATE (c)-[:LINKS_TO {origin: 'explicit'}]->(:NOTE {id: 'extra' + i, name: 'extra' + i})",
+            id=center,
+        ).consume()
+
+    body = project.client.get("/api/graph/subgraph", params={"center_id": center}).json()
+
+    assert body["truncated"] is True
+    assert len(body["nodes"]) == 300
+    ids = {n["id"] for n in body["nodes"]}
+    assert center in ids
+    assert all(r["from_id"] in ids and r["to_id"] in ids for r in body["relationships"])
+
+
+def test_search_matches_names_without_regard_to_case(project: Project) -> None:
+    hits = project.client.get("/api/graph/search", params={"q": "gatew"}).json()["nodes"]
+
+    assert [n["name"] for n in hits] == ["API Gateway"]
+
+
+def test_creating_a_relationship_twice_keeps_one_curated_edge(project: Project) -> None:
+    body = {
+        "from_id": project.node("Auth Service"),
+        "to_id": project.node("User Database"),
+        "type": "DEPENDS_ON",
+    }
+
+    first = project.client.post("/api/graph/relationships", json=body).json()
+    second = project.client.post("/api/graph/relationships", json=body).json()
+
+    assert (first["created"], second["created"]) == (True, False)
+    assert first["relationship"]["id"] == second["relationship"]["id"]
+    assert first["relationship"]["origin"] == "curated"
+    assert first["relationship"]["source_doc"] is None
+    matching = [k for k in project.edges("Auth Service") if k == ("Auth Service", "DEPENDS_ON", "User Database")]
+    assert len(matching) == 1
+
+
+def test_a_curated_edge_over_an_extracted_one_promotes_it_and_survives(project: Project) -> None:
+    before = project.edges("API Gateway")[EXTRACTED]
+
+    created = project.client.post(
+        "/api/graph/relationships",
+        json={"from_id": before["from_id"], "to_id": before["to_id"], "type": "CONNECTS_TO"},
+    ).json()
+    project.reingest_the_gateway_note()
+
+    after = project.edges("API Gateway")[EXTRACTED]
+    assert created["created"] is False
+    assert after["id"] == before["id"] == created["relationship"]["id"]
+    assert after["origin"] == "curated"
+    assert after["source_doc"] is None
+
+
+def test_a_deleted_extracted_edge_stays_deleted_after_re_ingestion(project: Project) -> None:
+    edge = project.edges("API Gateway")[EXTRACTED]
+
+    assert project.client.delete(f"/api/graph/relationships/{edge['id']}").status_code == 204
+    project.reingest_the_gateway_note()
+
+    edges = project.edges("API Gateway")
+    assert EXTRACTED not in edges
+    # Only that edge: the note's other link is written as before.
+    assert ("API Gateway", "CONNECTS_TO", "User Database") in edges
+
+
+def test_creating_a_deleted_edge_again_brings_it_back_for_good(project: Project) -> None:
+    edge = project.edges("API Gateway")[EXTRACTED]
+    project.client.delete(f"/api/graph/relationships/{edge['id']}")
+
+    created = project.client.post(
+        "/api/graph/relationships",
+        json={"from_id": edge["from_id"], "to_id": edge["to_id"], "type": "CONNECTS_TO"},
+    ).json()
+    project.reingest_the_gateway_note()
+
+    assert created["created"] is True
+    assert project.edges("API Gateway")[EXTRACTED]["origin"] == "curated"
+
+
+def test_retyping_replaces_the_edge_and_the_old_type_stays_gone(project: Project) -> None:
+    edge = project.edges("API Gateway")[EXTRACTED]
+
+    resp = project.client.put(f"/api/graph/relationships/{edge['id']}", json={"type": "DEPENDS_ON"})
+    project.reingest_the_gateway_note()
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["origin"] == "curated"
+    assert resp.json()["id"] != edge["id"]
+    assert resp.json()["properties"]["alias"] == "Auth Service"
+    edges = project.edges("API Gateway")
+    assert EXTRACTED not in edges
+    assert edges[("API Gateway", "DEPENDS_ON", "Auth Service")]["id"] == resp.json()["id"]
+
+
+def test_an_unknown_relationship_is_not_found(project: Project) -> None:
+    assert project.client.delete("/api/graph/relationships/5:nope:1").status_code == 404

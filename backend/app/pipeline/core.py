@@ -4,7 +4,8 @@
 Discover, then per doc load -> extract -> write to every sink, with
 incremental re-ingestion layered on top when a `store` is supplied
 (§6.1-§6.3): unchanged docs are hash-skipped with zero graph writes,
-changed docs get `delete_non_curated_for_doc` before their fresh write,
+changed docs get `delete_non_curated_for_doc` before their fresh write (which
+leaves out any edge a person has deleted or retyped, §6.4),
 docs SQLite previously saw but `discover()` no longer finds are treated as
 removed the same way, and any orphan flags a sink's delete raises bubble
 into `JobResult.orphans`. `store=None` keeps the original full-reingest
@@ -20,16 +21,31 @@ must be fixed here, not worked around there.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Callable
 
 from app.jobs.store import HashStore
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.sources.base import SourceAdapter
-from app.pipeline.types import DocStatus, ExtractionVersion, JobResult
+from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
 ProgressCallback = Callable[[str, float], None]
+
+# The (from_id, type, to_id) of every edge a person has removed (ADR-0010).
+Tombstones = Callable[[], set[tuple[str, str, str]]]
+
+
+def _without_tombstoned(
+    result: ExtractionResult, tombstoned: set[tuple[str, str, str]]
+) -> ExtractionResult:
+    return replace(
+        result,
+        relationships=tuple(
+            r for r in result.relationships if (r.from_id, r.type, r.to_id) not in tombstoned
+        ),
+    )
 
 
 class Pipeline:
@@ -43,6 +59,7 @@ class Pipeline:
         store: HashStore | None = None,
         should_cancel: Callable[[], bool] | None = None,
         extraction_version: ExtractionVersion | None = None,
+        tombstones: Tombstones | None = None,
     ) -> JobResult:
         """`should_cancel` (spec §8) is polled at each doc boundary, not
         mid-doc: a cancelled run stops picking up new docs but never
@@ -84,6 +101,7 @@ class Pipeline:
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
                 break
+            label = doc.label or None
             try:
                 previous_hash = (
                     store.get_hash(source.source_type, doc.doc_id) if store is not None else None
@@ -98,7 +116,7 @@ class Pipeline:
                     and previous_hash == doc.content_hash
                     and previous_version == extraction_version
                 ):
-                    result.doc_statuses.append(DocStatus(doc.doc_id, "skipped"))
+                    result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
                     progress(doc.doc_id, (i + 1) / total)
                     continue
 
@@ -112,6 +130,11 @@ class Pipeline:
                     for sink in sinks:
                         report = sink.delete_non_curated_for_doc(doc.doc_id)
                         result.orphans.extend(report.orphans)
+
+                if tombstones is not None:
+                    # Read per document, so a deletion made while the job
+                    # runs is honoured by the documents still to be written.
+                    extraction = _without_tombstoned(extraction, tombstones())
 
                 for sink in sinks:
                     sink.write(doc.doc_id, extraction)
@@ -131,13 +154,14 @@ class Pipeline:
                             else None
                         ),
                         model=version_to_record.model if version_to_record is not None else None,
+                        label=label,
                     )
 
                 result.doc_statuses.append(
-                    DocStatus(doc.doc_id, "updated", warning=extraction.warning)
+                    DocStatus(doc.doc_id, "updated", warning=extraction.warning, label=label)
                 )
             except Exception as exc:
-                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc)))
+                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))
             progress(doc.doc_id, (i + 1) / total)
 
         return result
@@ -153,9 +177,11 @@ class Pipeline:
         """A doc SQLite previously tracked that `discover()` no longer finds
         (deleted from the vault/folder between runs) gets the same
         non-curated cleanup as a changed doc (ADR-0008), then its hash row
-        is dropped so a later doc reusing the same id starts fresh."""
+        is dropped so a later doc reusing the same id starts fresh. Its
+        label is read from that row: discovery can't supply it any more."""
+        label = store.get_label(source_type, doc_id)
         for sink in sinks:
             report = sink.delete_non_curated_for_doc(doc_id)
             result.orphans.extend(report.orphans)
         store.delete_hash(source_type, doc_id)
-        result.doc_statuses.append(DocStatus(doc_id, "removed"))
+        result.doc_statuses.append(DocStatus(doc_id, "removed", label=label))
