@@ -224,6 +224,53 @@ def frontmatter_properties(frontmatter: Mapping[str, Any], fm: FrontmatterConfig
     return props
 
 
+def _property_strings(value: Any) -> list[str]:
+    """The strings in a property value: itself, or those in its list."""
+    return [v for v in (value if isinstance(value, list) else [value]) if isinstance(v, str)]
+
+
+def frontmatter_tags(frontmatter: Mapping[str, Any]) -> list[str]:
+    """The `tags` (or `tag`) property as names: a list, or a string split on
+    commas and spaces, without any leading `#`. Wikilinks in it are left to
+    `frontmatter_links`."""
+    names = []
+    for key in ("tags", "tag"):
+        for value in _property_strings(frontmatter.get(key)):
+            for name in re.split(r"[,\s]+", _WIKILINK_RE.sub("", value)):
+                if name.lstrip("#"):
+                    names.append(name.lstrip("#"))
+    return names
+
+
+def frontmatter_links(
+    frontmatter: Mapping[str, Any], config: ObsidianSourceConfig
+) -> list[_WikiLink]:
+    """The wikilinks in property values (#71), typed by the property's name
+    through `rel_keywords`. The type key and `status` are not read: their
+    values say what the note is, not what it links to."""
+    skipped = {"status"}
+    if config.frontmatter is not None:
+        skipped.add(config.frontmatter.type_key)
+
+    links = []
+    for key, value in frontmatter.items():
+        if key in skipped:
+            continue
+        rel = infer_relationship(re.sub(r"[_-]", " ", str(key)), config.rel_keywords)
+        for text in _property_strings(value):
+            for m in _WIKILINK_RE.finditer(text):
+                target = m.group(1).strip()
+                links.append(
+                    _WikiLink(
+                        target=target,
+                        alias=m.group(2).strip() or target,
+                        context=f"frontmatter:{key}",
+                        relationship=rel,
+                    )
+                )
+    return links
+
+
 def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
     """Parse custom Obsidian header (non-YAML).
 
@@ -372,6 +419,8 @@ class ObsidianSourceAdapter:
         self.config = config
         self._vault_root = Path()
         self._title_to_id: dict[str, str] = {}
+        # Notes in the tags folder only: what a frontmatter tag may resolve to.
+        self._tag_to_id: dict[str, str] = {}
 
     def discover(self, source_path: str) -> list[SourceDoc]:
         vault_root = Path(source_path)
@@ -380,6 +429,7 @@ class ObsidianSourceAdapter:
 
         docs: list[SourceDoc] = []
         title_to_id: dict[str, str] = {}
+        tag_to_id: dict[str, str] = {}
         for f in sorted(vault_root.rglob("*.md")):
             rel_parts = f.relative_to(vault_root).parts
             top_folder = rel_parts[0] if rel_parts else ""
@@ -403,8 +453,11 @@ class ObsidianSourceAdapter:
 
             docs.append(SourceDoc(doc_id=doc_id, path=str(f), content_hash=content_hash))
             title_to_id[f.stem.lower()] = doc_id
+            if top_folder == self.config.tags_folder:
+                tag_to_id[f.stem.lower()] = doc_id
 
         self._title_to_id = title_to_id
+        self._tag_to_id = tag_to_id
         return docs
 
     def _folder_hint(self, path: Path) -> str:
@@ -431,9 +484,24 @@ class ObsidianSourceAdapter:
         body = "\n".join(lines[header_end:])
         body_links = extract_wikilinks_from_text(body, self.config.rel_keywords, is_tag_section=False)
 
+        tags = [
+            _WikiLink(
+                target=tag,
+                alias=tag,
+                context="frontmatter:tags",
+                relationship="TAGGED_WITH",
+                is_tag_link=True,
+            )
+            for tag in frontmatter_tags(frontmatter)
+        ]
+        resolvable = [(link, self._tag_to_id) for link in tags] + [
+            (link, self._title_to_id)
+            for link in tag_links + body_links + frontmatter_links(frontmatter, self.config)
+        ]
+
         explicit_edges = []
-        for link in tag_links + body_links:
-            to_id = self._title_to_id.get(link.target.lower())
+        for link, targets in resolvable:
+            to_id = targets.get(link.target.lower())
             if to_id is None:
                 continue  # dangling wikilink target: drop it, matching NAA exactly
             explicit_edges.append(
