@@ -6,7 +6,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
-from app.jobs.store import WRITE_LOCK, now_iso
+from app.jobs.store import CONNECTION_LOCK, now_iso
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS registered_plugins (
@@ -42,16 +42,17 @@ class DuplicateRegistrationError(Exception):
 class PluginStore:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
-        # The connection is shared with the jobs store, so writes take the
-        # same lock its writers do (app/jobs/store.py).
-        self._lock = WRITE_LOCK
+        # The connection is shared with the jobs store, so every use of it
+        # takes the same lock (app/jobs/store.py).
+        self._lock = CONNECTION_LOCK
         with self._lock:
             conn.executescript(_SCHEMA)
 
     def registrations(self) -> list[Registration]:
-        rows = self._conn.execute(
-            "SELECT id, label, url, description, health_url FROM registered_plugins ORDER BY id"
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, label, url, description, health_url FROM registered_plugins ORDER BY id"
+            ).fetchall()
         return [Registration(*row) for row in rows]
 
     def register(self, reg: Registration) -> None:
@@ -74,7 +75,10 @@ class PluginStore:
 
     def enabled(self, plugin_id: str) -> bool | None:
         """The stored flag, or None if Start/Stop was never used on it."""
-        row = self._conn.execute("SELECT enabled FROM plugin_state WHERE id = ?", (plugin_id,)).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT enabled FROM plugin_state WHERE id = ?", (plugin_id,)
+            ).fetchone()
         return None if row is None else bool(row[0])
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> None:
