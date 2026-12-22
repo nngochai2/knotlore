@@ -16,6 +16,7 @@ is later run against it), and `runner.instances` (ADR-0025) is the store.
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -42,6 +43,13 @@ class CreateInstanceResponse(ResponseModel):
     instance_id: str
 
 
+class OutcomeCountsOut(ResponseModel):
+    updated: int
+    skipped: int
+    removed: int
+    failed: int
+
+
 class InstanceOut(ResponseModel):
     id: str
     name: str
@@ -54,6 +62,8 @@ class InstanceOut(ResponseModel):
     last_status: JobStatusValue | None
     last_run_at: str | None
     last_config_id: str | None
+    # Null when there is no job, or the last job has no result yet.
+    last_job_outcomes: OutcomeCountsOut | None
 
 
 class InstanceListResponse(ResponseModel):
@@ -77,6 +87,9 @@ def _to_instance_out(row: InstanceRow) -> InstanceOut:
         last_status=row.last_status,
         last_run_at=row.last_run_at,
         last_config_id=row.last_config_id,
+        last_job_outcomes=(
+            None if row.last_job_outcomes is None else OutcomeCountsOut(**asdict(row.last_job_outcomes))
+        ),
     )
 
 

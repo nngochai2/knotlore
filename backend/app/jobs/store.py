@@ -14,6 +14,7 @@ import os
 import sqlite3
 import threading
 import uuid
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -255,6 +256,16 @@ class DuplicateInstanceError(Exception):
 
 
 @dataclass(frozen=True)
+class OutcomeCounts:
+    """How many documents a job left with each `DocOutcome`."""
+
+    updated: int = 0
+    skipped: int = 0
+    removed: int = 0
+    failed: int = 0
+
+
+@dataclass(frozen=True)
 class InstanceRow:
     """One `instances` row (ADR-0025), plus the job-history summary fields
     `list_instances`/`get_instance` compute alongside it so the Instances
@@ -271,6 +282,7 @@ class InstanceRow:
     last_status: JobStatusValue | None
     last_run_at: str | None
     last_config_id: str | None
+    last_job_outcomes: OutcomeCounts | None
 
 
 # Shared by `get_instance`/`list_instances`: each instance's job count and
@@ -286,7 +298,9 @@ _INSTANCE_JOB_SUMMARY_COLUMNS = """
     (SELECT j.created_at FROM jobs j WHERE j.instance_id = i.id
      ORDER BY j.created_at DESC, j.id DESC LIMIT 1) AS last_run_at,
     (SELECT j.config_id FROM jobs j WHERE j.instance_id = i.id
-     ORDER BY j.created_at DESC, j.id DESC LIMIT 1) AS last_config_id
+     ORDER BY j.created_at DESC, j.id DESC LIMIT 1) AS last_config_id,
+    (SELECT j.result FROM jobs j WHERE j.instance_id = i.id
+     ORDER BY j.created_at DESC, j.id DESC LIMIT 1) AS last_result
 """
 
 
@@ -426,6 +440,7 @@ class InstanceStore:
             last_status,
             last_run_at,
             last_config_id,
+            last_result_json,
         ) = row
         assert isinstance(instance_id, str)
         assert isinstance(name, str)
@@ -438,6 +453,7 @@ class InstanceStore:
         assert last_status is None or isinstance(last_status, str)
         assert last_run_at is None or isinstance(last_run_at, str)
         assert last_config_id is None or isinstance(last_config_id, str)
+        assert last_result_json is None or isinstance(last_result_json, str)
         return InstanceRow(
             id=instance_id,
             name=name,
@@ -450,6 +466,9 @@ class InstanceStore:
             last_status=last_status,  # type: ignore[arg-type]
             last_run_at=last_run_at,
             last_config_id=last_config_id,
+            last_job_outcomes=(
+                None if last_result_json is None else _count_outcomes(_deserialize_result(last_result_json))
+            ),
         )
 
 
@@ -490,6 +509,16 @@ def _deserialize_result(raw: str) -> JobResult:
     return JobResult(
         doc_statuses=[DocStatus(**s) for s in data["doc_statuses"]],
         orphans=[OrphanFlag(**o) for o in data["orphans"]],
+    )
+
+
+def _count_outcomes(result: JobResult) -> OutcomeCounts:
+    counts = Counter(s.outcome for s in result.doc_statuses)
+    return OutcomeCounts(
+        updated=counts["updated"],
+        skipped=counts["skipped"],
+        removed=counts["removed"],
+        failed=counts["failed"],
     )
 
 

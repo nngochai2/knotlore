@@ -13,7 +13,8 @@ from typing import Iterator
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from fakes_jobs import RecordingSink, ScriptedSource, doc, write_configs
+from app.pipeline.types import LoadedDoc, SourceDoc
+from fakes_jobs import ControllableSource, RecordingSink, ScriptedSource, doc, write_configs
 
 
 @contextmanager
@@ -238,3 +239,83 @@ def test_delete_instance_removes_job_history_but_never_touches_the_sink():
 
     assert jobs_after["total"] == 0
     assert sink.deletes == deletes_from_the_run  # catalog-only: no cascade into the sink
+
+
+class _FailingSource(ScriptedSource):
+    """Fails every document whose id starts with "bad"."""
+
+    def load(self, doc: SourceDoc) -> LoadedDoc:
+        if doc.doc_id.startswith("bad"):
+            raise ValueError("unreadable")
+        return super().load(doc)
+
+
+def _new_instance(client: TestClient) -> str:
+    return client.post(
+        "/api/instances", json={"source_type": "fake", "source_path": "/a", "sinks": ["dryrun"]}
+    ).json()["instance_id"]
+
+
+def _start_job(client: TestClient, instance_id: str) -> str:
+    return client.post("/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}).json()["job_id"]
+
+
+def _last_job_outcomes(client: TestClient, instance_id: str) -> dict | None:
+    """Read from both endpoints, which must agree."""
+    single = client.get(f"/api/instances/{instance_id}").json()
+    (listed,) = client.get("/api/instances").json()["instances"]
+    assert single["last_job_outcomes"] == listed["last_job_outcomes"]
+    return single["last_job_outcomes"]
+
+
+def _outcomes_of_one_run(doc_ids: list[str]) -> dict | None:
+    docs = [doc(doc_id) for doc_id in doc_ids]
+    with _client(sources={"fake": (lambda config: _FailingSource(docs), lambda path: None)}) as client:
+        instance_id = _new_instance(client)
+        _poll_until_terminal(client, _start_job(client, instance_id))
+        return _last_job_outcomes(client, instance_id)
+
+
+def test_last_job_outcomes_when_every_document_failed():
+    assert _outcomes_of_one_run(["bad-1", "bad-2"]) == {
+        "updated": 0, "skipped": 0, "removed": 0, "failed": 2,
+    }
+
+
+def test_last_job_outcomes_when_some_documents_failed():
+    assert _outcomes_of_one_run(["good-1", "good-2", "bad-1"]) == {
+        "updated": 2, "skipped": 0, "removed": 0, "failed": 1,
+    }
+
+
+def test_last_job_outcomes_are_all_zero_when_there_were_no_documents():
+    assert _outcomes_of_one_run([]) == {"updated": 0, "skipped": 0, "removed": 0, "failed": 0}
+
+
+def test_last_job_outcomes_is_null_without_a_job():
+    with _client() as client:
+        assert _last_job_outcomes(client, _new_instance(client)) is None
+
+
+def test_last_job_outcomes_is_null_until_the_last_job_has_a_result():
+    """An earlier job's counts must not stand in for the running one's."""
+    first = ScriptedSource([doc("a")])
+    second = ControllableSource([doc("b")])
+    built = iter([first, second])
+    with _client(sources={"fake": (lambda config: next(built), lambda path: None)}) as client:
+        instance_id = _new_instance(client)
+        _poll_until_terminal(client, _start_job(client, instance_id))
+        assert _last_job_outcomes(client, instance_id) is not None
+
+        job_id = _start_job(client, instance_id)
+        assert second.started.wait(timeout=5)
+        try:
+            assert _last_job_outcomes(client, instance_id) is None
+        finally:
+            second.release.set()
+        _poll_until_terminal(client, job_id)
+
+        # The second run also removed "a", which its source no longer finds.
+        assert _last_job_outcomes(client, instance_id) == {
+            "updated": 1, "skipped": 0, "removed": 1, "failed": 0,
+        }

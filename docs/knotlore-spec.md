@@ -292,6 +292,8 @@ POST   /instances                 {name?, source_type, source_path, sinks[]} →
                                     with 409 {detail: {message, existing_instance_id}}, #75)
 GET    /instances                 → list, most-recently-run first
 GET    /instances/{id}            → source_type, source_path, sinks, latest job summary
+                                    (both carry last_job_outcomes {updated, skipped, removed,
+                                    failed}; null with no job, or no result yet, #106)
 PATCH  /instances/{id}            {name} → rename
 DELETE /instances/{id}            → catalog-only (ADR-0025); underlying graph/vector data untouched
 
