@@ -658,6 +658,16 @@
             ],
             "title": "Last Config Id"
           },
+          "last_job_outcomes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "last_run_at": {
             "anyOf": [
               {
@@ -722,7 +732,8 @@
           "job_count",
           "last_status",
           "last_run_at",
-          "last_config_id"
+          "last_config_id",
+          "last_job_outcomes"
         ],
         "title": "InstanceOut",
         "type": "object"
@@ -888,6 +899,34 @@
           "reason"
         ],
         "title": "OrphanFlagOut",
+        "type": "object"
+      },
+      "OutcomeCountsOut": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated",
+          "skipped",
+          "removed",
+          "failed"
+        ],
+        "title": "OutcomeCountsOut",
         "type": "object"
       },
       "PluginDetailOut": {

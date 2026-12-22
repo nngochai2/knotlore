@@ -568,6 +568,7 @@ export interface components {
             job_count: number;
             /** Last Config Id */
             last_config_id: string | null;
+            last_job_outcomes: components["schemas"]["OutcomeCountsOut"] | null;
             /** Last Run At */
             last_run_at: string | null;
             /** Last Status */
@@ -639,6 +640,17 @@ export interface components {
             edge_id: string;
             /** Reason */
             reason: string;
+        };
+        /** OutcomeCountsOut */
+        OutcomeCountsOut: {
+            /** Failed */
+            failed: number;
+            /** Removed */
+            removed: number;
+            /** Skipped */
+            skipped: number;
+            /** Updated */
+            updated: number;
         };
         /** PluginDetailOut */
         PluginDetailOut: {
