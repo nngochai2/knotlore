@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
-import { docLabel } from "@/lib/job-status";
+import { completedSummary, docLabel } from "@/lib/job-status";
 import {
   configTitle,
   SINK_OPTIONS,
@@ -176,6 +176,7 @@ export function Ingest() {
     },
   });
   const job = jobQuery.data;
+  const summary = job?.status === "completed" ? completedSummary(job.doc_statuses) : null;
 
   // Toast once per job the moment polling observes it land in a terminal,
   // unsuccessful state — the inline banner below covers the same case for
@@ -498,7 +499,18 @@ export function Ingest() {
       {job && (
         <section className="mt-6 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium capitalize">{job.status}</span>
+            {summary ? (
+              <span className={cn("text-sm font-medium", summary.tone === "failed" && "text-[var(--fail)]")}>
+                Completed: {summary.counts}
+                {summary.failed && (
+                  <>
+                    , <span className={cn(summary.tone === "partial" && "text-[var(--warn)]")}>{summary.failed}</span>
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className="text-sm font-medium capitalize">{job.status}</span>
+            )}
             {(job.status === "pending" || job.status === "running") && (
               <Button variant="outline" size="sm" onClick={handleCancel}>
                 Cancel job
@@ -508,7 +520,7 @@ export function Ingest() {
 
           <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
             <div
-              className="h-full bg-[var(--accent)] transition-all"
+              className={cn("h-full transition-all", summary?.tone === "failed" ? "bg-[var(--fail)]" : "bg-[var(--accent)]")}
               style={{ width: `${Math.round(job.progress * 100)}%` }}
             />
           </div>

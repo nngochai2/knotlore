@@ -15,3 +15,30 @@ export const STATUS_STYLES: Record<JobStatus, string> = {
 export function docLabel(doc: DocStatus): string {
   return doc.label?.replace(/: $/, "") || doc.doc_id;
 }
+
+export interface CompletedSummary {
+  /** "failed": every document failed; "partial": only some did. */
+  tone: "ok" | "partial" | "failed";
+  /** The outcomes that aren't failures, as "1 updated, 2 skipped". */
+  counts: string;
+  /** "3 failed", or null when nothing did. Separate so it can be styled. */
+  failed: string | null;
+}
+
+/** What a completed job did. Its status says "completed" even when every
+ * document failed, so the header has to be read from the outcomes. */
+export function completedSummary(docs: DocStatus[]): CompletedSummary {
+  if (docs.length === 0) return { tone: "ok", counts: "no changes", failed: null };
+  const count = (outcome: DocStatus["outcome"]) => docs.filter((d) => d.outcome === outcome).length;
+  const failed = count("failed");
+  // "updated" shows even at zero: "0 updated" is the news when all failed.
+  const counts = [`${count("updated")} updated`];
+  for (const outcome of ["skipped", "removed"] as const) {
+    if (count(outcome) > 0) counts.push(`${count(outcome)} ${outcome}`);
+  }
+  return {
+    tone: failed === 0 ? "ok" : failed === docs.length ? "failed" : "partial",
+    counts: counts.join(", "),
+    failed: failed === 0 ? null : `${failed} failed`,
+  };
+}

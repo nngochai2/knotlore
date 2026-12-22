@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { docLabel } from "@/lib/job-status";
+import { completedSummary, docLabel } from "@/lib/job-status";
 
 const doc = {
   doc_id: "7047ac7c6991f752",
@@ -21,5 +21,38 @@ describe("docLabel", () => {
 
   it("drops the separator from a work item with an empty title", () => {
     expect(docLabel({ ...doc, label: "Work item 42: " })).toBe("Work item 42");
+  });
+});
+
+describe("completedSummary", () => {
+  const docs = (...outcomes: ("updated" | "skipped" | "removed" | "failed")[]) =>
+    outcomes.map((outcome, i) => ({ ...doc, doc_id: String(i), outcome }));
+
+  it("is a failure when every document failed", () => {
+    expect(completedSummary(docs("failed", "failed"))).toEqual({
+      tone: "failed",
+      counts: "0 updated",
+      failed: "2 failed",
+    });
+  });
+
+  it("is partial when only some documents failed", () => {
+    expect(completedSummary(docs("updated", "failed", "skipped", "removed"))).toEqual({
+      tone: "partial",
+      counts: "1 updated, 1 skipped, 1 removed",
+      failed: "1 failed",
+    });
+  });
+
+  it("is ok when nothing failed", () => {
+    expect(completedSummary(docs("updated", "updated"))).toEqual({
+      tone: "ok",
+      counts: "2 updated",
+      failed: null,
+    });
+  });
+
+  it("says so when the job touched no document", () => {
+    expect(completedSummary([])).toEqual({ tone: "ok", counts: "no changes", failed: null });
   });
 });
