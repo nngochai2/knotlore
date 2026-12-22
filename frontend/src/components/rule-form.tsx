@@ -8,7 +8,7 @@ import validator from "@rjsf/validator-ajv8";
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 
 import type { ConfigData, RailEntry } from "@/lib/rule-rail";
-import { formSchema } from "@/lib/form-schema";
+import { dropEmptyLists, formSchema } from "@/lib/form-schema";
 import "./rule-form.css";
 
 export function RuleForm({
@@ -65,7 +65,9 @@ export function RuleForm({
       showErrorList={false}
       noHtml5Validate
       onChange={(event) => {
-        if (mounted.current) onChange(entry.write(data, (event.formData ?? {}) as ConfigData));
+        if (!mounted.current) return;
+        // Removing a list's last row leaves "not set", as on open (#89).
+        onChange(entry.write(data, dropEmptyLists(entry.schema, (event.formData ?? {}) as ConfigData)));
       }}
     />
   );

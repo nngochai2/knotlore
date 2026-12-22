@@ -30,3 +30,25 @@ export function configErrors(schema: JsonSchema, data: ConfigData): ConfigError[
     };
   });
 }
+
+/** What the form reports after a row is removed, with each list that must
+ * have an item (`minItems`) but now has none put back to not set: the state
+ * a form opens in (#86), rather than an empty list that fails the schema and
+ * blocks Save until the page is reloaded (#89). A setting that held nothing
+ * else goes too. A list the config requires stays, so Save still says why. */
+export function dropEmptyLists(schema: JsonSchema, data: ConfigData): ConfigData {
+  const required = new Set(schema.required ?? []);
+  const next: ConfigData = { ...data };
+  for (const [key, property] of Object.entries(schema.properties ?? {})) {
+    const value = next[key];
+    if (property.type === "array" && Number(property.minItems ?? 0) > 0) {
+      if (Array.isArray(value) && value.length === 0 && !required.has(key)) delete next[key];
+    } else if (property.type === "object" && value !== null && typeof value === "object" && !Array.isArray(value)) {
+      const pruned = dropEmptyLists(property, value as ConfigData);
+      const emptied = Object.keys(pruned).length === 0 && Object.keys(value).length > 0;
+      if (emptied && !required.has(key)) delete next[key];
+      else next[key] = pruned;
+    }
+  }
+  return next;
+}
