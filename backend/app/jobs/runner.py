@@ -9,7 +9,7 @@ Progress and cancellation both go through the same two seams `Pipeline.run`
 already exposes: the `progress` callback writes into `JobStore` on every
 doc boundary, and `should_cancel` is a zero-arg callable backed by a
 per-job `threading.Event` that `POST /jobs/{id}/cancel` sets. `JobStore`'s
-own write lock (see `app/jobs/store.py`) is what makes writing from this
+own connection lock (see `app/jobs/store.py`) is what makes writing from this
 worker thread safe.
 
 Registries are injectable (default to the real `SOURCES`/`SINKS`), the same
@@ -57,7 +57,7 @@ class JobRunner:
         self.sinks = sinks
         self.extraction_version = extraction_version
         # One HashStore shared across every job's run: it's a stateless
-        # CRUD wrapper over `conn` (see `store.py`'s write lock), so there's
+        # CRUD wrapper over `conn` (see `store.py`'s connection lock), so there's
         # nothing job-specific to isolate by holding a separate instance.
         self._hash_store = HashStore(conn)
         self._corrections = CorrectionStore(conn)

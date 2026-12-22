@@ -78,13 +78,14 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 """
 
-# Guards every write to `jobs`/`doc_hashes` so two jobs running concurrently
-# (both via `JobRunner`'s worker threads) can never interleave writes and
-# corrupt each other's rows — SQLite alone only guarantees that within a
-# single statement, not across the execute+commit pairs below.
-_WRITE_LOCK = threading.Lock()
+# One connection serves every store and `JobRunner`'s worker threads, so every
+# use of it holds this lock: reads until their rows are fetched, writes through
+# the commit. Reads need it too (#108): threads running the same statement share
+# the connection's cached prepared statement, and reset each other's rows.
+# Not re-entrant.
+_LOCK = threading.Lock()
 # The plugin store (app/plugins/store.py) shares this connection, and so this lock.
-WRITE_LOCK = _WRITE_LOCK
+CONNECTION_LOCK = _LOCK
 
 
 def connect(db_path: str) -> sqlite3.Connection:
@@ -94,7 +95,7 @@ def connect(db_path: str) -> sqlite3.Connection:
     the same file — table creation is idempotent. `check_same_thread=False`
     because `JobRunner` writes progress from the worker thread `Pipeline.run`
     executes in, not the event-loop thread that opened the connection;
-    `_WRITE_LOCK` is what keeps that safe rather than SQLite's own checks.
+    `_LOCK` is what keeps that safe rather than SQLite's own checks.
     """
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.execute("PRAGMA foreign_keys = ON")
@@ -131,10 +132,11 @@ class HashStore:
         self._conn = conn
 
     def get_hash(self, instance_id: str, doc_id: str) -> str | None:
-        row = self._conn.execute(
-            "SELECT content_hash FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
-            (instance_id, doc_id),
-        ).fetchone()
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT content_hash FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
+            ).fetchone()
         return row[0] if row is not None else None
 
     def set_hash(
@@ -152,7 +154,7 @@ class HashStore:
         (ADR-0020) — optional and `None` for sources/docs with no prose-
         extraction concept (the vast majority of calls), so every existing
         caller is unaffected."""
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
                 "(instance_id, doc_id, content_hash, prompt_version, model, updated_at, label) "
@@ -168,10 +170,11 @@ class HashStore:
             self._conn.commit()
 
     def get_label(self, instance_id: str, doc_id: str) -> str | None:
-        row = self._conn.execute(
-            "SELECT label FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
-            (instance_id, doc_id),
-        ).fetchone()
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT label FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
+            ).fetchone()
         return row[0] if row is not None else None
 
     def get_extraction_version(self, instance_id: str, doc_id: str) -> ExtractionVersion | None:
@@ -180,16 +183,17 @@ class HashStore:
         run with no prose-extraction concept. Returns the same
         `ExtractionVersion` type `Pipeline.run` is handed, so callers
         compare the two directly instead of re-deriving a tuple."""
-        row = self._conn.execute(
-            "SELECT prompt_version, model FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
-            (instance_id, doc_id),
-        ).fetchone()
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT prompt_version, model FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
+            ).fetchone()
         if row is None or row[0] is None or row[1] is None:
             return None
         return ExtractionVersion(prompt_version=row[0], model=row[1])
 
     def delete_hash(self, instance_id: str, doc_id: str) -> None:
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
@@ -197,10 +201,11 @@ class HashStore:
             self._conn.commit()
 
     def doc_ids_for_instance(self, instance_id: str) -> set[str]:
-        rows = self._conn.execute(
-            "SELECT doc_id FROM doc_hashes WHERE instance_id = ?",
-            (instance_id,),
-        ).fetchall()
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT doc_id FROM doc_hashes WHERE instance_id = ?",
+                (instance_id,),
+            ).fetchall()
         return {row[0] for row in rows}
 
 
@@ -223,7 +228,7 @@ class CorrectionStore:
     ) -> None:
         """`action` is create, retype or delete. For a retype, `rel_type` is
         the type being replaced."""
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "INSERT INTO corrections "
                 "(timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id) "
@@ -235,11 +240,12 @@ class CorrectionStore:
     def tombstoned_edges(self) -> set[tuple[str, str, str]]:
         """(from, type, to) of every edge whose latest correction removed it,
         by deleting or retyping it. Creating it again lifts the tombstone."""
-        rows = self._conn.execute(
-            "SELECT from_node_id, rel_type, to_node_id FROM corrections "
-            "WHERE action IN ('delete', 'retype') AND id IN ("
-            "SELECT MAX(id) FROM corrections GROUP BY from_node_id, rel_type, to_node_id)"
-        ).fetchall()
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT from_node_id, rel_type, to_node_id FROM corrections "
+                "WHERE action IN ('delete', 'retype') AND id IN ("
+                "SELECT MAX(id) FROM corrections GROUP BY from_node_id, rel_type, to_node_id)"
+            ).fetchall()
         return {(row[0], row[1], row[2]) for row in rows}
 
 
@@ -338,7 +344,7 @@ class InstanceStore:
         created_at: str,
     ) -> None:
         sinks_json = json.dumps(sorted(sinks))
-        with _WRITE_LOCK:
+        with _LOCK:
             try:
                 self._conn.execute(
                     "INSERT INTO instances "
@@ -386,27 +392,29 @@ class InstanceStore:
         return instance_id
 
     def get_instance(self, instance_id: str) -> InstanceRow | None:
-        row = self._conn.execute(
-            "SELECT i.id, i.name, i.source_type, i.source_path, i.sinks, "
-            f"i.created_at, i.updated_at, {_INSTANCE_JOB_SUMMARY_COLUMNS} "
-            "FROM instances i WHERE i.id = ?",
-            (instance_id,),
-        ).fetchone()
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT i.id, i.name, i.source_type, i.source_path, i.sinks, "
+                f"i.created_at, i.updated_at, {_INSTANCE_JOB_SUMMARY_COLUMNS} "
+                "FROM instances i WHERE i.id = ?",
+                (instance_id,),
+            ).fetchone()
         return self._row_to_instance(row) if row is not None else None
 
     def list_instances(self) -> list[InstanceRow]:
         """Most-recently-run first (spec §9); instances with no runs yet
         sort by `created_at` instead, since they have no run to sort by."""
-        rows = self._conn.execute(
-            "SELECT i.id, i.name, i.source_type, i.source_path, i.sinks, "
-            f"i.created_at, i.updated_at, {_INSTANCE_JOB_SUMMARY_COLUMNS} "
-            "FROM instances i "
-            "ORDER BY COALESCE(last_run_at, i.created_at) DESC, i.id DESC"
-        ).fetchall()
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT i.id, i.name, i.source_type, i.source_path, i.sinks, "
+                f"i.created_at, i.updated_at, {_INSTANCE_JOB_SUMMARY_COLUMNS} "
+                "FROM instances i "
+                "ORDER BY COALESCE(last_run_at, i.created_at) DESC, i.id DESC"
+            ).fetchall()
         return [self._row_to_instance(row) for row in rows]
 
     def rename_instance(self, instance_id: str, name: str, updated_at: str) -> None:
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "UPDATE instances SET name = ?, updated_at = ? WHERE id = ?",
                 (name, updated_at, instance_id),
@@ -421,7 +429,7 @@ class InstanceStore:
         write or delete — the graph/vector data those jobs wrote is left
         exactly as-is, untagged and unattributed, same as any orphaned
         content."""
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute("DELETE FROM doc_hashes WHERE instance_id = ?", (instance_id,))
             self._conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
             self._conn.commit()
@@ -548,7 +556,7 @@ class JobStore:
         that only care about run mechanics don't need an `InstanceStore`
         round trip; the Jobs API resolves them from the instance before
         calling this."""
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "INSERT INTO jobs "
                 "(id, instance_id, source_type, source_path, sinks, config_id, status, progress, "
@@ -568,7 +576,7 @@ class JobStore:
             self._conn.commit()
 
     def mark_running(self, job_id: str, updated_at: str) -> None:
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "UPDATE jobs SET status = 'running', updated_at = ? WHERE id = ?",
                 (updated_at, job_id),
@@ -576,7 +584,7 @@ class JobStore:
             self._conn.commit()
 
     def record_progress(self, job_id: str, progress: float, updated_at: str) -> None:
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "UPDATE jobs SET progress = ?, updated_at = ? WHERE id = ?",
                 (progress, updated_at, job_id),
@@ -591,7 +599,7 @@ class JobStore:
         whatever the last `record_progress` call set — a cancelled job's
         progress legitimately stays below 1.0, reflecting where it stopped.
         """
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "UPDATE jobs SET status = ?, result = ?, updated_at = ? WHERE id = ?",
                 (status, _serialize_result(result), updated_at, job_id),
@@ -603,7 +611,7 @@ class JobStore:
         per-doc error handling (e.g. an unresolvable source/sink/config) —
         distinct from a per-doc "failed" `DocStatus`, which is a normal
         outcome captured in `result` via `complete_job` instead."""
-        with _WRITE_LOCK:
+        with _LOCK:
             self._conn.execute(
                 "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
                 (error, updated_at, job_id),
@@ -611,11 +619,12 @@ class JobStore:
             self._conn.commit()
 
     def get_job(self, job_id: str) -> JobRow | None:
-        row = self._conn.execute(
-            "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
-            "progress, result, error, created_at, updated_at FROM jobs WHERE id = ?",
-            (job_id,),
-        ).fetchone()
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
+                "progress, result, error, created_at, updated_at FROM jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
         return self._row_to_job(row) if row is not None else None
 
     def list_jobs(
@@ -627,13 +636,15 @@ class JobStore:
         Instances detail page."""
         where = " WHERE instance_id = ?" if instance_id is not None else ""
         params = (instance_id,) if instance_id is not None else ()
-        total = self._conn.execute(f"SELECT COUNT(*) FROM jobs{where}", params).fetchone()[0]
-        rows = self._conn.execute(
-            "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
-            f"progress, result, error, created_at, updated_at FROM jobs{where} "
-            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-            (*params, limit, offset),
-        ).fetchall()
+        # Held across both, so the total matches the page.
+        with _LOCK:
+            total = self._conn.execute(f"SELECT COUNT(*) FROM jobs{where}", params).fetchone()[0]
+            rows = self._conn.execute(
+                "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
+                f"progress, result, error, created_at, updated_at FROM jobs{where} "
+                "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
         return [self._row_to_job(row) for row in rows], total
 
     @staticmethod

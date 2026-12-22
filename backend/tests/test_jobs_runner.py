@@ -279,7 +279,7 @@ async def test_runner_forwards_extraction_version_and_reruns_on_a_model_change()
 async def test_two_jobs_running_concurrently_do_not_corrupt_each_others_rows():
     # Unlike the back-to-back tests, these two jobs are genuinely in flight
     # at the same time (both blocked mid-doc-load, released together) —
-    # exercises the concurrency `store.py`'s _WRITE_LOCK is actually for,
+    # exercises the concurrency `store.py`'s _LOCK is actually for,
     # not just sequential runs against a shared connection.
     source_a = ControllableSource([doc("a1"), doc("a2")])
     source_b = ControllableSource([doc("b1"), doc("b2")])
