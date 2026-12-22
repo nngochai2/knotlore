@@ -133,6 +133,7 @@ def _entity_cypher(safe_label: str) -> str:
         f"REMOVE n:{_ALL_ENTITY_LABELS}\n"
         f"SET n:{safe_label}\n"
         "SET n.name = row.name,\n"
+        "    n.unbacked = null,\n"
         "    n.origin = row.origin,\n"
         "    n.rule_id = row.rule_id,\n"
         "    n.source_doc = row.source_doc,\n"
@@ -240,11 +241,35 @@ class Neo4jSink:
                 now,
             )
 
+            resolved = self._clear_resolved_orphans(session, [e.id for e in result.entities])
+
         return SinkReport(
             sink_type=self.sink_type,
             nodes_written=nodes_written,
             relationships_written=relationships_written,
+            resolved_orphans=resolved,
         )
+
+    @staticmethod
+    def _clear_resolved_orphans(session: _SessionLike, node_ids: list[str]) -> tuple[str, ...]:
+        """A curated edge is orphaned only while a node it rests on is
+        unbacked: kept alive by `delete_non_curated_for_doc` for that edge
+        alone, and not produced again since (spec §6.3). The write above made
+        these nodes backed, so an edge whose two ends both are is no longer
+        orphaned. This also clears a flag left by a version that set it
+        before the rewrite, whose nodes carry no marker."""
+        if not node_ids:
+            return ()
+        cleared = session.run(
+            "MATCH (a)-[cr]->(b) "
+            "WHERE cr.origin = 'curated' AND cr.orphaned = true "
+            "AND (a.id IN $ids OR b.id IN $ids) "
+            "AND a.unbacked IS NULL AND b.unbacked IS NULL "
+            "REMOVE cr.orphaned "
+            "RETURN elementId(cr) AS edge_id",
+            ids=node_ids,
+        )
+        return tuple(record["edge_id"] for record in cleared)
 
     def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
         with self._session() as session:
@@ -278,7 +303,7 @@ class Neo4jSink:
                 "WHERE n.origin <> 'curated' "
                 "MATCH (n)-[cr]-() "
                 "WHERE cr.origin = 'curated' "
-                "SET cr.orphaned = true "
+                "SET cr.orphaned = true, n.unbacked = true "
                 "RETURN DISTINCT elementId(cr) AS edge_id",
                 doc_id=doc_id,
             )

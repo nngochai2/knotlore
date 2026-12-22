@@ -136,8 +136,13 @@ class Pipeline:
                     # runs is honoured by the documents still to be written.
                     extraction = _without_tombstoned(extraction, tombstones())
 
+                resolved: set[str] = set()
                 for sink in sinks:
-                    sink.write(doc.doc_id, extraction)
+                    resolved.update(sink.write(doc.doc_id, extraction).resolved_orphans)
+                if resolved:
+                    # The cleanup flagged these before the rewrite; the
+                    # rewrite restored what they rest on (§6.3).
+                    result.orphans[:] = [o for o in result.orphans if o.edge_id not in resolved]
 
                 if store is not None:
                     version_to_record = (
