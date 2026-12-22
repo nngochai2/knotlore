@@ -80,9 +80,10 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 # One connection serves every store and `JobRunner`'s worker threads, so every
 # use of it holds this lock: reads until their rows are fetched, writes through
-# the commit. Reads need it too (#108): threads running the same statement share
-# the connection's cached prepared statement, and reset each other's rows.
-# Not re-entrant.
+# the commit or rollback. Reads need it too (#108): threads running the same
+# statement share the connection's cached prepared statement, and reset each
+# other's rows. Writes run as `with _LOCK, conn:`, so a failed one can't leave
+# its transaction open (#114). Not re-entrant.
 _LOCK = threading.Lock()
 # The plugin store (app/plugins/store.py) shares this connection, and so this lock.
 CONNECTION_LOCK = _LOCK
@@ -154,7 +155,7 @@ class HashStore:
         (ADR-0020) — optional and `None` for sources/docs with no prose-
         extraction concept (the vast majority of calls), so every existing
         caller is unaffected."""
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
                 "(instance_id, doc_id, content_hash, prompt_version, model, updated_at, label) "
@@ -167,7 +168,6 @@ class HashStore:
                 "label = excluded.label",
                 (instance_id, doc_id, content_hash, prompt_version, model, updated_at, label),
             )
-            self._conn.commit()
 
     def get_label(self, instance_id: str, doc_id: str) -> str | None:
         with _LOCK:
@@ -193,12 +193,11 @@ class HashStore:
         return ExtractionVersion(prompt_version=row[0], model=row[1])
 
     def delete_hash(self, instance_id: str, doc_id: str) -> None:
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             )
-            self._conn.commit()
 
     def doc_ids_for_instance(self, instance_id: str) -> set[str]:
         with _LOCK:
@@ -228,14 +227,13 @@ class CorrectionStore:
     ) -> None:
         """`action` is create, retype or delete. For a retype, `rel_type` is
         the type being replaced."""
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "INSERT INTO corrections "
                 "(timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id),
             )
-            self._conn.commit()
 
     def tombstoned_edges(self) -> set[tuple[str, str, str]]:
         """(from, type, to) of every edge whose latest correction removed it,
@@ -346,17 +344,14 @@ class InstanceStore:
         sinks_json = json.dumps(sorted(sinks))
         with _LOCK:
             try:
-                self._conn.execute(
-                    "INSERT INTO instances "
-                    "(id, name, source_type, source_path, sinks, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (instance_id, name, source_type, source_path, sinks_json, created_at, created_at),
-                )
-                self._conn.commit()
+                with self._conn:
+                    self._conn.execute(
+                        "INSERT INTO instances "
+                        "(id, name, source_type, source_path, sinks, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (instance_id, name, source_type, source_path, sinks_json, created_at, created_at),
+                    )
             except sqlite3.IntegrityError as exc:
-                # The failed insert left a transaction open, which would keep
-                # the file locked against other connections.
-                self._conn.rollback()
                 if "UNIQUE" in str(exc):
                     existing = self._conn.execute(
                         "SELECT id FROM instances WHERE source_type = ? AND source_path = ? AND sinks = ?",
@@ -414,12 +409,11 @@ class InstanceStore:
         return [self._row_to_instance(row) for row in rows]
 
     def rename_instance(self, instance_id: str, name: str, updated_at: str) -> None:
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "UPDATE instances SET name = ?, updated_at = ? WHERE id = ?",
                 (name, updated_at, instance_id),
             )
-            self._conn.commit()
 
     def delete_instance(self, instance_id: str) -> None:
         """Catalog-only (ADR-0025): removes this instance's bookkeeping row
@@ -429,10 +423,9 @@ class InstanceStore:
         write or delete — the graph/vector data those jobs wrote is left
         exactly as-is, untagged and unattributed, same as any orphaned
         content."""
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute("DELETE FROM doc_hashes WHERE instance_id = ?", (instance_id,))
             self._conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
-            self._conn.commit()
 
     @staticmethod
     def _row_to_instance(row: tuple[object, ...]) -> InstanceRow:
@@ -556,7 +549,7 @@ class JobStore:
         that only care about run mechanics don't need an `InstanceStore`
         round trip; the Jobs API resolves them from the instance before
         calling this."""
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "INSERT INTO jobs "
                 "(id, instance_id, source_type, source_path, sinks, config_id, status, progress, "
@@ -573,23 +566,20 @@ class JobStore:
                     created_at,
                 ),
             )
-            self._conn.commit()
 
     def mark_running(self, job_id: str, updated_at: str) -> None:
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "UPDATE jobs SET status = 'running', updated_at = ? WHERE id = ?",
                 (updated_at, job_id),
             )
-            self._conn.commit()
 
     def record_progress(self, job_id: str, progress: float, updated_at: str) -> None:
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "UPDATE jobs SET progress = ?, updated_at = ? WHERE id = ?",
                 (progress, updated_at, job_id),
             )
-            self._conn.commit()
 
     def complete_job(
         self, job_id: str, status: JobStatusValue, result: JobResult, updated_at: str
@@ -599,24 +589,22 @@ class JobStore:
         whatever the last `record_progress` call set — a cancelled job's
         progress legitimately stays below 1.0, reflecting where it stopped.
         """
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "UPDATE jobs SET status = ?, result = ?, updated_at = ? WHERE id = ?",
                 (status, _serialize_result(result), updated_at, job_id),
             )
-            self._conn.commit()
 
     def fail_job(self, job_id: str, error: str, updated_at: str) -> None:
         """Terminal write for a run that raised outside `Pipeline.run`'s own
         per-doc error handling (e.g. an unresolvable source/sink/config) —
         distinct from a per-doc "failed" `DocStatus`, which is a normal
         outcome captured in `result` via `complete_job` instead."""
-        with _LOCK:
+        with _LOCK, self._conn:
             self._conn.execute(
                 "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
                 (error, updated_at, job_id),
             )
-            self._conn.commit()
 
     def get_job(self, job_id: str) -> JobRow | None:
         with _LOCK:

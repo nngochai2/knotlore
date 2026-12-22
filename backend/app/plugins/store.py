@@ -58,19 +58,18 @@ class PluginStore:
     def register(self, reg: Registration) -> None:
         with self._lock:
             try:
-                self._conn.execute(
-                    "INSERT INTO registered_plugins (id, label, url, description, health_url, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
-                    (reg.id, reg.label, reg.url, reg.description, reg.health_url, now_iso()),
-                )
+                with self._conn:
+                    self._conn.execute(
+                        "INSERT INTO registered_plugins (id, label, url, description, health_url, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        (reg.id, reg.label, reg.url, reg.description, reg.health_url, now_iso()),
+                    )
             except sqlite3.IntegrityError:
                 raise DuplicateRegistrationError(reg.id) from None
-            self._conn.commit()
 
     def unregister(self, plugin_id: str) -> bool:
-        with self._lock:
+        with self._lock, self._conn:
             cur = self._conn.execute("DELETE FROM registered_plugins WHERE id = ?", (plugin_id,))
-            self._conn.commit()
             return cur.rowcount > 0
 
     def enabled(self, plugin_id: str) -> bool | None:
@@ -82,10 +81,9 @@ class PluginStore:
         return None if row is None else bool(row[0])
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> None:
-        with self._lock:
+        with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO plugin_state (id, enabled, updated_at) VALUES (?, ?, ?)"
                 " ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at",
                 (plugin_id, int(enabled), now_iso()),
             )
-            self._conn.commit()
