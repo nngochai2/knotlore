@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
-import { completedSummary, docLabel } from "@/lib/job-status";
+import { completedSummary, docLabel, outcomeCounts } from "@/lib/job-status";
 import {
   configTitle,
   SINK_OPTIONS,
@@ -176,7 +176,7 @@ export function Ingest() {
     },
   });
   const job = jobQuery.data;
-  const summary = job?.status === "completed" ? completedSummary(job.doc_statuses) : null;
+  const summary = job?.status === "completed" ? completedSummary(outcomeCounts(job.doc_statuses)) : null;
 
   // Toast once per job the moment polling observes it land in a terminal,
   // unsuccessful state — the inline banner below covers the same case for

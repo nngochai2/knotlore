@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { completedSummary, docLabel, jobBadge, STATUS_STYLES } from "@/lib/job-status";
+import { completedSummary, docLabel, jobBadge, outcomeCounts, STATUS_STYLES } from "@/lib/job-status";
 
 const doc = {
   doc_id: "7047ac7c6991f752",
@@ -24,12 +24,28 @@ describe("docLabel", () => {
   });
 });
 
-const docs = (...outcomes: ("updated" | "skipped" | "removed" | "failed")[]) =>
-  outcomes.map((outcome, i) => ({ ...doc, doc_id: String(i), outcome }));
+const counts = (some: Partial<ReturnType<typeof outcomeCounts>> = {}) => ({
+  updated: 0,
+  skipped: 0,
+  removed: 0,
+  failed: 0,
+  ...some,
+});
+
+describe("outcomeCounts", () => {
+  it("counts a job's documents by outcome", () => {
+    const docs = (["updated", "failed", "updated", "skipped"] as const).map((outcome) => ({ ...doc, outcome }));
+    expect(outcomeCounts(docs)).toEqual(counts({ updated: 2, skipped: 1, failed: 1 }));
+  });
+
+  it("is all zeros for a job with no documents", () => {
+    expect(outcomeCounts([])).toEqual(counts());
+  });
+});
 
 describe("completedSummary", () => {
   it("is a failure when every document failed", () => {
-    expect(completedSummary(docs("failed", "failed"))).toEqual({
+    expect(completedSummary(counts({ failed: 2 }))).toEqual({
       tone: "failed",
       counts: "0 updated",
       failed: "2 failed",
@@ -37,7 +53,7 @@ describe("completedSummary", () => {
   });
 
   it("is partial when only some documents failed", () => {
-    expect(completedSummary(docs("updated", "failed", "skipped", "removed"))).toEqual({
+    expect(completedSummary(counts({ updated: 1, skipped: 1, removed: 1, failed: 1 }))).toEqual({
       tone: "partial",
       counts: "1 updated, 1 skipped, 1 removed",
       failed: "1 failed",
@@ -45,28 +61,21 @@ describe("completedSummary", () => {
   });
 
   it("is ok when nothing failed", () => {
-    expect(completedSummary(docs("updated", "updated"))).toEqual({
-      tone: "ok",
-      counts: "2 updated",
-      failed: null,
-    });
+    expect(completedSummary(counts({ updated: 2 }))).toEqual({ tone: "ok", counts: "2 updated", failed: null });
   });
 
   it("says so when the job touched no document", () => {
-    expect(completedSummary([])).toEqual({ tone: "ok", counts: "no changes", failed: null });
+    expect(completedSummary(counts())).toEqual({ tone: "ok", counts: "no changes", failed: null });
   });
 });
 
 describe("jobBadge", () => {
   it("is styled as a failure when every document failed", () => {
-    expect(jobBadge("completed", docs("failed", "failed"))).toEqual({
-      text: "all failed",
-      style: STATUS_STYLES.failed,
-    });
+    expect(jobBadge("completed", counts({ failed: 2 }))).toEqual({ text: "all failed", style: STATUS_STYLES.failed });
   });
 
   it("is a warning when only some documents failed", () => {
-    expect(jobBadge("completed", docs("updated", "failed"))).toEqual({
+    expect(jobBadge("completed", counts({ updated: 1, failed: 1 }))).toEqual({
       text: "some failed",
       style: "bg-[var(--warn-soft)] text-[var(--warn)]",
     });
@@ -74,17 +83,19 @@ describe("jobBadge", () => {
 
   it("stays completed when nothing failed, or there were no documents", () => {
     const completed = { text: "completed", style: STATUS_STYLES.completed };
-    expect(jobBadge("completed", docs("updated", "skipped", "removed"))).toEqual(completed);
-    expect(jobBadge("completed", [])).toEqual(completed);
+    expect(jobBadge("completed", counts({ updated: 1, skipped: 1, removed: 1 }))).toEqual(completed);
+    expect(jobBadge("completed", counts())).toEqual(completed);
   });
 
   it("shows the plain status when the outcomes aren't known", () => {
-    expect(jobBadge("completed")).toEqual({ text: "completed", style: STATUS_STYLES.completed });
+    const completed = { text: "completed", style: STATUS_STYLES.completed };
+    expect(jobBadge("completed", null)).toEqual(completed);
+    expect(jobBadge("completed")).toEqual(completed);
   });
 
   it("leaves a job that isn't completed alone, whatever its documents did", () => {
     for (const status of ["pending", "running", "failed", "cancelled"] as const) {
-      expect(jobBadge(status, docs("failed"))).toEqual({ text: status, style: STATUS_STYLES[status] });
+      expect(jobBadge(status, counts({ failed: 1 }))).toEqual({ text: status, style: STATUS_STYLES[status] });
     }
   });
 });
