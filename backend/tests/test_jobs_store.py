@@ -25,14 +25,14 @@ def instance_id(conn: sqlite3.Connection) -> str:
 
 def test_connect_creates_doc_hashes_table(conn: sqlite3.Connection):
     conn.execute(
-        "INSERT INTO doc_hashes (source_type, doc_id, content_hash, updated_at) "
+        "INSERT INTO doc_hashes (instance_id, doc_id, content_hash, updated_at) "
         "VALUES (?, ?, ?, ?)",
         ("obsidian", "note1.md", "hash-abc", "2026-07-20T00:00:00Z"),
     )
     conn.commit()
 
     row = conn.execute(
-        "SELECT source_type, doc_id, content_hash, updated_at FROM doc_hashes "
+        "SELECT instance_id, doc_id, content_hash, updated_at FROM doc_hashes "
         "WHERE doc_id = ?",
         ("note1.md",),
     ).fetchone()
@@ -40,16 +40,16 @@ def test_connect_creates_doc_hashes_table(conn: sqlite3.Connection):
     assert row == ("obsidian", "note1.md", "hash-abc", "2026-07-20T00:00:00Z")
 
 
-def test_doc_hashes_primary_key_is_source_type_and_doc_id(conn: sqlite3.Connection):
+def test_doc_hashes_primary_key_is_instance_id_and_doc_id(conn: sqlite3.Connection):
     conn.execute(
-        "INSERT INTO doc_hashes (source_type, doc_id, content_hash, updated_at) "
+        "INSERT INTO doc_hashes (instance_id, doc_id, content_hash, updated_at) "
         "VALUES ('obsidian', 'note1.md', 'hash-1', 't1')"
     )
     conn.commit()
 
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(
-            "INSERT INTO doc_hashes (source_type, doc_id, content_hash, updated_at) "
+            "INSERT INTO doc_hashes (instance_id, doc_id, content_hash, updated_at) "
             "VALUES ('obsidian', 'note1.md', 'hash-2', 't2')"
         )
 
@@ -98,7 +98,7 @@ def test_connect_is_idempotent_across_repeated_calls(tmp_path):
     connect(str(db_path)).close()
     conn2 = connect(str(db_path))  # must not error re-creating existing tables
     conn2.execute(
-        "INSERT INTO doc_hashes (source_type, doc_id, content_hash, updated_at) "
+        "INSERT INTO doc_hashes (instance_id, doc_id, content_hash, updated_at) "
         "VALUES ('docx', 'a.docx', 'h', 't')"
     )
     conn2.commit()
@@ -134,7 +134,7 @@ def test_hash_store_set_hash_upserts_on_repeated_calls(conn: sqlite3.Connection)
     assert rows[0] == 1  # no duplicate row under the same (source_type, doc_id)
 
 
-def test_hash_store_scopes_get_hash_by_source_type(conn: sqlite3.Connection):
+def test_hash_store_scopes_get_hash_by_instance(conn: sqlite3.Connection):
     store = HashStore(conn)
     store.set_hash("obsidian", "shared-id", "hash-obsidian", "t")
     store.set_hash("docx", "shared-id", "hash-docx", "t")
@@ -158,14 +158,14 @@ def test_hash_store_delete_hash_on_unseen_doc_is_a_no_op(conn: sqlite3.Connectio
     store.delete_hash("obsidian", "never-seen.md")  # must not raise
 
 
-def test_hash_store_doc_ids_for_source_returns_only_that_sources_ids(conn: sqlite3.Connection):
+def test_hash_store_doc_ids_for_instance_returns_only_that_instances_ids(conn: sqlite3.Connection):
     store = HashStore(conn)
     store.set_hash("obsidian", "a.md", "h1", "t")
     store.set_hash("obsidian", "b.md", "h2", "t")
     store.set_hash("docx", "c.docx", "h3", "t")
 
-    assert store.doc_ids_for_source("obsidian") == {"a.md", "b.md"}
-    assert store.doc_ids_for_source("docx") == {"c.docx"}
+    assert store.doc_ids_for_instance("obsidian") == {"a.md", "b.md"}
+    assert store.doc_ids_for_instance("docx") == {"c.docx"}
 
 
 # --- prompt_version/model tracking (ADR-0020, issue #19): extends the same
@@ -446,26 +446,30 @@ def test_job_store_two_jobs_do_not_corrupt_each_others_rows(conn: sqlite3.Connec
     assert hash_store.get_hash("docx", "b.docx") == "hash-b"
 
 
-def test_connect_adds_the_label_column_to_an_existing_database(tmp_path):
-    # v0.1.0 created `doc_hashes` without it, and CREATE TABLE IF NOT EXISTS
-    # leaves such a table alone.
+@pytest.mark.parametrize("label_column", ["", "label TEXT, "], ids=["v0.1.0", "with-label"])
+def test_connect_drops_hash_rows_that_belong_to_no_instance(tmp_path, label_column):
+    # Rows written before #94 can't be attributed to an Instance, and
+    # CREATE TABLE IF NOT EXISTS would leave the old table alone.
     path = str(tmp_path / "old.db")
     old = sqlite3.connect(path)
     old.execute(
         "CREATE TABLE doc_hashes (source_type TEXT NOT NULL, doc_id TEXT NOT NULL, "
         "content_hash TEXT NOT NULL, prompt_version TEXT, model TEXT, updated_at TEXT NOT NULL, "
-        "PRIMARY KEY (source_type, doc_id))"
+        f"{label_column}PRIMARY KEY (source_type, doc_id))"
     )
-    old.execute("INSERT INTO doc_hashes VALUES ('obsidian', 'a', 'h', NULL, NULL, 't0')")
+    old.execute(
+        "INSERT INTO doc_hashes (source_type, doc_id, content_hash, updated_at) "
+        "VALUES ('obsidian', 'a', 'h', 't0')"
+    )
     old.commit()
     old.close()
 
     store = HashStore(connect(path))
 
-    assert store.get_label("obsidian", "a") is None
-    store.set_hash("obsidian", "a", "h2", "t1", label="a.md")
-    assert store.get_label("obsidian", "a") == "a.md"
-    assert HashStore(connect(path)).get_label("obsidian", "a") == "a.md"
+    assert store.doc_ids_for_instance("obsidian") == set()
+    store.set_hash("inst", "a", "h2", "t1", label="a.md")
+    # A later start keeps the new rows.
+    assert HashStore(connect(path)).get_label("inst", "a") == "a.md"
 
 
 def test_an_edge_is_tombstoned_while_its_latest_correction_removed_it():

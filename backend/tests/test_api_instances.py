@@ -231,9 +231,10 @@ def test_delete_instance_removes_job_history_but_never_touches_the_sink():
         _poll_until_terminal(client, job_id)
         assert len(sink.writes) == 1
 
+        deletes_from_the_run = list(sink.deletes)
         client.delete(f"/api/instances/{instance_id}")
 
         jobs_after = client.get("/api/jobs", params={"instance_id": instance_id}).json()
 
     assert jobs_after["total"] == 0
-    assert sink.deletes == []  # catalog-only: no cascade into the sink
+    assert sink.deletes == deletes_from_the_run  # catalog-only: no cascade into the sink

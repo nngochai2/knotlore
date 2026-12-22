@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from app.pipeline.core import Pipeline
 from app.pipeline.sinks.base import SinkAdapter, SinkType
 from app.pipeline.sources.base import SourceAdapter
@@ -23,7 +24,7 @@ class FakeSink:
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         return DeleteReport(deleted_count=0)
 
 

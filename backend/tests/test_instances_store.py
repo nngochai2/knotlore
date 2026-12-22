@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from app.jobs.store import DuplicateInstanceError, InstanceStore, JobStore, connect
+from app.jobs.store import DuplicateInstanceError, HashStore, InstanceStore, JobStore, connect
 from app.pipeline.types import JobResult
 
 
@@ -162,3 +162,17 @@ def test_list_instances_reports_config_id_of_the_most_recent_job(conn: sqlite3.C
 
     assert row is not None
     assert row.last_config_id == "new-config.yml"
+
+
+def test_delete_instance_removes_only_its_own_hash_rows():
+    conn = connect(":memory:")
+    instances, hashes = InstanceStore(conn), HashStore(conn)
+    instances.create_instance("a", "A", "obsidian", "/a", ["neo4j"], "t0")
+    instances.create_instance("b", "B", "obsidian", "/b", ["neo4j"], "t0")
+    hashes.set_hash("a", "doc", "h", "t")
+    hashes.set_hash("b", "doc", "h", "t")
+
+    instances.delete_instance("a")
+
+    assert hashes.doc_ids_for_instance("a") == set()
+    assert hashes.doc_ids_for_instance("b") == {"doc"}

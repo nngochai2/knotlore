@@ -18,6 +18,8 @@ separately in test_neo4j_sink.py.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,7 +66,7 @@ class StatefulGraphSink:
             relationships_written=len(result.relationships),
         )
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         self.delete_calls.append(doc_id)
 
         for key in [k for k, v in self.rels.items() if v["source_doc"] == doc_id and v["origin"] != "curated"]:
@@ -72,7 +74,9 @@ class StatefulGraphSink:
 
         orphans: list[OrphanFlag] = []
         node_ids = [
-            nid for nid, n in self.nodes.items() if n["source_doc"] == doc_id and n["origin"] != "curated"
+            nid
+            for nid, n in self.nodes.items()
+            if n["source_doc"] == doc_id and n["origin"] != "curated" and nid not in keep
         ]
         for nid in node_ids:
             attached_curated = [
@@ -131,6 +135,7 @@ def _run_obsidian(
         config=config,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="obsidian",
     )
     return job_result, sink, source
 
@@ -150,6 +155,7 @@ def _run_docx(
         config=rule_file,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="docx",
     )
     return job_result, sink
 

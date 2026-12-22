@@ -5,6 +5,7 @@ this environment), so these tests inject a recording fake sink via the
 default (the real `Neo4jSink`).
 """
 
+from collections.abc import Collection
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 import cli
+from app.jobs.store import HashStore, InstanceStore, connect
 from app.llm import ollama_client
 from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
 
@@ -28,7 +30,7 @@ class RecordingSink:
         self.writes.append((doc_id, result))
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         self.deletes.append(doc_id)
         return DeleteReport(deleted_count=0)
 
@@ -297,3 +299,37 @@ def test_run_ingest_without_db_does_not_persist_a_hash_table(tmp_path):
     cli.run_ingest(args, sinks={"neo4j": lambda: sink})
 
     assert not (tmp_path / "knotlore.sqlite3").exists()
+
+
+def test_run_ingest_with_db_records_the_run_under_the_matching_instance(tmp_path):
+    vault = _write_vault(tmp_path)
+    config_path = _write_config(tmp_path)
+    db_path = str(tmp_path / "knotlore.sqlite3")
+    conn = connect(db_path)
+    InstanceStore(conn).create_instance("mine", "Mine", "obsidian", str(vault), ["neo4j"], "t0")
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", str(vault), "--sink", "neo4j",
+         "--config", str(config_path), "--db", db_path]
+    )
+
+    assert cli.run_ingest(args, sinks={"neo4j": RecordingSink}) == 0
+
+    assert [i.id for i in InstanceStore(conn).list_instances()] == ["mine"]
+    assert len(HashStore(conn).doc_ids_for_instance("mine")) == 2
+
+
+def test_run_ingest_with_db_creates_the_instance_with_the_ui_name(tmp_path):
+    vault = _write_vault(tmp_path)
+    config_path = _write_config(tmp_path)
+    db_path = str(tmp_path / "knotlore.sqlite3")
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", str(vault), "--sink", "neo4j",
+         "--config", str(config_path), "--db", db_path]
+    )
+
+    assert cli.run_ingest(args, sinks={"neo4j": RecordingSink}) == 0
+
+    conn = connect(db_path)
+    (instance,) = InstanceStore(conn).list_instances()
+    assert instance.name == f"Obsidian vault — {vault.name}"
+    assert len(HashStore(conn).doc_ids_for_instance(instance.id)) == 2

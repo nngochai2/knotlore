@@ -15,7 +15,6 @@ is later run against it), and `runner.instances` (ADR-0025) is the store.
 
 from __future__ import annotations
 
-import os
 import uuid
 
 from fastapi import APIRouter, HTTPException
@@ -24,20 +23,13 @@ from pydantic import BaseModel
 from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
 from app.jobs.runner import JobRunner
-from app.jobs.store import DuplicateInstanceError, InstanceRow, JobStatusValue, now_iso
-
-_SOURCE_LABELS = {
-    "obsidian": "Obsidian vault",
-    "docx": "Documents folder",
-    "azure_devops": "Azure DevOps project",
-}
-
-
-def _auto_name(source_type: str, source_path: str) -> str:
-    label = _SOURCE_LABELS.get(source_type, source_type)
-    base = os.path.basename(source_path.rstrip("/\\")) or source_path
-    return f"{label} — {base}"
-
+from app.jobs.store import (
+    DuplicateInstanceError,
+    InstanceRow,
+    JobStatusValue,
+    auto_instance_name,
+    now_iso,
+)
 
 class CreateInstanceRequest(BaseModel):
     name: str | None = None
@@ -101,7 +93,7 @@ def create_instances_router(
         # A blank/whitespace-only name is treated the same as an omitted
         # one — nothing downstream (the Instances page, a rename prompt)
         # wants to display an instance with an empty label.
-        name = (payload.name or "").strip() or _auto_name(payload.source_type, payload.source_path)
+        name = (payload.name or "").strip() or auto_instance_name(payload.source_type, payload.source_path)
         instance_id = uuid.uuid4().hex
         try:
             instances.create_instance(

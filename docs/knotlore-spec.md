@@ -117,7 +117,7 @@ class SinkAdapter(Protocol):
     sink_type: str  # "neo4j" | "chroma" | "dryrun"
 
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport: ...
-    def delete_non_curated_for_doc(self, doc_id: str) -> int:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         """Remove origin='extracted' AND origin='explicit' elements sourced
         from doc_id, skipping any that are tombstoned as deleted (§6.4).
         Never touches origin='curated'. See §6.1, §6.2, ADR-0009, ADR-0010."""
@@ -216,7 +216,7 @@ Adding new entity/relationship types (or new shared entity types) later is a sch
 ## 6. Behavioral invariants (the rules that keep this sane)
 
 ### 6.1 Incremental by default
-Every job computes `content_hash` per discovered document and compares against SQLite. Unchanged docs are **skipped** and reported as such. Changed docs are re-processed: `delete_non_curated_for_doc` then `write`. A document removed from the source entirely (no longer found by `discover()`) is treated the same way — `delete_non_curated_for_doc` runs against it and its SQLite hash-table row is dropped (see ADR-0008). There is no separate "full re-ingest" button in v1; deleting the SQLite hash table is the escape hatch for a from-scratch rebuild.
+Every job computes `content_hash` per discovered document and compares against SQLite, among the running Instance's own rows (§6.6). Unchanged docs are **skipped** and reported as such. Every other doc is processed: `delete_non_curated_for_doc` then `write`, including one with no hash row, which the graph may already hold. The nodes about to be written again are kept (stripped of their old properties), so other documents' edges into them survive. A document removed from the source entirely (no longer found by `discover()`) is treated the same way — `delete_non_curated_for_doc` runs against it and its SQLite hash-table row is dropped (see ADR-0008). There is no separate "full re-ingest" button in v1; deleting the SQLite hash table is the escape hatch for a from-scratch rebuild.
 
 `delete_non_curated_for_doc` removes both `origin: extracted` **and** `origin: explicit` elements sourced from the doc (e.g. a wikilink removed from a note's body is cleaned up on re-ingestion, not left stale forever — see ADR-0009). `origin: curated` is never touched, and any edge tombstoned per §6.4 is skipped on rewrite rather than recreated. Shared entity nodes are never matched by it, since they have no `source_doc`; they are garbage-collected instead (§6.7).
 
@@ -247,10 +247,10 @@ A `delete` correction is durable across re-ingestion: it acts as a **tombstone**
 Within the backend, all Cypher goes through `db/neo4j_client.py`. Sinks and API modules call it; nothing else in the backend imports the driver. The knowledge MCP server is a separate process that only reads the graph; it has its own single driver module (`knowledge-mcp/knowledge_mcp/graph.py`, every query in a read transaction) and never imports backend or pipeline code (ADR-0028, ADR-0038).
 
 ### 6.6 Instances are a catalog, not a partition
-An **Instance** ([ADR-0025](adr/0025-instance-catalog-concept.md)) is identified by source type + source path + sink(s) only — the rule config is mutable across its history. For Azure DevOps Server, the "source path" is the project URL, **collection + project** (or `fixture:<dir>` for recorded fixtures); the area-path/WIQL filter lives in the source config (ADR-0037). Every job belongs to exactly one instance (`jobs.instance_id`, `NOT NULL`); there is no more anonymous run. Deleting an instance removes only its catalog bookkeeping — name, config link, job history — never the graph/vector data its runs wrote, since nodes/edges carry no `instance_id` tag. See [CONTEXT.md](../CONTEXT.md#instance).
+An **Instance** ([ADR-0025](adr/0025-instance-catalog-concept.md)) is identified by source type + source path + sink(s) only — the rule config is mutable across its history. For Azure DevOps Server, the "source path" is the project URL, **collection + project** (or `fixture:<dir>` for recorded fixtures); the area-path/WIQL filter lives in the source config (ADR-0037). Every job belongs to exactly one instance (`jobs.instance_id`, `NOT NULL`); there is no more anonymous run. Hash rows belong to an instance, so one instance's run never skips or removes another's documents. Deleting an instance removes only its catalog bookkeeping — name, config link, job history, hash rows — never the graph/vector data its runs wrote, since nodes/edges carry no `instance_id` tag. See [CONTEXT.md](../CONTEXT.md#instance).
 
 ### 6.7 Shared nodes are owned by none, and collected when unlinked
-A node of a shared entity type (§5) is written with no `source_doc`/`content_hash`, so no document owns it. At the end of each `delete_non_curated_for_doc` call, every shared node with no relationships left is deleted with a plain `DELETE` (not `DETACH DELETE`), so a node still holding any edge — curated or not — can't be removed. This keeps work item A's links into a file intact when work item B, which links the same file, is re-ingested ([ADR-0036](adr/0036-traceability-types-and-shared-entity-nodes.md)).
+A node of a shared entity type (§5) is written with no `source_doc`/`content_hash`, so no document owns it. At the end of each `delete_non_curated_for_doc` call, every shared node that the call left with no relationships is deleted with a plain `DELETE` (not `DETACH DELETE`), so a node still holding any edge — curated or not — can't be removed. This keeps work item A's links into a file intact when work item B, which links the same file, is re-ingested ([ADR-0036](adr/0036-traceability-types-and-shared-entity-nodes.md)).
 
 ### 6.8 Both link sources are kept
 When a TFVC changeset and an attached diff both link a work item to files, **both** links are written, each with its own `via`. Knowledge MCP tools return the union and show where each link came from; a disagreement between delivered and checked-in scope is information, not noise (ADR-0035).

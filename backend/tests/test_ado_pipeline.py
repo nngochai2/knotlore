@@ -15,6 +15,8 @@ test_neo4j_sink.py):
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,10 +61,10 @@ class OwnershipGraph:
             self.rels[(r.from_id, r.type, r.to_id)] = {"owner": doc_id, **r.properties}
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         before = len(self.nodes) + len(self.rels)
         self.rels = {k: v for k, v in self.rels.items() if v["owner"] != doc_id}
-        owned = {n for n, props in self.nodes.items() if props["owner"] == doc_id}
+        owned = {n for n, props in self.nodes.items() if props["owner"] == doc_id and n not in keep}
         self.rels = {k: v for k, v in self.rels.items() if k[0] not in owned and k[2] not in owned}
         for n in owned:
             del self.nodes[n]
@@ -93,6 +95,7 @@ def run(source_path: str, graph: OwnershipGraph, store: HashStore, adapter: Azur
         CONFIG,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="azure_devops",
     )
 
 

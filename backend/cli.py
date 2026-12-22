@@ -9,8 +9,9 @@
 `--db` is optional: omitting it runs a one-shot full ingest with no
 hash-skip, no doc-removal cleanup, and no SQLite side effects (the same
 shape a `preview` run wants — see `Pipeline.run`'s docstring). Passing it
-enables incremental re-ingestion (spec §6.1-§6.3) against that SQLite file
-(created if missing; `:memory:` also works, though it's only useful for
+enables incremental re-ingestion (spec §6.1-§6.3) against that SQLite file,
+recorded under the Instance for this source, path and sinks (ADR-0025). The
+file is created if missing; `:memory:` also works, though it's only useful for
 in-process callers since the CLI process doesn't outlive the command).
 """
 
@@ -20,7 +21,7 @@ import argparse
 import sys
 from typing import Any, Callable
 
-from app.jobs.store import CorrectionStore, HashStore, connect
+from app.jobs.store import CorrectionStore, HashStore, InstanceStore, connect, now_iso
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
@@ -62,6 +63,12 @@ def run_ingest(
 
     conn = connect(args.db) if args.db else None
     store = HashStore(conn) if conn else None
+    # The same Instance the UI would use for this source and these sinks.
+    instance_id = (
+        InstanceStore(conn).get_or_create_instance(args.source, args.path, args.sink, now_iso())
+        if conn
+        else None
+    )
 
     def progress(doc_id: str, fraction: float) -> None:
         print(f"[{fraction:5.0%}] {doc_id}")
@@ -75,6 +82,7 @@ def run_ingest(
         store=store,
         extraction_version=EXTRACTION_VERSION[args.source](config),
         tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
+        instance_id=instance_id,
     )
 
     failed = [s for s in result.doc_statuses if s.outcome == "failed"]

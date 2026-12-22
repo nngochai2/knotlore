@@ -22,6 +22,8 @@ from __future__ import annotations
 import importlib
 import json
 import re
+import threading
+from collections.abc import Collection
 from datetime import UTC, datetime
 from itertools import groupby
 from typing import Any, Callable, Protocol, Sequence, TypeVar
@@ -31,6 +33,13 @@ from app.pipeline.sinks.base import SinkType
 from app.pipeline.types import DeleteReport, Entity, ExtractionResult, OrphanFlag, Relationship, SinkReport
 
 _T = TypeVar("_T")
+
+# Held for each document's write and each cleanup. A write is several
+# auto-commit queries, and jobs run concurrently: a cleanup landing between
+# them could collect a shared node whose edge isn't written yet, which the
+# relationship query would then MERGE back with no label or properties. Covers
+# this process only, not `cli.py` run beside the server.
+_GRAPH_LOCK = threading.Lock()
 
 
 class _SessionLike(Protocol):
@@ -219,7 +228,7 @@ class Neo4jSink:
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
         now = datetime.now(UTC).isoformat()
 
-        with self._session() as session:
+        with _GRAPH_LOCK, self._session() as session:
             nodes_written = _write_grouped_by_type(
                 session,
                 result.entities,
@@ -271,8 +280,23 @@ class Neo4jSink:
         )
         return tuple(record["edge_id"] for record in cleared)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
-        with self._session() as session:
+    def delete_non_curated_for_doc(
+        self, doc_id: str, *, keep: Collection[str] = ()
+    ) -> DeleteReport:
+        with _GRAPH_LOCK, self._session() as session:
+            # The shared nodes this cleanup may leave unlinked, read before
+            # any edge goes. Those about to be written again are not
+            # candidates.
+            candidates: list[str] = []
+            for label in _SHARED_ENTITY_LABELS:
+                found = session.run(
+                    f"MATCH (n:{label})-[r]-(m) "
+                    "WHERE r.source_doc = $doc_id OR m.source_doc = $doc_id "
+                    "RETURN collect(DISTINCT n.id) AS ids",
+                    doc_id=doc_id,
+                ).single()
+                candidates.extend(i for i in (found["ids"] if found else []) if i not in keep)
+
             # Directed match: every relationship this sink writes is created
             # directed (MERGE (src)-[r:TYPE]->(tgt)), so an undirected
             # pattern here would match — and DELETE — each one twice.
@@ -328,26 +352,45 @@ class Neo4jSink:
                 "MATCH (n {source_doc: $doc_id}) "
                 "WHERE n.origin <> 'curated' "
                 "  AND NOT EXISTS { MATCH (n)-[cr]-() WHERE cr.origin = 'curated' } "
+                "  AND NOT n.id IN $keep "
                 "DETACH DELETE n "
                 "RETURN count(n) AS c",
                 doc_id=doc_id,
+                keep=list(keep),
             ).single()
+
+            # A node about to be written again isn't deleted: DETACH DELETE
+            # would take other documents' edges into it too, and they aren't
+            # rewritten. The write only adds properties, so clear the last
+            # write's here.
+            if keep:
+                session.run(
+                    "MATCH (n {source_doc: $doc_id}) "
+                    "WHERE n.origin <> 'curated' AND n.id IN $keep "
+                    "SET n = n {.id, .name, .origin, .source_doc, .created_at, .unbacked}",
+                    doc_id=doc_id,
+                    keep=list(keep),
+                )
 
             # Shared nodes are never matched by the source_doc-keyed delete
             # above (they carry no source_doc), so they'd otherwise live
-            # forever. Once this doc's edges are gone, any shared node with
-            # no relationships left at all is unreachable -- delete it. A
+            # forever. Once this doc's edges are gone, any of them with no
+            # relationships left at all is unreachable -- delete it. Only the
+            # candidates: a sweep of every shared node would also take one
+            # that a job running alongside has written and not yet linked. A
             # plain DELETE (not DETACH) is deliberate: it can only succeed
             # on a node with zero relationships, curated ones included.
             gc_count = 0
-            for label in _SHARED_ENTITY_LABELS:
-                gc_result = session.run(
-                    f"MATCH (n:{label}) "
-                    "WHERE NOT EXISTS { MATCH (n)--() } "
-                    "DELETE n "
-                    "RETURN count(n) AS c"
-                ).single()
-                gc_count += int(gc_result["c"]) if gc_result else 0
+            if candidates:
+                for label in _SHARED_ENTITY_LABELS:
+                    gc_result = session.run(
+                        f"MATCH (n:{label}) "
+                        "WHERE n.id IN $ids AND NOT EXISTS { MATCH (n)--() } "
+                        "DELETE n "
+                        "RETURN count(n) AS c",
+                        ids=candidates,
+                    ).single()
+                    gc_count += int(gc_result["c"]) if gc_result else 0
 
         rel_count = rel_result["c"] if rel_result else 0
         node_count = node_result["c"] if node_result else 0

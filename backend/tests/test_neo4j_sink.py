@@ -175,9 +175,7 @@ def test_delete_non_curated_for_doc_excludes_curated_origin():
 
     queries = driver.session_obj.queries
     assert any("origin" in cypher and "curated" in cypher for cypher, _ in queries)
-    # Every doc-scoped query binds doc_id. The shared-node GC (ADR-0036) is
-    # deliberately global -- an unlinked shared node is garbage whichever
-    # doc's cleanup unlinked it -- so it's the one query without it.
+    # Every doc-scoped query binds doc_id.
     doc_scoped = [params for cypher, params in queries if "source_doc" in cypher]
     assert doc_scoped and all(params.get("doc_id") == "doc1" for params in doc_scoped)
 
@@ -251,7 +249,7 @@ def test_delete_non_curated_for_doc_returns_a_delete_report():
 def test_delete_non_curated_for_doc_counts_deleted_relationships_and_nodes():
     rel_result = FakeResult(record={"c": 2})
     node_result = FakeResult(record={"c": 1})
-    driver = FakeDriver(run_results=[rel_result, FakeResult(), node_result])
+    driver = FakeDriver(run_results=[FakeResult(), rel_result, FakeResult(), node_result])
     sink = Neo4jSink(driver=driver)
 
     report = sink.delete_non_curated_for_doc("doc1")
@@ -281,7 +279,12 @@ def test_delete_non_curated_for_doc_runs_an_orphan_detection_query():
 
 def test_delete_non_curated_for_doc_surfaces_orphan_flags_from_the_query():
     orphan_result = FakeResult(records=[{"edge_id": "4:abc:1"}, {"edge_id": "4:abc:2"}])
-    driver = FakeDriver(run_results=[FakeResult(record={"c": 0}), orphan_result, FakeResult(record={"c": 0})])
+    driver = FakeDriver(run_results=[
+            FakeResult(),
+            FakeResult(record={"c": 0}),
+            orphan_result,
+            FakeResult(record={"c": 0}),
+        ])
     sink = Neo4jSink(driver=driver)
 
     report = sink.delete_non_curated_for_doc("doc1")
@@ -355,6 +358,7 @@ def test_owned_entity_still_carries_its_document_next_to_a_shared_one():
 def test_delete_non_curated_for_doc_garbage_collects_unlinked_shared_nodes():
     driver = FakeDriver(
         run_results=[
+            FakeResult(record={"ids": ["f1"]}),
             FakeResult(record={"c": 2}),
             FakeResult(),
             FakeResult(record={"c": 1}),
@@ -366,9 +370,12 @@ def test_delete_non_curated_for_doc_garbage_collects_unlinked_shared_nodes():
     report = sink.delete_non_curated_for_doc("wi:1")
 
     queries = driver.session_obj.queries
-    gc_idx, gc_query = next(
-        (i, cypher) for i, (cypher, _) in enumerate(queries) if "SOURCE_FILE" in cypher
+    gc_idx, (gc_query, gc_params) = next(
+        (i, query)
+        for i, query in enumerate(queries)
+        if "SOURCE_FILE" in query[0] and "DELETE n" in query[0]
     )
+    assert gc_params == {"ids": ["f1"]}
     assert "NOT EXISTS" in gc_query and "DELETE n" in gc_query
     assert "DETACH" not in gc_query  # only nodes with no relationships at all
     # Runs last: only once this doc's edges are gone can a shared node
