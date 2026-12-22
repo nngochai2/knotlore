@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { completedSummary, docLabel } from "@/lib/job-status";
+import { completedSummary, docLabel, jobBadge, STATUS_STYLES } from "@/lib/job-status";
 
 const doc = {
   doc_id: "7047ac7c6991f752",
@@ -24,10 +24,10 @@ describe("docLabel", () => {
   });
 });
 
-describe("completedSummary", () => {
-  const docs = (...outcomes: ("updated" | "skipped" | "removed" | "failed")[]) =>
-    outcomes.map((outcome, i) => ({ ...doc, doc_id: String(i), outcome }));
+const docs = (...outcomes: ("updated" | "skipped" | "removed" | "failed")[]) =>
+  outcomes.map((outcome, i) => ({ ...doc, doc_id: String(i), outcome }));
 
+describe("completedSummary", () => {
   it("is a failure when every document failed", () => {
     expect(completedSummary(docs("failed", "failed"))).toEqual({
       tone: "failed",
@@ -54,5 +54,37 @@ describe("completedSummary", () => {
 
   it("says so when the job touched no document", () => {
     expect(completedSummary([])).toEqual({ tone: "ok", counts: "no changes", failed: null });
+  });
+});
+
+describe("jobBadge", () => {
+  it("is styled as a failure when every document failed", () => {
+    expect(jobBadge("completed", docs("failed", "failed"))).toEqual({
+      text: "all failed",
+      style: STATUS_STYLES.failed,
+    });
+  });
+
+  it("is a warning when only some documents failed", () => {
+    expect(jobBadge("completed", docs("updated", "failed"))).toEqual({
+      text: "some failed",
+      style: "bg-[var(--warn-soft)] text-[var(--warn)]",
+    });
+  });
+
+  it("stays completed when nothing failed, or there were no documents", () => {
+    const completed = { text: "completed", style: STATUS_STYLES.completed };
+    expect(jobBadge("completed", docs("updated", "skipped", "removed"))).toEqual(completed);
+    expect(jobBadge("completed", [])).toEqual(completed);
+  });
+
+  it("shows the plain status when the outcomes aren't known", () => {
+    expect(jobBadge("completed")).toEqual({ text: "completed", style: STATUS_STYLES.completed });
+  });
+
+  it("leaves a job that isn't completed alone, whatever its documents did", () => {
+    for (const status of ["pending", "running", "failed", "cancelled"] as const) {
+      expect(jobBadge(status, docs("failed"))).toEqual({ text: status, style: STATUS_STYLES[status] });
+    }
   });
 });
