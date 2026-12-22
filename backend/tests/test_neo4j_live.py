@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from threading import Thread
 from typing import Any
 
 import pytest
@@ -127,3 +130,42 @@ def test_cleanup_before_a_rewrite_collects_only_the_files_the_document_dropped()
 
     assert _node("kept") is not None
     assert _node("dropped") is None
+
+
+class _CollectingMidWrite:
+    """A driver whose session starts another job's cleanup between the node
+    query and the first relationship query of a write."""
+
+    def __init__(self, cleanup: Thread) -> None:
+        self._cleanup = cleanup
+
+    @contextmanager
+    def session(self) -> Iterator[Any]:
+        with get_driver().session() as session:
+            run, cleanup = session.run, self._cleanup
+
+            def run_after_cleanup(cypher: str, **params: Any) -> Any:
+                if "MERGE (src" in cypher and cleanup.ident is None:
+                    cleanup.start()
+                    # Long enough to finish, unless it waits for this write.
+                    cleanup.join(timeout=2)
+                return run(cypher, **params)
+
+            session.run = run_after_cleanup  # type: ignore[method-assign]
+            yield session
+
+
+def test_a_cleanup_running_alongside_a_write_cannot_take_its_shared_node() -> None:
+    # "old" holds the only other edge into the file, so its removal collects
+    # it. The write's own edge isn't there yet between its two queries.
+    Neo4jSink().write("old", _issue_doc("old", "i0", ["f"]))
+    cleanup = Thread(target=Neo4jSink().delete_non_curated_for_doc, args=("old",))
+
+    Neo4jSink(driver=_CollectingMidWrite(cleanup)).write("wi1", _issue_doc("wi1", "i1", ["f"]))
+    cleanup.join(timeout=10)
+
+    assert not cleanup.is_alive()
+    assert _node("i0") is None  # the cleanup did run
+    with get_driver().session() as session:
+        row = session.run("MATCH (n {id: 'f'}) RETURN labels(n) AS labels, n.path AS path").single()
+    assert row is not None and (row["labels"], row["path"]) == (["SOURCE_FILE"], "f")

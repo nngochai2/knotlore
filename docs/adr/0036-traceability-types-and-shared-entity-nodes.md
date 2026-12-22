@@ -33,7 +33,7 @@ Changesets never change after check-in, so re-ingestion skips them via the conte
 **Shared entity types.** `kg-schema` declares `shared_entity_types` (v1.2.0: `SOURCE_FILE` only). A shared node:
 - is written with **no `source_doc` and no `content_hash`**. These two mandatory properties are marked `absent_for_shared_entity_types`. Writing them as `null` also strips any owner a pre-1.2.0 write left behind.
 - is therefore **never matched** by `delete_non_curated_for_doc`'s owned-node delete.
-- is **garbage-collected** at the end of each `delete_non_curated_for_doc` call, once it has no relationships left (since #94, only a node that call unlinked: a sweep of every shared node also took ones that a job running alongside had written and not yet linked). This is a plain `DELETE`, not `DETACH`, so a node holding up any edge, curated or not, can't be removed.
+- is **garbage-collected** at the end of each `delete_non_curated_for_doc` call, once it has no relationships left (since #94, only a node that call unlinked: a sweep of every shared node also took ones that a job running alongside had written and not yet linked; a lock in the sink also keeps a document's write and any cleanup from overlapping, within one process). This is a plain `DELETE`, not `DETACH`, so a node holding up any edge, curated or not, can't be removed.
 
 Edges into a shared node are still owned by the document that wrote them, exactly as before.
 

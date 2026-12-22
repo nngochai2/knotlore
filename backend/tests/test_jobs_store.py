@@ -470,3 +470,15 @@ def test_connect_drops_hash_rows_that_belong_to_no_instance(tmp_path, label_colu
     store.set_hash("inst", "a", "h2", "t1", label="a.md")
     # A later start keeps the new rows.
     assert HashStore(connect(path)).get_label("inst", "a") == "a.md"
+
+
+def test_an_edge_is_tombstoned_while_its_latest_correction_removed_it():
+    corrections = CorrectionStore(connect(":memory:"))
+
+    corrections.log("delete", "USES", "a", "b", None, "t1")
+    corrections.log("retype", "USES", "c", "d", "cs-1", "t2")
+    corrections.log("delete", "USES", "e", "f", None, "t3")
+    corrections.log("create", "USES", "e", "f", None, "t4")
+    corrections.log("create", "USES", "g", "h", None, "t5")
+
+    assert corrections.tombstoned_edges() == {("a", "USES", "b"), ("c", "USES", "d")}

@@ -22,6 +22,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+import threading
 from collections.abc import Collection
 from datetime import UTC, datetime
 from itertools import groupby
@@ -32,6 +33,13 @@ from app.pipeline.sinks.base import SinkType
 from app.pipeline.types import DeleteReport, Entity, ExtractionResult, OrphanFlag, Relationship, SinkReport
 
 _T = TypeVar("_T")
+
+# Held for each document's write and each cleanup. A write is several
+# auto-commit queries, and jobs run concurrently: a cleanup landing between
+# them could collect a shared node whose edge isn't written yet, which the
+# relationship query would then MERGE back with no label or properties. Covers
+# this process only, not `cli.py` run beside the server.
+_GRAPH_LOCK = threading.Lock()
 
 
 class _SessionLike(Protocol):
@@ -220,7 +228,7 @@ class Neo4jSink:
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
         now = datetime.now(UTC).isoformat()
 
-        with self._session() as session:
+        with _GRAPH_LOCK, self._session() as session:
             nodes_written = _write_grouped_by_type(
                 session,
                 result.entities,
@@ -275,7 +283,7 @@ class Neo4jSink:
     def delete_non_curated_for_doc(
         self, doc_id: str, *, keep: Collection[str] = ()
     ) -> DeleteReport:
-        with self._session() as session:
+        with _GRAPH_LOCK, self._session() as session:
             # The shared nodes this cleanup may leave unlinked, read before
             # any edge goes. Those about to be written again are not
             # candidates.
