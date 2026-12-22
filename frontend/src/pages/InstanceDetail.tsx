@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StatusBadge } from "@/components/status-badge";
+import { outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
 
 const JOB_HISTORY_LIMIT = 50;
@@ -163,7 +164,7 @@ export function InstanceDetail() {
                 <td className="py-1.5 font-mono text-xs">{job.id.slice(0, 8)}</td>
                 <td className="py-1.5">{new Date(job.created_at).toLocaleString()}</td>
                 <td className="py-1.5">
-                  <StatusBadge status={job.status} docs={job.doc_statuses} />
+                  <StatusBadge status={job.status} outcomes={outcomeCounts(job.doc_statuses)} />
                 </td>
                 <td className="py-1.5 text-[var(--ink-muted)]">{jobDetail(job)}</td>
               </tr>

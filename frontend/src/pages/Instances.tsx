@@ -79,7 +79,9 @@ export function Instances() {
                 {instance.job_count} run{instance.job_count === 1 ? "" : "s"}
               </div>
               <div className="text-right text-xs text-[var(--ink-muted)]">
-                {instance.last_status && <StatusBadge status={instance.last_status} />}
+                {instance.last_status && (
+                  <StatusBadge status={instance.last_status} outcomes={instance.last_job_outcomes} />
+                )}
                 <br />
                 {instance.last_run_at ? new Date(instance.last_run_at).toLocaleString() : "—"}
               </div>
