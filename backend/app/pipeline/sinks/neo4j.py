@@ -276,6 +276,19 @@ class Neo4jSink:
         self, doc_id: str, *, keep: Collection[str] = ()
     ) -> DeleteReport:
         with self._session() as session:
+            # The shared nodes this cleanup may leave unlinked, read before
+            # any edge goes. Those about to be written again are not
+            # candidates.
+            candidates: list[str] = []
+            for label in _SHARED_ENTITY_LABELS:
+                found = session.run(
+                    f"MATCH (n:{label})-[r]-(m) "
+                    "WHERE r.source_doc = $doc_id OR m.source_doc = $doc_id "
+                    "RETURN collect(DISTINCT n.id) AS ids",
+                    doc_id=doc_id,
+                ).single()
+                candidates.extend(i for i in (found["ids"] if found else []) if i not in keep)
+
             # Directed match: every relationship this sink writes is created
             # directed (MERGE (src)-[r:TYPE]->(tgt)), so an undirected
             # pattern here would match — and DELETE — each one twice.
@@ -353,19 +366,23 @@ class Neo4jSink:
 
             # Shared nodes are never matched by the source_doc-keyed delete
             # above (they carry no source_doc), so they'd otherwise live
-            # forever. Once this doc's edges are gone, any shared node with
-            # no relationships left at all is unreachable -- delete it. A
+            # forever. Once this doc's edges are gone, any of them with no
+            # relationships left at all is unreachable -- delete it. Only the
+            # candidates: a sweep of every shared node would also take one
+            # that a job running alongside has written and not yet linked. A
             # plain DELETE (not DETACH) is deliberate: it can only succeed
             # on a node with zero relationships, curated ones included.
             gc_count = 0
-            for label in _SHARED_ENTITY_LABELS:
-                gc_result = session.run(
-                    f"MATCH (n:{label}) "
-                    "WHERE NOT EXISTS { MATCH (n)--() } "
-                    "DELETE n "
-                    "RETURN count(n) AS c"
-                ).single()
-                gc_count += int(gc_result["c"]) if gc_result else 0
+            if candidates:
+                for label in _SHARED_ENTITY_LABELS:
+                    gc_result = session.run(
+                        f"MATCH (n:{label}) "
+                        "WHERE n.id IN $ids AND NOT EXISTS { MATCH (n)--() } "
+                        "DELETE n "
+                        "RETURN count(n) AS c",
+                        ids=candidates,
+                    ).single()
+                    gc_count += int(gc_result["c"]) if gc_result else 0
 
         rel_count = rel_result["c"] if rel_result else 0
         node_count = node_result["c"] if node_result else 0

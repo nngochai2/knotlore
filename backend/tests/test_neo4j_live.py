@@ -106,3 +106,24 @@ def test_a_curated_edge_keeps_a_shared_file_alive() -> None:
 
     assert _node("i1") is None
     assert _node("f") is not None
+
+
+def test_cleanup_leaves_a_shared_node_it_did_not_unlink() -> None:
+    # A file with no edge yet is what another job's write looks like between
+    # its node query and its relationship query: jobs run concurrently.
+    file = Entity(id="f", type="SOURCE_FILE", name="f", origin="explicit")
+    Neo4jSink().write("other", ExtractionResult(doc_id="other", content_hash="h", entities=[file]))
+
+    Neo4jSink().delete_non_curated_for_doc("unrelated")
+
+    assert _node("f") is not None
+
+
+def test_cleanup_before_a_rewrite_collects_only_the_files_the_document_dropped() -> None:
+    sink = Neo4jSink()
+    sink.write("wi1", _issue_doc("wi1", "i1", ["kept", "dropped"]))
+
+    sink.delete_non_curated_for_doc("wi1", keep=["i1", "kept"])
+
+    assert _node("kept") is not None
+    assert _node("dropped") is None
