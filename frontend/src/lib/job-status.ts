@@ -42,3 +42,13 @@ export function completedSummary(docs: DocStatus[]): CompletedSummary {
     failed: failed === 0 ? null : `${failed} failed`,
   };
 }
+
+/** A job's badge. A completed job with failures says so in words, not by
+ * colour alone, by the same tones as the completed-job header. Without the
+ * documents it shows the plain status. */
+export function jobBadge(status: JobStatus, docs: DocStatus[] = []): { text: string; style: string } {
+  const tone = status === "completed" ? completedSummary(docs).tone : "ok";
+  if (tone === "failed") return { text: "all failed", style: STATUS_STYLES.failed };
+  if (tone === "partial") return { text: "some failed", style: "bg-[var(--warn-soft)] text-[var(--warn)]" };
+  return { text: status, style: STATUS_STYLES[status] };
+}

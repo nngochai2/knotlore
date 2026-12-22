@@ -163,7 +163,7 @@ export function InstanceDetail() {
                 <td className="py-1.5 font-mono text-xs">{job.id.slice(0, 8)}</td>
                 <td className="py-1.5">{new Date(job.created_at).toLocaleString()}</td>
                 <td className="py-1.5">
-                  <StatusBadge status={job.status} />
+                  <StatusBadge status={job.status} docs={job.doc_statuses} />
                 </td>
                 <td className="py-1.5 text-[var(--ink-muted)]">{jobDetail(job)}</td>
               </tr>
