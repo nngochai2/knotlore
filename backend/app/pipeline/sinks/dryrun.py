@@ -8,6 +8,8 @@ sink exists to satisfy.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from app.pipeline.sinks.base import SinkType
 from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
 
@@ -26,7 +28,7 @@ class DryRunSink:
             relationships_written=len(result.relationships),
         )
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         # A preview run never writes anything real, so there is nothing a
         # changed/removed doc could need cleaned up here either -- always
         # a no-op, matching Pipeline.run's `store=None` shape (no previous

@@ -22,6 +22,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+from collections.abc import Collection
 from datetime import UTC, datetime
 from itertools import groupby
 from typing import Any, Callable, Protocol, Sequence, TypeVar
@@ -271,7 +272,9 @@ class Neo4jSink:
         )
         return tuple(record["edge_id"] for record in cleared)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(
+        self, doc_id: str, *, keep: Collection[str] = ()
+    ) -> DeleteReport:
         with self._session() as session:
             # Directed match: every relationship this sink writes is created
             # directed (MERGE (src)-[r:TYPE]->(tgt)), so an undirected
@@ -328,10 +331,25 @@ class Neo4jSink:
                 "MATCH (n {source_doc: $doc_id}) "
                 "WHERE n.origin <> 'curated' "
                 "  AND NOT EXISTS { MATCH (n)-[cr]-() WHERE cr.origin = 'curated' } "
+                "  AND NOT n.id IN $keep "
                 "DETACH DELETE n "
                 "RETURN count(n) AS c",
                 doc_id=doc_id,
+                keep=list(keep),
             ).single()
+
+            # A node about to be written again isn't deleted: DETACH DELETE
+            # would take other documents' edges into it too, and they aren't
+            # rewritten. The write only adds properties, so clear the last
+            # write's here.
+            if keep:
+                session.run(
+                    "MATCH (n {source_doc: $doc_id}) "
+                    "WHERE n.origin <> 'curated' AND n.id IN $keep "
+                    "SET n = n {.id, .name, .origin, .source_doc, .created_at, .unbacked}",
+                    doc_id=doc_id,
+                    keep=list(keep),
+                )
 
             # Shared nodes are never matched by the source_doc-keyed delete
             # above (they carry no source_doc), so they'd otherwise live

@@ -7,6 +7,7 @@ Fixture set (spec §11): one plain-prose docx, one with a requirements
 table, one that intentionally triggers zero extractions.
 """
 
+from collections.abc import Collection
 from pathlib import Path
 
 from app.pipeline.core import Pipeline
@@ -29,7 +30,7 @@ class RecordingSink:
         self.results[doc_id] = result
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         return DeleteReport(deleted_count=0)
 
 

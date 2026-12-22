@@ -81,8 +81,8 @@ class JobRunner:
         immediately with the new `job_id` — callers observe progress via
         `JobStore`/`GET /jobs/{id}`, not by awaiting this call.
 
-        `instance_id` (ADR-0025) is recorded on the job row but not itself
-        resolved here — the Jobs API looks it up via `InstanceStore` first
+        `instance_id` (ADR-0025) is recorded on the job row and keys the run's
+        hash rows, but isn't resolved here — the Jobs API looks it up via `InstanceStore` first
         and passes its `source_type`/`source_path`/`sink_types` through, so
         this method (and its tests) stay about run mechanics, not instance
         bookkeeping.
@@ -99,7 +99,15 @@ class JobRunner:
         cancel_event = threading.Event()
         self._cancel_events[job_id] = cancel_event
         task = asyncio.create_task(
-            self._run(job_id, source_type, source_path, sink_types, config_path or config_id, cancel_event)
+            self._run(
+                job_id,
+                instance_id,
+                source_type,
+                source_path,
+                sink_types,
+                config_path or config_id,
+                cancel_event,
+            )
         )
         self._tasks[job_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(job_id, None))
@@ -119,6 +127,7 @@ class JobRunner:
     async def _run(
         self,
         job_id: str,
+        instance_id: str,
         source_type: str,
         source_path: str,
         sink_types: list[str],
@@ -154,6 +163,7 @@ class JobRunner:
                 should_cancel=cancel_event.is_set,
                 extraction_version=extraction_version,
                 tombstones=self._corrections.tombstoned_edges,
+                instance_id=instance_id,
             )
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())

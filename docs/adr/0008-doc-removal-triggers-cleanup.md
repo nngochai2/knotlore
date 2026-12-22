@@ -12,3 +12,8 @@ Spec §6.1's incremental logic only covers documents that changed content_hash: 
 ## Consequences
 - `JobResult` needs a `removed` doc-status alongside `skipped | updated | failed`, so the Ingest results table (§9) can surface it.
 - This is genuinely new behavior beyond what NAA does — not a lift, a fix.
+
+## Amendment (2026-12-22, #94)
+A document is removed only within its own Instance: the previously-seen set is the running [Instance](0025-instance-catalog-concept.md)'s hash rows, not every row for the source type.
+
+Cleanup also runs before writing any document with no hash row for its Instance, because the graph may already hold it. Before a rewrite, cleanup keeps the nodes about to be written again and clears their old properties: deleting them would also delete other documents' edges into them, and those documents, unchanged, would not write them back. A removed document's nodes are still deleted.

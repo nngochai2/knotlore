@@ -1,3 +1,4 @@
+from collections.abc import Collection
 import pytest
 
 from app.jobs.store import HashStore, connect
@@ -59,7 +60,7 @@ class RecordingSink:
         self.writes.append((doc_id, result))
         return SinkReport(sink_type=self.sink_type, resolved_orphans=self._resolved)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         self.deletes.append(doc_id)
         return DeleteReport(deleted_count=0, orphans=self._orphans_by_doc.get(doc_id, ()))
 
@@ -181,6 +182,7 @@ def test_run_with_a_store_processes_a_never_before_seen_doc_as_updated_and_recor
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["updated"]
@@ -199,6 +201,7 @@ def test_run_with_a_store_skips_an_unchanged_doc_with_zero_loads_and_zero_writes
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["skipped"]
@@ -221,6 +224,7 @@ def test_run_with_a_store_only_reprocesses_the_doc_whose_hash_changed(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     outcomes = {s.doc_id: s.outcome for s in result.doc_statuses}
@@ -242,15 +246,16 @@ def test_run_with_a_store_deletes_non_curated_before_writing_a_changed_doc(store
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert sink.deletes == ["a"]
     assert [doc_id for doc_id, _ in sink.writes] == ["a"]
 
 
-def test_run_with_a_store_does_not_delete_or_write_for_a_brand_new_doc(store):
-    # There's nothing previously written for a doc store has never seen --
-    # delete_non_curated_for_doc would be a wasted no-op call at best.
+def test_run_with_a_store_deletes_before_writing_a_doc_it_has_no_hash_for(store):
+    # The graph may still hold it: an upgraded database has no hash rows for
+    # its Instances (#94).
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -261,10 +266,23 @@ def test_run_with_a_store_does_not_delete_or_write_for_a_brand_new_doc(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
-    assert sink.deletes == []
+    assert sink.deletes == ["a"]
     assert [doc_id for doc_id, _ in sink.writes] == ["a"]
+
+
+def test_run_with_a_store_needs_the_instance_its_hash_rows_belong_to(store):
+    with pytest.raises(ValueError, match="instance_id"):
+        Pipeline().run(
+            source=ScriptedSource([]),
+            source_path="./vault",
+            sinks=[],
+            config=None,
+            progress=lambda doc_id, fraction: None,
+            store=store,
+        )
 
 
 def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as_removed(store):
@@ -279,6 +297,7 @@ def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["removed"]
@@ -298,6 +317,7 @@ def test_run_with_a_store_removal_cleanup_runs_against_every_sink(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert sink1.deletes == ["gone"]
@@ -317,6 +337,7 @@ def test_run_with_a_store_leaves_hashes_for_docs_that_are_still_present(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert store.get_hash("fake", "a") == "hash-a"
@@ -336,6 +357,7 @@ def test_run_with_a_store_collects_orphan_flags_raised_by_a_sinks_delete(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert result.orphans == [orphan]
@@ -354,6 +376,7 @@ def test_run_with_a_store_collects_orphan_flags_raised_by_doc_removal(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert result.orphans == [orphan]
@@ -379,6 +402,7 @@ def test_run_with_no_extraction_version_behaves_like_content_hash_alone(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["skipped"]
@@ -396,6 +420,7 @@ def test_run_reprocesses_an_unchanged_doc_when_seen_for_the_first_time_with_a_ve
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="1", model="llama3.1"),
     )
 
@@ -419,6 +444,7 @@ def test_run_skips_an_unchanged_doc_when_prompt_version_and_model_also_match(sto
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="1", model="llama3.1"),
     )
 
@@ -440,6 +466,7 @@ def test_run_reprocesses_an_unchanged_doc_when_prompt_version_bumped(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="2", model="llama3.1"),
     )
 
@@ -463,6 +490,7 @@ def test_run_reprocesses_an_unchanged_doc_when_model_changed(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="1", model="llama3.2"),
     )
 
@@ -488,6 +516,7 @@ def test_run_curated_edges_survive_a_version_triggered_reextraction(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="2", model="llama3.1"),
     )
 
@@ -506,6 +535,7 @@ def test_run_does_not_persist_extraction_version_when_a_doc_fails(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="1", model="llama3.1"),
     )
 
@@ -565,6 +595,7 @@ def test_run_does_not_persist_extraction_version_for_a_degraded_doc(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=ExtractionVersion(prompt_version="1", model="llama3.1"),
     )
 
@@ -592,6 +623,7 @@ def test_run_retries_a_previously_degraded_doc_even_with_unchanged_content_and_v
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=version,
     )
     assert len(sink.writes) == 1
@@ -606,6 +638,7 @@ def test_run_retries_a_previously_degraded_doc_even_with_unchanged_content_and_v
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         extraction_version=version,
     )
 
@@ -682,6 +715,7 @@ def test_run_with_a_store_honors_should_cancel_before_removal_cleanup(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
         should_cancel=lambda: True,
     )
 
@@ -718,6 +752,7 @@ def test_run_with_a_store_does_not_persist_a_hash_when_a_doc_fails(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["failed"]
@@ -743,6 +778,7 @@ def _run(docs: list[SourceDoc], store: HashStore) -> list[tuple[str, str, str | 
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
     return [(s.doc_id, s.outcome, s.label) for s in result.doc_statuses]
 
@@ -807,6 +843,7 @@ def test_an_orphan_flag_the_rewrite_resolved_is_dropped_from_the_result(store):
         config=None,
         progress=lambda doc_id, fraction: None,
         store=store,
+        instance_id="fake",
     )
 
     assert result.orphans == [kept]

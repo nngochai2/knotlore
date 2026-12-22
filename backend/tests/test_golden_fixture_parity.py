@@ -11,6 +11,7 @@ current parsers once via `backend/scripts/generate_golden_fixture_snapshot.py`
 this file 100% CI-safe while still gating on NAA's actual behavior.
 """
 
+from collections.abc import Collection
 import json
 from pathlib import Path
 
@@ -52,7 +53,7 @@ class _RecordingSink:
         self.results[doc_id] = result
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> int:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> int:
         return 0
 
 

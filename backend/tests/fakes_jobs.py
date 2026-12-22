@@ -6,6 +6,8 @@ fake registry (the same injectable-registry seam `cli.run_ingest` and
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 import threading
 from pathlib import Path
 
@@ -67,7 +69,7 @@ class RecordingSink:
         self.writes.append((doc_id, result))
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         self.deletes.append(doc_id)
         return DeleteReport(deleted_count=0)
 

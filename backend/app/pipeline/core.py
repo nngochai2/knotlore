@@ -4,10 +4,10 @@
 Discover, then per doc load -> extract -> write to every sink, with
 incremental re-ingestion layered on top when a `store` is supplied
 (§6.1-§6.3): unchanged docs are hash-skipped with zero graph writes,
-changed docs get `delete_non_curated_for_doc` before their fresh write (which
+every other doc gets `delete_non_curated_for_doc` before its fresh write (which
 leaves out any edge a person has deleted or retyped, §6.4),
-docs SQLite previously saw but `discover()` no longer finds are treated as
-removed the same way, and any orphan flags a sink's delete raises bubble
+docs the running Instance previously saw but `discover()` no longer finds are
+treated as removed the same way, and any orphan flags a sink's delete raises bubble
 into `JobResult.orphans`. `store=None` keeps the original full-reingest
 behavior — that's deliberate, not a fallback to patch over later: `preview`
 must run through this exact method with a `DryRunSink` and no store, so a
@@ -60,8 +60,13 @@ class Pipeline:
         should_cancel: Callable[[], bool] | None = None,
         extraction_version: ExtractionVersion | None = None,
         tombstones: Tombstones | None = None,
+        instance_id: str | None = None,
     ) -> JobResult:
-        """`should_cancel` (spec §8) is polled at each doc boundary, not
+        """`instance_id` names the Instance whose hash rows this run reads and
+        writes, and is required with a `store`: only that Instance's own
+        documents are skipped or treated as removed (ADR-0025).
+
+        `should_cancel` (spec §8) is polled at each doc boundary, not
         mid-doc: a cancelled run stops picking up new docs but never
         interrupts one already being written, so completed docs are never
         rolled back and the doc in flight either finishes clean or (if
@@ -86,35 +91,30 @@ class Pipeline:
         again, forcing a retry instead of silently treating the degraded
         run as "successfully extracted at the current version" forever.
         """
+        if store is not None and instance_id is None:
+            raise ValueError("a run with a store needs the instance_id its hash rows belong to")
         docs = source.discover(source_path)
         result = JobResult()
         total = len(docs)
 
-        if store is not None:
+        if store is not None and instance_id is not None:
             discovered_ids = {doc.doc_id for doc in docs}
-            previously_seen = store.doc_ids_for_source(source.source_type)
+            previously_seen = store.doc_ids_for_instance(instance_id)
             for doc_id in sorted(previously_seen - discovered_ids):
                 if should_cancel is not None and should_cancel():
                     return result
-                self._remove_doc(doc_id, sinks, store, source.source_type, result)
+                self._remove_doc(doc_id, sinks, store, instance_id, result)
 
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
                 break
             label = doc.label or None
             try:
-                previous_hash = (
-                    store.get_hash(source.source_type, doc.doc_id) if store is not None else None
-                )
-                previous_version = (
-                    store.get_extraction_version(source.source_type, doc.doc_id)
-                    if store is not None
-                    else None
-                )
                 if (
                     store is not None
-                    and previous_hash == doc.content_hash
-                    and previous_version == extraction_version
+                    and instance_id is not None
+                    and store.get_hash(instance_id, doc.doc_id) == doc.content_hash
+                    and store.get_extraction_version(instance_id, doc.doc_id) == extraction_version
                 ):
                     result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
                     progress(doc.doc_id, (i + 1) / total)
@@ -123,12 +123,15 @@ class Pipeline:
                 loaded = source.load(doc)
                 extraction = source.extract(loaded, config)
 
-                if store is not None and previous_hash is not None:
-                    # A previously-seen doc whose hash just changed: clear
-                    # what it contributed last time before rewriting it
-                    # (§6.1). A brand-new doc has nothing to clear.
+                if store is not None:
+                    # Clear what this document contributed before rewriting
+                    # it (§6.1). With no hash row the graph may still hold it
+                    # (an upgraded database), so that counts too. The nodes
+                    # about to be written again stay, or deleting them would
+                    # take other documents' edges into them along.
+                    keep = [e.id for e in extraction.entities]
                     for sink in sinks:
-                        report = sink.delete_non_curated_for_doc(doc.doc_id)
+                        report = sink.delete_non_curated_for_doc(doc.doc_id, keep=keep)
                         result.orphans.extend(report.orphans)
 
                 if tombstones is not None:
@@ -144,12 +147,12 @@ class Pipeline:
                     # rewrite restored what they rest on (§6.3).
                     result.orphans[:] = [o for o in result.orphans if o.edge_id not in resolved]
 
-                if store is not None:
+                if store is not None and instance_id is not None:
                     version_to_record = (
                         extraction_version if extraction.warning is None else None
                     )
                     store.set_hash(
-                        source.source_type,
+                        instance_id,
                         doc.doc_id,
                         doc.content_hash,
                         datetime.now(UTC).isoformat(),
@@ -176,7 +179,7 @@ class Pipeline:
         doc_id: str,
         sinks: list[SinkAdapter],
         store: HashStore,
-        source_type: str,
+        instance_id: str,
         result: JobResult,
     ) -> None:
         """A doc SQLite previously tracked that `discover()` no longer finds
@@ -184,9 +187,9 @@ class Pipeline:
         non-curated cleanup as a changed doc (ADR-0008), then its hash row
         is dropped so a later doc reusing the same id starts fresh. Its
         label is read from that row: discovery can't supply it any more."""
-        label = store.get_label(source_type, doc_id)
+        label = store.get_label(instance_id, doc_id)
         for sink in sinks:
             report = sink.delete_non_curated_for_doc(doc_id)
             result.orphans.extend(report.orphans)
-        store.delete_hash(source_type, doc_id)
+        store.delete_hash(instance_id, doc_id)
         result.doc_statuses.append(DocStatus(doc_id, "removed", label=label))

@@ -10,8 +10,10 @@ This module owns table creation for the pieces specified in spec §6.1, §6.4
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
+import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -28,14 +30,14 @@ def now_iso() -> str:
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS doc_hashes (
-    source_type TEXT NOT NULL,
+    instance_id TEXT NOT NULL,
     doc_id TEXT NOT NULL,
     content_hash TEXT NOT NULL,
     prompt_version TEXT,
     model TEXT,
     updated_at TEXT NOT NULL,
     label TEXT,
-    PRIMARY KEY (source_type, doc_id)
+    PRIMARY KEY (instance_id, doc_id)
 );
 
 CREATE TABLE IF NOT EXISTS corrections (
@@ -95,16 +97,19 @@ def connect(db_path: str) -> sqlite3.Connection:
     """
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.execute("PRAGMA foreign_keys = ON")
+    _drop_hashes_without_instance(conn)
     conn.executescript(_SCHEMA)
-    _add_missing_columns(conn)
     return conn
 
 
-def _add_missing_columns(conn: sqlite3.Connection) -> None:
-    """Columns added after a table first shipped: `CREATE TABLE IF NOT
-    EXISTS` leaves an existing database without them."""
-    if "label" not in {row[1] for row in conn.execute("PRAGMA table_info(doc_hashes)")}:
-        conn.execute("ALTER TABLE doc_hashes ADD COLUMN label TEXT")
+def _drop_hashes_without_instance(conn: sqlite3.Connection) -> None:
+    """Up to v0.1.0 `doc_hashes` rows weren't recorded per Instance, so none
+    can be attributed to one (#94). Drop them; `_SCHEMA` recreates the table,
+    and each Instance's next run re-ingests everything once, cleaning each
+    document up before writing it."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(doc_hashes)")}
+    if columns and "instance_id" not in columns:
+        conn.execute("DROP TABLE doc_hashes")
         conn.commit()
 
 
@@ -114,23 +119,26 @@ class HashStore:
 
     A real seam rather than a bare `sqlite3.Connection` passed around: it
     keeps the SQL for "has this doc changed" and "which docs did we
-    previously see for this source" in one place, and gives `Pipeline.run`
+    previously see for this Instance" in one place, and gives `Pipeline.run`
     something Protocol-shaped it can be tested against instead of `Any`.
+
+    Every row belongs to one Instance (ADR-0025), so one Instance's run never
+    skips or removes another's documents.
     """
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
-    def get_hash(self, source_type: str, doc_id: str) -> str | None:
+    def get_hash(self, instance_id: str, doc_id: str) -> str | None:
         row = self._conn.execute(
-            "SELECT content_hash FROM doc_hashes WHERE source_type = ? AND doc_id = ?",
-            (source_type, doc_id),
+            "SELECT content_hash FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+            (instance_id, doc_id),
         ).fetchone()
         return row[0] if row is not None else None
 
     def set_hash(
         self,
-        source_type: str,
+        instance_id: str,
         doc_id: str,
         content_hash: str,
         updated_at: str,
@@ -146,51 +154,51 @@ class HashStore:
         with _WRITE_LOCK:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
-                "(source_type, doc_id, content_hash, prompt_version, model, updated_at, label) "
+                "(instance_id, doc_id, content_hash, prompt_version, model, updated_at, label) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT (source_type, doc_id) DO UPDATE SET "
+                "ON CONFLICT (instance_id, doc_id) DO UPDATE SET "
                 "content_hash = excluded.content_hash, "
                 "prompt_version = excluded.prompt_version, "
                 "model = excluded.model, "
                 "updated_at = excluded.updated_at, "
                 "label = excluded.label",
-                (source_type, doc_id, content_hash, prompt_version, model, updated_at, label),
+                (instance_id, doc_id, content_hash, prompt_version, model, updated_at, label),
             )
             self._conn.commit()
 
-    def get_label(self, source_type: str, doc_id: str) -> str | None:
+    def get_label(self, instance_id: str, doc_id: str) -> str | None:
         row = self._conn.execute(
-            "SELECT label FROM doc_hashes WHERE source_type = ? AND doc_id = ?",
-            (source_type, doc_id),
+            "SELECT label FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+            (instance_id, doc_id),
         ).fetchone()
         return row[0] if row is not None else None
 
-    def get_extraction_version(self, source_type: str, doc_id: str) -> ExtractionVersion | None:
+    def get_extraction_version(self, instance_id: str, doc_id: str) -> ExtractionVersion | None:
         """The fingerprint a doc's current LLM-derived extractions came from
         (ADR-0020), or `None` if the doc is unseen or was last written by a
         run with no prose-extraction concept. Returns the same
         `ExtractionVersion` type `Pipeline.run` is handed, so callers
         compare the two directly instead of re-deriving a tuple."""
         row = self._conn.execute(
-            "SELECT prompt_version, model FROM doc_hashes WHERE source_type = ? AND doc_id = ?",
-            (source_type, doc_id),
+            "SELECT prompt_version, model FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+            (instance_id, doc_id),
         ).fetchone()
         if row is None or row[0] is None or row[1] is None:
             return None
         return ExtractionVersion(prompt_version=row[0], model=row[1])
 
-    def delete_hash(self, source_type: str, doc_id: str) -> None:
+    def delete_hash(self, instance_id: str, doc_id: str) -> None:
         with _WRITE_LOCK:
             self._conn.execute(
-                "DELETE FROM doc_hashes WHERE source_type = ? AND doc_id = ?",
-                (source_type, doc_id),
+                "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
             )
             self._conn.commit()
 
-    def doc_ids_for_source(self, source_type: str) -> set[str]:
+    def doc_ids_for_instance(self, instance_id: str) -> set[str]:
         rows = self._conn.execute(
-            "SELECT doc_id FROM doc_hashes WHERE source_type = ?",
-            (source_type,),
+            "SELECT doc_id FROM doc_hashes WHERE instance_id = ?",
+            (instance_id,),
         ).fetchall()
         return {row[0] for row in rows}
 
@@ -282,6 +290,20 @@ _INSTANCE_JOB_SUMMARY_COLUMNS = """
 """
 
 
+_SOURCE_LABELS = {
+    "obsidian": "Obsidian vault",
+    "docx": "Documents folder",
+    "azure_devops": "Azure DevOps project",
+}
+
+
+def auto_instance_name(source_type: str, source_path: str) -> str:
+    """What an Instance is called when nobody names it."""
+    label = _SOURCE_LABELS.get(source_type, source_type)
+    base = os.path.basename(source_path.rstrip("/\\")) or source_path
+    return f"{label} — {base}"
+
+
 class InstanceStore:
     """The `instances` table (ADR-0025) — a catalog of source+sink recipes,
     never a partition of the graph itself (see spec §6.6). Deleting an
@@ -312,6 +334,9 @@ class InstanceStore:
                 )
                 self._conn.commit()
             except sqlite3.IntegrityError as exc:
+                # The failed insert left a transaction open, which would keep
+                # the file locked against other connections.
+                self._conn.rollback()
                 if "UNIQUE" in str(exc):
                     existing = self._conn.execute(
                         "SELECT id FROM instances WHERE source_type = ? AND source_path = ? AND sinks = ?",
@@ -323,6 +348,28 @@ class InstanceStore:
                         existing[0] if existing else None,
                     ) from exc
                 raise
+
+    def get_or_create_instance(
+        self, source_type: str, source_path: str, sinks: list[str], created_at: str
+    ) -> str:
+        """The id of the Instance with this identity (ADR-0025), created under
+        its automatic name if there is none. For callers with no instance id
+        of their own (`cli.py ingest --db`)."""
+        instance_id = uuid.uuid4().hex
+        try:
+            self.create_instance(
+                instance_id,
+                auto_instance_name(source_type, source_path),
+                source_type,
+                source_path,
+                sinks,
+                created_at,
+            )
+        except DuplicateInstanceError as exc:
+            if exc.existing_instance_id is None:
+                raise
+            return exc.existing_instance_id
+        return instance_id
 
     def get_instance(self, instance_id: str) -> InstanceRow | None:
         row = self._conn.execute(
@@ -353,14 +400,15 @@ class InstanceStore:
             self._conn.commit()
 
     def delete_instance(self, instance_id: str) -> None:
-        """Catalog-only (ADR-0025): removes this instance's bookkeeping row.
-        Its `jobs` history rows go with it via `ON DELETE CASCADE` on
-        `jobs.instance_id` (enforced — `connect()` sets `PRAGMA foreign_keys
-        = ON`), not a second manual delete here. Never issues a Neo4j/Chroma
+        """Catalog-only (ADR-0025): removes this instance's bookkeeping row
+        and its `doc_hashes` rows. Its `jobs` history rows go with it via
+        `ON DELETE CASCADE` on `jobs.instance_id` (enforced — `connect()` sets
+        `PRAGMA foreign_keys = ON`), not a second manual delete here. Never issues a Neo4j/Chroma
         write or delete — the graph/vector data those jobs wrote is left
         exactly as-is, untagged and unattributed, same as any orphaned
         content."""
         with _WRITE_LOCK:
+            self._conn.execute("DELETE FROM doc_hashes WHERE instance_id = ?", (instance_id,))
             self._conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
             self._conn.commit()
 

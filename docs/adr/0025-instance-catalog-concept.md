@@ -19,3 +19,11 @@ A "My instances" page was proposed to list "the created databases." Neo4j is a s
 - New API surface: `POST /instances`, `GET /instances`, `GET /instances/{id}`, `PATCH /instances/{id}` (rename), `DELETE /instances/{id}` (catalog-only); `POST /jobs` now takes `{instance_id, config_id}` instead of raw source/sink fields (spec §8 amended).
 - `kg-schema` (§5), the Neo4j write path, and `GET /graph/subgraph` are untouched — this stays a small, additive feature, not a re-architecture.
 - If per-instance graph filtering is ever wanted, that is a separate, much larger decision (schema versioning, backfill, API growth) and needs its own ADR — do not bolt it on here.
+
+## Amendment (2026-12-22, #94)
+Hash bookkeeping is per Instance. `doc_hashes` is keyed by `(instance_id, doc_id)`, not by source type, so a run only skips or removes its own Instance's documents. Keyed by source type, a second Instance's run treated every document of the first as removed and deleted it from the graph.
+
+- Deleting an instance also deletes its `doc_hashes` rows. The graph is still untouched.
+- `cli.py ingest --db` records its run under the instance with the same identity, creating it under the automatic name if there is none. It records no job.
+- Rows written before this change belong to no instance and are dropped, so each instance's next run re-ingests everything once.
+- There is still **no graph partitioning**. Obsidian and docx `doc_id`s are hashes of the source-relative path, so two folders with the same layout share ids, and therefore nodes (#105).

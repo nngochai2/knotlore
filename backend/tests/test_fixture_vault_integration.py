@@ -4,6 +4,7 @@ place of Neo4j (no live Neo4j available in this environment — see
 docker-compose.yml at the repo root for real integration testing).
 """
 
+from collections.abc import Collection
 from pathlib import Path
 
 from app.pipeline.core import Pipeline
@@ -25,7 +26,7 @@ class RecordingSink:
         self.results[doc_id] = result
         return SinkReport(sink_type=self.sink_type)
 
-    def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
+    def delete_non_curated_for_doc(self, doc_id: str, *, keep: Collection[str] = ()) -> DeleteReport:
         return DeleteReport(deleted_count=0)
 
 
