@@ -119,6 +119,9 @@ class SinkReport:
     sink_type: str
     nodes_written: int = 0
     relationships_written: int = 0
+    # Edges an earlier cleanup flagged as orphaned (§6.3) that this write
+    # restored the nodes of, so they no longer are.
+    resolved_orphans: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

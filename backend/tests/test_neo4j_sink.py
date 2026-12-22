@@ -47,6 +47,12 @@ class FakeSession:
         return FakeResult()
 
 
+def _batches(driver):
+    """The entity and relationship batch queries `write()` ran, without the
+    orphan-clearing query that follows them (#95)."""
+    return [(cypher, params) for cypher, params in driver.session_obj.queries if "rows" in params]
+
+
 class FakeDriver:
     def __init__(self, run_results=None):
         self.session_obj = FakeSession(run_results)
@@ -88,7 +94,7 @@ def test_write_merges_entities_grouped_by_dynamic_label():
 
     report = sink.write("doc1", result)
 
-    queries = driver.session_obj.queries
+    queries = _batches(driver)
     assert len(queries) == 1
     cypher, params = queries[0]
     assert "MERGE (n {id: row.id})" in cypher
@@ -157,7 +163,7 @@ def test_write_groups_multiple_entity_types_into_separate_queries():
 
     sink.write("doc1", result)
 
-    labels_touched = {cypher for cypher, _ in driver.session_obj.queries}
+    labels_touched = {cypher for cypher, _ in _batches(driver)}
     assert len(labels_touched) == 2
 
 
@@ -341,7 +347,7 @@ def test_owned_entity_still_carries_its_document_next_to_a_shared_one():
 
     sink.write("wi:1", result)
 
-    rows = {row["id"]: row for _, params in driver.session_obj.queries for row in params["rows"]}
+    rows = {row["id"]: row for _, params in _batches(driver) for row in params["rows"]}
     assert rows["i1"]["source_doc"] == "wi:1"
     assert rows["f1"]["source_doc"] is None
 
@@ -402,9 +408,40 @@ def test_map_properties_are_written_as_sorted_json_on_nodes_and_edges():
         "d", ExtractionResult(doc_id="d", content_hash="h", entities=(entity,), relationships=(rel,))
     )
 
-    (_, node_params), (_, rel_params) = driver.session_obj.queries
+    (_, node_params), (_, rel_params) = _batches(driver)
     assert node_params["rows"][0]["properties"] == {
         "named_extractions": '{"fields": [], "views": ["VW_A"]}',
         "req_id": "BR01",
     }
     assert rel_params["rows"][0]["properties"] == {"meta": '{"a": 2, "b": 1}'}
+
+
+# --- orphans are decided after the rewrite (#95, spec §6.3) ------------------
+
+
+def test_delete_marks_the_nodes_it_keeps_for_a_curated_edge_as_unbacked():
+    driver = FakeDriver()
+
+    Neo4jSink(driver=driver).delete_non_curated_for_doc("doc1")
+
+    orphan_query = next(c for c, _ in driver.session_obj.queries if "SET cr.orphaned = true" in c)
+    assert "n.unbacked = true" in orphan_query
+
+
+def test_writing_a_node_makes_it_backed_again_and_reports_the_flags_it_cleared():
+    clear = FakeResult(records=[{"edge_id": "4:abc:1"}, {"edge_id": "4:abc:2"}])
+    driver = FakeDriver(run_results=[FakeResult(), clear])
+    result = ExtractionResult(
+        doc_id="doc1", content_hash="h", entities=(Entity(id="n1", type="NOTE", name="n1", origin="extracted"),)
+    )
+
+    report = Neo4jSink(driver=driver).write("doc1", result)
+
+    queries = driver.session_obj.queries
+    assert "n.unbacked = null" in queries[0][0]
+    clear_query, clear_params = queries[-1]
+    assert "REMOVE cr.orphaned" in clear_query
+    # Only an edge whose both ends are backed is cleared.
+    assert clear_query.count("unbacked IS NULL") == 2
+    assert clear_params["ids"] == ["n1"]
+    assert report.resolved_orphans == ("4:abc:1", "4:abc:2")

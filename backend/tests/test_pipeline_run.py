@@ -44,14 +44,20 @@ class ScriptedSource:
 class RecordingSink:
     sink_type = "dryrun"
 
-    def __init__(self, orphans_by_doc: dict[str, tuple[OrphanFlag, ...]] | None = None) -> None:
+    def __init__(
+        self,
+        orphans_by_doc: dict[str, tuple[OrphanFlag, ...]] | None = None,
+        resolved: tuple[str, ...] = (),
+    ) -> None:
+        # Edge ids a write reports as no longer orphaned (#95).
+        self._resolved = resolved
         self.writes: list[tuple[str, ExtractionResult]] = []
         self.deletes: list[str] = []
         self._orphans_by_doc = orphans_by_doc or {}
 
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
         self.writes.append((doc_id, result))
-        return SinkReport(sink_type=self.sink_type)
+        return SinkReport(sink_type=self.sink_type, resolved_orphans=self._resolved)
 
     def delete_non_curated_for_doc(self, doc_id: str) -> DeleteReport:
         self.deletes.append(doc_id)
@@ -786,3 +792,21 @@ def test_a_tombstoned_edge_is_not_written():
 
     [(_, written)] = sink.writes
     assert [r.to_id for r in written.relationships] == ["c"]
+
+
+def test_an_orphan_flag_the_rewrite_resolved_is_dropped_from_the_result(store):
+    store.set_hash("fake", "a", "stale-hash", "t0")
+    kept = OrphanFlag(edge_id="4:abc:1", reason="endpoint gone")
+    restored = OrphanFlag(edge_id="4:abc:2", reason="endpoint gone")
+    sink = RecordingSink(orphans_by_doc={"a": (kept, restored)}, resolved=("4:abc:2",))
+
+    result = Pipeline().run(
+        source=ScriptedSource([_doc("a")]),
+        source_path="./vault",
+        sinks=[sink],
+        config=None,
+        progress=lambda doc_id, fraction: None,
+        store=store,
+    )
+
+    assert result.orphans == [kept]

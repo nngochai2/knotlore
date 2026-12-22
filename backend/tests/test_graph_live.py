@@ -48,6 +48,9 @@ class Project:
             assert time.monotonic() < deadline, job
             time.sleep(0.05)
 
+    def orphaned(self, center: str) -> list[tuple[str, str, str]]:
+        return sorted(k for k, edge in self.edges(center).items() if edge["properties"].get("orphaned"))
+
     def reingest_the_gateway_note(self) -> None:
         """Change the note, so its next run cleans up and rewrites it."""
         note = self.vault / GATEWAY
@@ -221,3 +224,64 @@ def test_retyping_replaces_the_edge_and_the_old_type_stays_gone(project: Project
 
 def test_an_unknown_relationship_is_not_found(project: Project) -> None:
     assert project.client.delete("/api/graph/relationships/5:nope:1").status_code == 404
+
+
+# --- orphans (#95, spec §6.3) ---------------------------------------------------
+
+AUTH = "Project/Architecture/Auth Service.md"
+
+
+def _curate(project: Project, edge: tuple[str, str, str]) -> dict[str, Any]:
+    found = project.edges(edge[0])[edge]
+    created = project.client.post(
+        "/api/graph/relationships",
+        json={"from_id": found["from_id"], "to_id": found["to_id"], "type": edge[1]},
+    )
+    assert created.status_code == 200, created.text
+    return found
+
+
+def test_a_curated_edge_is_not_orphaned_when_its_note_is_rewritten(project: Project) -> None:
+    _curate(project, EXTRACTED)
+
+    project.reingest_the_gateway_note()
+
+    assert project.orphaned("API Gateway") == []
+
+
+def test_a_curated_edge_is_orphaned_when_its_endpoint_note_is_gone(project: Project) -> None:
+    edge = _curate(project, EXTRACTED)
+    (project.vault / AUTH).unlink()
+
+    job = project.ingest()
+
+    assert project.orphaned("API Gateway") == [EXTRACTED]
+    assert [o["edge_id"] for o in job["orphans"]] == [edge["id"]]
+
+
+def test_the_flag_clears_once_the_endpoint_note_is_back(project: Project) -> None:
+    note = project.vault / AUTH
+    original = note.read_text(encoding="utf-8")
+    _curate(project, EXTRACTED)
+    note.unlink()
+    project.ingest()
+
+    note.write_text(original, encoding="utf-8")
+    job = project.ingest()
+
+    assert project.orphaned("API Gateway") == []
+    assert job["orphans"] == []
+
+
+def test_a_flag_set_before_the_fix_clears_when_an_endpoint_is_rewritten(project: Project) -> None:
+    # What v0.1.0 left behind: the flag, and no marker on the nodes.
+    edge = _curate(project, EXTRACTED)
+    with get_driver().session() as session:
+        session.run(
+            "MATCH ()-[r]->() WHERE elementId(r) = $id SET r.orphaned = true", id=edge["id"]
+        ).consume()
+    assert project.orphaned("API Gateway") == [EXTRACTED]
+
+    project.reingest_the_gateway_note()
+
+    assert project.orphaned("API Gateway") == []

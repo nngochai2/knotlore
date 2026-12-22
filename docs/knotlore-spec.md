@@ -228,6 +228,8 @@ Elements with `origin: curated` survive every re-ingestion, unconditionally. If 
 ### 6.3 Orphans are flagged, never auto-deleted
 If re-ingestion (including a doc-removal cleanup, §6.1) removes a node that a curated edge depends on, do **not** delete the curated edge and do not silently keep a dangling reference. Mark the edge `orphaned: true`, surface it in the `JobResult`, and let the human resolve it in the Graph page. Automation never overrules a person silently.
 
+"Removes a node" means the node is gone **after the document's rewrite**, not that cleanup touched it first. Cleanup keeps a node alive only to hold a curated edge and marks it `unbacked: true`; a rewrite that produces the node again clears the marker, clears `orphaned` on the edges whose both ends are backed again, and drops those edges from the job's orphan list.
+
 ### 6.4 Corrections are logged, and deletions are tombstoned
 Every canvas action writes to the SQLite `corrections` table **before** the graph write:
 
