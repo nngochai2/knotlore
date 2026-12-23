@@ -489,8 +489,10 @@ def test_a_folder_whose_own_documents_have_no_node_can_be_split(
         app.instances.create_instance(name, name, "docx", str(tmp_path / name), ["neo4j"], now_iso())
         app.ran_before_keys(name)
 
-    assert app.split("--instance", "two", "--apply") == 0
+    assert app.split("--instance", "two", "--apply") == 1
+    assert "--own-without-nodes" in capsys.readouterr().err
 
+    assert app.split("--instance", "two", "--apply", "--own-without-nodes") == 0
     assert "1 of its documents has no node" in capsys.readouterr().out
 
 
@@ -527,3 +529,54 @@ def test_cli_ingest_says_why_during_an_unfinished_split(
     assert cli.run_ingest(args) == 1
 
     assert "split-ids" in capsys.readouterr().err
+
+
+def test_a_graph_with_only_the_other_folders_word_files_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _App(tmp_path)
+    spec = next((FIXTURES / "sample_specs").rglob("*.docx"))
+    for name, files in {"one": ["shared.docx"], "two": ["shared.docx", "own.docx"]}.items():
+        (tmp_path / name).mkdir()
+        for file in files:
+            shutil.copy(spec, tmp_path / name / file)
+        app.instances.create_instance(name, name, "docx", str(tmp_path / name), ["neo4j"], now_iso())
+        app.ran_before_keys(name)
+    own = next(iter(app.hashes.doc_ids_for_instance("two") - app.hashes.doc_ids_for_instance("one")))
+    _query("MATCH (n {source_doc: $d}) DETACH DELETE n", d=own)
+    before = _records(app)
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    assert os.environ["NEO4J_URI"] in capsys.readouterr().err
+    assert _records(app) == before
+
+
+@pytest.mark.parametrize("args", [(), ("--instance", "two")])
+def test_listing_and_planning_both_say_which_records_are_incomplete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], args: tuple[str, ...]
+) -> None:
+    app = _colliding(tmp_path)
+    broken = DocStatus("never-recorded", "failed", "boom", label="Project/Broken.md")
+    _job(app, "one", "completed", broken)
+
+    assert app.split(*args) == 1
+
+    error = capsys.readouterr().err
+    assert "one" in error and "Project/Broken.md" in error
+    # A `cli.py` run records no job, so it can't clear this.
+    assert "from the app" in error
+
+
+def test_recreating_an_incomplete_folder_does_not_get_round_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    app.instances.delete_instance("one")
+    app.instances.create_instance("again", "again", "obsidian", str(tmp_path / "one"), ["neo4j"], now_iso())
+    before = (_graph(), _records(app))
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    assert "again" in capsys.readouterr().err
+    assert (_graph(), _records(app)) == before

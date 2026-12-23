@@ -68,16 +68,21 @@ def _folders_by_document(documents: list[RecordedDocument]) -> dict[str, set[_Fo
     return folders
 
 
-def check_records(keys: SourceKeyStore) -> None:
+def _check_records(keys: SourceKeyStore) -> None:
+    """Which documents are shared is read from the records, so they must be
+    whole."""
     incomplete = keys.incomplete_instances(FOLDER_SOURCES)
     if incomplete:
+        listed = "".join(f"\n  {name}: {why}" for name, why in incomplete)
         raise SplitError(
-            f"Run {', '.join(incomplete)} to completion first, or delete any whose content no "
-            "longer matters: without every document recorded, a shared one can look unshared."
+            "Without every document recorded, a shared one can look unshared. Run each of these "
+            "to completion from the app first (a `cli.py` run records no job), or delete any whose "
+            f"content no longer matters:{listed}"
         )
 
 
 def collisions(keys: SourceKeyStore) -> list[Collision]:
+    _check_records(keys)
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
     found: dict[str, Collision] = {}
@@ -100,11 +105,13 @@ def _renamed(node: OwnedNode, old_doc: str, new_doc: str) -> str | None:
     return None
 
 
-def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> Preview:
+def preview_split(
+    keys: SourceKeyStore, graph: Neo4jSink, instance_id: str, *, own_without_nodes: bool = False
+) -> Preview:
     """What moving the Instance would do. Reads only. Instances of the same
-    folder move with it, since they share a key."""
-    # Which documents are shared is read from the records, so they must be whole.
-    check_records(keys)
+    folder move with it, since they share a key. `own_without_nodes` says that
+    the folder's own documents are expected to have none."""
+    _check_records(keys)
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
     mine = next((d for d in documents if d.instance_id == instance_id), None)
@@ -134,12 +141,16 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
     present = {node.source_doc for node in nodes}
     # Its own documents, where it has any: shared ones are also the other
     # folder's, so finding those proves less. A Word file with no requirements
-    # writes no node, so there the shared ones have to do.
-    proof = present.intersection(renamed_docs or copied)
-    if not proof and mine.source_type not in _ALWAYS_WRITES_A_NODE:
-        proof = present
-    if not proof:
-        raise _wrong_graph()
+    # writes no node, but only the person can say that's why there is none.
+    if not present.intersection(renamed_docs or copied):
+        if not present or mine.source_type in _ALWAYS_WRITES_A_NODE:
+            raise _wrong_graph()
+        if not own_without_nodes:
+            raise SplitError(
+                f"The graph at {graph_address()} has no node for any document only this folder "
+                "has. If they are Word files with no requirements, add --own-without-nodes; "
+                "otherwise check NEO4J_URI."
+            )
     for node in nodes:
         new_id = _renamed(node, node.source_doc, new_docs[node.source_doc])
         if node.source_doc in shared:
