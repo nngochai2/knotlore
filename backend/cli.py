@@ -28,9 +28,9 @@ from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.sinks.neo4j import Neo4jSink
-from app.pipeline.source_keys import GraphLookupError
+from app.pipeline.source_keys import GraphLookupError, SplitPendingError
 from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
-from app.split_ids import SplitError, apply_split, collisions, preview_split
+from app.split_ids import SplitError, apply_split, check_records, collisions, preview_split
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -107,6 +107,8 @@ def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink)
         return 0
 
     if args.instance is None:
+        # Sharing is read from the records, so say first if they aren't whole.
+        check_records(keys)
         found = collisions(keys)
         if not found:
             print("No documents are shared between folders.")
@@ -179,7 +181,7 @@ def run_ingest(
             instance_id=instance_id,
             keys=SourceKeyStore(conn) if conn else None,
         )
-    except (SourceUnavailableError, GraphLookupError) as exc:
+    except (SourceUnavailableError, GraphLookupError, SplitPendingError) as exc:
         print(exc, file=sys.stderr)
         return 1
 

@@ -9,12 +9,16 @@ from app.db.neo4j_client import graph_address
 from app.jobs.store import RecordedDocument, SourceKeyStore, SplitPlan
 from app.pipeline.registry import FOLDER_SOURCES
 from app.pipeline.sinks.neo4j import Neo4jSink, OwnedNode
-from app.pipeline.sources.ids import canonical_path, default_source_key, document_id, entry_id
+from app.pipeline.source_keys import free_source_key
+from app.pipeline.sources.ids import canonical_path, document_id, entry_id
 
 
 class SplitError(Exception):
     """Why a split can't go ahead. Nothing has been changed."""
 
+
+# The sources where every document writes at least one node.
+_ALWAYS_WRITES_A_NODE = frozenset({"obsidian"})
 
 # One folder, as the Instances that ingest it see it: (source type, canonical path).
 _Folder = tuple[str, str]
@@ -64,6 +68,15 @@ def _folders_by_document(documents: list[RecordedDocument]) -> dict[str, set[_Fo
     return folders
 
 
+def check_records(keys: SourceKeyStore) -> None:
+    incomplete = keys.incomplete_instances(FOLDER_SOURCES)
+    if incomplete:
+        raise SplitError(
+            f"Run {', '.join(incomplete)} to completion first, or delete any whose content no "
+            "longer matters: without every document recorded, a shared one can look unshared."
+        )
+
+
 def collisions(keys: SourceKeyStore) -> list[Collision]:
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
@@ -90,6 +103,8 @@ def _renamed(node: OwnedNode, old_doc: str, new_doc: str) -> str | None:
 def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> Preview:
     """What moving the Instance would do. Reads only. Instances of the same
     folder move with it, since they share a key."""
+    # Which documents are shared is read from the records, so they must be whole.
+    check_records(keys)
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
     mine = next((d for d in documents if d.instance_id == instance_id), None)
@@ -103,10 +118,7 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
         raise SplitError(f"Run {', '.join(unlabelled)} once first: some of its documents have no recorded path")
 
     folder = _folder(mine)
-    key, n = default_source_key(folder[1]), 1
-    while keys.used_for_another_path(key, mine.source_type, mine.source_path):
-        n += 1
-        key = default_source_key(folder[1], n)
+    key = free_source_key(keys, mine.source_type, mine.source_path)
 
     labels = {d.doc_id: d.label for d in moving if d.label is not None}
     for old, label in labels.items():
@@ -121,8 +133,12 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
     nodes = graph.nodes_owned_by(list(new_docs))
     present = {node.source_doc for node in nodes}
     # Its own documents, where it has any: shared ones are also the other
-    # folder's, so finding those proves less.
-    if not present.intersection(renamed_docs or copied):
+    # folder's, so finding those proves less. A Word file with no requirements
+    # writes no node, so there the shared ones have to do.
+    proof = present.intersection(renamed_docs or copied)
+    if not proof and mine.source_type not in _ALWAYS_WRITES_A_NODE:
+        proof = present
+    if not proof:
         raise _wrong_graph()
     for node in nodes:
         new_id = _renamed(node, node.source_doc, new_docs[node.source_doc])

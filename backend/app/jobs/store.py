@@ -726,6 +726,39 @@ class SourceKeyStore:
             ).fetchall()
         return [RecordedDocument(*row) for row in rows]
 
+    def incomplete_instances(self, source_types: Collection[str]) -> list[str]:
+        """Names of the unkeyed Instances, writing to the graph, whose hash
+        rows may not show every document they wrote: the latest run didn't
+        complete, or left a document unrecorded."""
+        with _LOCK:
+            instances = self._conn.execute(
+                "SELECT id, name, source_type, source_key, "
+                "(SELECT status FROM jobs j WHERE j.instance_id = i.id "
+                " ORDER BY j.created_at DESC, j.id DESC LIMIT 1), "
+                "(SELECT result FROM jobs j WHERE j.instance_id = i.id "
+                " ORDER BY j.created_at DESC, j.id DESC LIMIT 1) "
+                f"FROM instances i WHERE {_WRITES_GRAPH} ORDER BY name, id"
+            ).fetchall()
+            recorded: dict[str, set[str]] = {}
+            for instance_id, doc_id in self._conn.execute("SELECT instance_id, doc_id FROM doc_hashes"):
+                recorded.setdefault(instance_id, set()).add(doc_id)
+        incomplete = []
+        for instance_id, name, source_type, key, status, result in instances:
+            rows = recorded.get(instance_id, set())
+            unkeyed = key == "" or (key is None and bool(rows))
+            # No job: `cli.py` records none, so there is nothing to go by.
+            if source_type not in source_types or not unkeyed or status is None:
+                continue
+            found = [] if result is None else _deserialize_result(result).doc_statuses
+            if (
+                status != "completed"
+                or any(s.outcome == "failed" and s.doc_id not in rows for s in found)
+                # The upgrade from v0.1.0 dropped every row.
+                or (not rows and any(s.outcome != "removed" for s in found))
+            ):
+                incomplete.append(name)
+        return incomplete
+
     def has_running_job(self) -> bool:
         with _LOCK:
             row = self._conn.execute(
@@ -748,7 +781,9 @@ class SourceKeyStore:
         """The records' side of a split, all or nothing, including forgetting
         the plan. Run after the graph is renamed."""
         renames = {**plan.renamed_docs, **plan.shared_docs}
-        ids = {**plan.renamed_nodes, **plan.copied}
+        # A renamed document may have no node just now, with tombstones against
+        # the id its node will have again.
+        ids = {**plan.renamed_docs, **plan.renamed_nodes, **plan.copied}
         with _LOCK, self._conn:
             for instance_id in plan.instance_ids:
                 for old, new in renames.items():
