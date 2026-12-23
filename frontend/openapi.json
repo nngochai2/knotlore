@@ -582,6 +582,17 @@
             ],
             "title": "Source Doc"
           },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
           "to_id": {
             "title": "To Id",
             "type": "string"
@@ -599,6 +610,7 @@
           "origin",
           "rule_id",
           "source_doc",
+          "source_label",
           "properties"
         ],
         "title": "GraphRelationshipOut",
@@ -1406,19 +1418,6 @@
         "title": "RelationshipWriteOut",
         "type": "object"
       },
-      "RenameInstanceRequest": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "RenameInstanceRequest",
-        "type": "object"
-      },
       "RetypeRelationshipRequest": {
         "properties": {
           "type": {
@@ -1532,6 +1531,35 @@
           "data"
         ],
         "title": "UpdateConfigRequest",
+        "type": "object"
+      },
+      "UpdateInstanceRequest": {
+        "description": "At least one of the two.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
+          }
+        },
+        "title": "UpdateInstanceRequest",
         "type": "object"
       },
       "ValidationError": {
@@ -2244,7 +2272,7 @@
         ]
       },
       "patch": {
-        "operationId": "rename_instance_api_instances__instance_id__patch",
+        "operationId": "update_instance_api_instances__instance_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -2260,7 +2288,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RenameInstanceRequest"
+                "$ref": "#/components/schemas/UpdateInstanceRequest"
               }
             }
           },
@@ -2288,7 +2316,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Rename Instance",
+        "summary": "Update Instance",
         "tags": [
           "instances"
         ]

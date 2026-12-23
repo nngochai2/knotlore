@@ -19,7 +19,7 @@ its thread pool.
 from __future__ import annotations
 
 import importlib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict
 from typing import Annotated, Any
@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from app.api._models import ResponseModel
 from app.db.graph_store import GraphRelationship, GraphStore, GraphUnavailableError
-from app.jobs.store import CorrectionStore, now_iso
+from app.jobs.store import CorrectionStore, HashStore, now_iso
 
 _kg_schema = importlib.import_module("kg-schema")
 
@@ -58,6 +58,9 @@ class GraphRelationshipOut(ResponseModel):
     origin: str
     rule_id: str | None
     source_doc: str | None
+    # What the source document is called (#119). Null without one, or when no
+    # label was recorded for it.
+    source_label: str | None
     properties: dict[str, Any]
 
 
@@ -87,10 +90,6 @@ class RetypeRelationshipRequest(BaseModel):
     type: str = _REL_TYPE_FIELD
 
 
-def _relationship_out(relationship: GraphRelationship) -> GraphRelationshipOut:
-    return GraphRelationshipOut(**asdict(relationship))
-
-
 @contextmanager
 def _graph_errors() -> Iterator[None]:
     try:
@@ -105,9 +104,19 @@ def _check_type(rel_type: str) -> None:
 
 
 def create_graph_router(
-    store: GraphStore, corrections: CorrectionStore, node_cap: int = NODE_CAP
+    store: GraphStore, corrections: CorrectionStore, hashes: HashStore, node_cap: int = NODE_CAP
 ) -> APIRouter:
     router = APIRouter(prefix="/graph", tags=["graph"])
+
+    def relationships_out(relationships: Sequence[GraphRelationship]) -> list[GraphRelationshipOut]:
+        labels = hashes.labels({r.source_doc for r in relationships if r.source_doc is not None})
+        return [
+            GraphRelationshipOut(**asdict(r), source_label=labels.get(r.source_doc or ""))
+            for r in relationships
+        ]
+
+    def relationship_out(relationship: GraphRelationship) -> GraphRelationshipOut:
+        return relationships_out([relationship])[0]
 
     def log(action: str, edge_type: str, from_id: str, to_id: str, rule_id: str | None) -> None:
         corrections.log(action, edge_type, from_id, to_id, rule_id, now_iso())
@@ -133,7 +142,7 @@ def create_graph_router(
             raise HTTPException(404, f"Node not found: {center_id!r}")
         return SubgraphOut(
             nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
-            relationships=[_relationship_out(r) for r in found.relationships],
+            relationships=relationships_out(found.relationships),
             truncated=found.truncated,
         )
 
@@ -156,7 +165,7 @@ def create_graph_router(
             edge = store.find(payload.from_id, payload.to_id, payload.type)
             log("create", payload.type, payload.from_id, payload.to_id, edge.rule_id if edge else None)
             relationship, created = store.curate(payload.from_id, payload.to_id, payload.type)
-        return RelationshipWriteOut(relationship=_relationship_out(relationship), created=created)
+        return RelationshipWriteOut(relationship=relationship_out(relationship), created=created)
 
     @router.put("/relationships/{relationship_id}", response_model=GraphRelationshipOut)
     def retype_relationship(
@@ -173,7 +182,7 @@ def create_graph_router(
             else:
                 log("retype", edge.type, edge.from_id, edge.to_id, edge.rule_id)
                 updated = store.retype(relationship_id, payload.type)
-        return _relationship_out(updated)
+        return relationship_out(updated)
 
     @router.delete("/relationships/{relationship_id}", status_code=204)
     def delete_relationship(relationship_id: str) -> None:

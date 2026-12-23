@@ -482,3 +482,19 @@ def test_an_edge_is_tombstoned_while_its_latest_correction_removed_it():
     corrections.log("create", "USES", "g", "h", None, "t5")
 
     assert corrections.tombstoned_edges() == {("a", "USES", "b"), ("c", "USES", "d")}
+
+
+def test_a_hash_awaiting_links_reads_as_the_plain_hash_until_marked_linked():
+    hashes = HashStore(connect(":memory:"))
+    hashes.set_hash("i", "new", "h1", "t", awaiting_links=True)
+    hashes.set_hash("i", "old", "h2", "t")
+    hashes.set_hash("other", "new", "h3", "t", awaiting_links=True)
+
+    assert hashes.get_hash("i", "new") == "h1"
+    assert hashes.doc_ids_awaiting_links("i") == {"new"}
+
+    hashes.mark_linked("i", ["new", "old"])
+
+    assert hashes.doc_ids_awaiting_links("i") == set()
+    assert (hashes.get_hash("i", "new"), hashes.get_hash("i", "old")) == ("h1", "h2")
+    assert hashes.doc_ids_awaiting_links("other") == {"new"}

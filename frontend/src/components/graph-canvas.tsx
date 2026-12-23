@@ -5,13 +5,23 @@ import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
 import { graphStyle, themeColors } from "@/lib/graph-style";
-import { fitInside, placeNewNodes, typeColors, type GraphView } from "@/lib/graph-view";
+import {
+  bringIntoView,
+  fitInside,
+  placeNewNodes,
+  sameViewport,
+  typeColors,
+  type GraphView,
+  type Viewport,
+} from "@/lib/graph-view";
 import { edgeStyle } from "@/lib/preview-graph";
 import { layoutPreview } from "@/lib/preview-layout";
 
 /** Room for the search card and selection bar, above and below, and the
  * legend on the left. */
 const OVERLAYS = { top: 72, right: 40, bottom: 72, left: 170 };
+/** The same, with the edge panel (320px wide, 12px in from the right) open. */
+const BESIDE_PANEL = { ...OVERLAYS, right: 344 };
 
 function fit(cy: cytoscape.Core) {
   const size = { width: cy.width(), height: cy.height() };
@@ -128,6 +138,31 @@ export function GraphCanvas({
       cy.getElementById(id).addClass("chosen");
     }
   }, [view, selectedNodes, selectedEdge]);
+
+  // The edge panel opens over the canvas, so move the view if it would cover
+  // either end of the edge (#118). Closing it puts the view back, unless the
+  // user has moved it since, or closed it by clicking a node: that node
+  // mustn't jump away from the pointer.
+  const moved = useRef<{ from: Viewport; to: Viewport } | null>(null);
+  useEffect(() => {
+    const cy = graph.current;
+    if (!cy) return;
+    const current = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    if (moved.current && !sameViewport(current, moved.current.to)) moved.current = null;
+
+    if (selectedEdge === null) {
+      if (moved.current && selectedNodes.length === 0) cy.viewport(moved.current.from);
+      moved.current = null;
+      return;
+    }
+    const ends = cy.getElementById(selectedEdge).connectedNodes();
+    if (ends.empty()) return;
+    const size = { width: cy.width(), height: cy.height() };
+    const next = bringIntoView(ends.renderedBoundingBox(), current, size, BESIDE_PANEL);
+    if (!next) return;
+    moved.current = { from: moved.current?.from ?? current, to: next };
+    cy.viewport(next);
+  }, [selectedEdge, selectedNodes]);
 
   return <div ref={container} className="h-full w-full" data-testid="graph-canvas" />;
 }
