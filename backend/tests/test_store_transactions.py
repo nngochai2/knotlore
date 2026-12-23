@@ -81,6 +81,7 @@ _WRITES: dict[str, Callable[[_Stores], Any]] = {
     "record_progress": lambda s: s.jobs.record_progress("j", 0.5, "t1"),
     "complete_job": lambda s: s.jobs.complete_job("j", "completed", JobResult(), "t1"),
     "fail_job": lambda s: s.jobs.fail_job("j", "boom", "t1"),
+    "fail_unfinished_jobs": lambda s: s.jobs.fail_unfinished_jobs("boom", "t1"),
     "register": lambda s: s.plugins.register(Registration("q", "Q", "http://q.test")),
     "unregister": lambda s: s.plugins.unregister("p"),
     "set_enabled": lambda s: s.plugins.set_enabled("p", False),

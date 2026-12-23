@@ -656,7 +656,7 @@ class JobStore:
         """
         with _LOCK, self._conn:
             self._conn.execute(
-                "UPDATE jobs SET status = ?, result = ?, updated_at = ? WHERE id = ?",
+                "UPDATE jobs SET status = ?, result = ?, error = NULL, updated_at = ? WHERE id = ?",
                 (status, _serialize_result(result), updated_at, job_id),
             )
 
@@ -669,6 +669,17 @@ class JobStore:
             self._conn.execute(
                 "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
                 (error, updated_at, job_id),
+            )
+
+    def fail_unfinished_jobs(self, error: str, updated_at: str) -> None:
+        """Fails every job still marked pending or running. Only for a server
+        that is starting, which is running none of them (#127); not for
+        `connect()`, since `cli.py` opens the database beside a live server."""
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? "
+                "WHERE status IN ('pending', 'running')",
+                (error, updated_at),
             )
 
     def get_job(self, job_id: str) -> JobRow | None:
