@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
+from app.pipeline.sinks.base import GRAPH_SINKS
 from app.pipeline.sources.ids import canonical_path
 from app.pipeline.types import DocStatus, ExtractionVersion, JobResult, OrphanFlag
 
@@ -107,6 +108,14 @@ _LOCK = threading.Lock()
 CONNECTION_LOCK = _LOCK
 
 
+# Whether the `instances` row aliased `i` writes to the graph, as SQL. The
+# source key rules look only at such Instances (ADR-0044).
+_WRITES_GRAPH = (
+    "EXISTS (SELECT 1 FROM json_each(i.sinks) WHERE value IN "
+    f"({', '.join(repr(str(sink)) for sink in sorted(GRAPH_SINKS))}))"
+)
+
+
 def connect(db_path: str) -> sqlite3.Connection:
     """Open (creating if needed) the operational store at `db_path`.
 
@@ -141,16 +150,17 @@ def _add_source_keys(conn: sqlite3.Connection) -> None:
         if not has_keys():
             conn.execute("ALTER TABLE instances ADD COLUMN source_key TEXT")
             ran = conn.execute(
-                "SELECT id, source_type, source_path FROM instances i "
+                f"SELECT id, source_type, source_path, {_WRITES_GRAPH} FROM instances i "
                 "WHERE EXISTS (SELECT 1 FROM jobs j WHERE j.instance_id = i.id) "
                 "OR EXISTS (SELECT 1 FROM doc_hashes h WHERE h.instance_id = i.id)"
             ).fetchall()
-            for instance_id, source_type, source_path in ran:
+            for instance_id, source_type, source_path, writes_graph in ran:
                 conn.execute("UPDATE instances SET source_key = '' WHERE id = ?", (instance_id,))
-                conn.execute(
-                    "INSERT OR IGNORE INTO source_keys VALUES (?, ?, '')",
-                    (source_type, canonical_path(source_path)),
-                )
+                if writes_graph:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO source_keys VALUES (?, ?, '')",
+                        (source_type, canonical_path(source_path)),
+                    )
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -470,7 +480,8 @@ class InstanceStore:
             try:
                 with self._conn:
                     before = self._conn.execute(
-                        "SELECT source_type, source_path, source_key FROM instances WHERE id = ?",
+                        f"SELECT source_type, source_path, source_key, {_WRITES_GRAPH} "
+                        "FROM instances i WHERE id = ?",
                         (instance_id,),
                     ).fetchone()
                     self._conn.execute(
@@ -478,7 +489,7 @@ class InstanceStore:
                         "source_path = COALESCE(?, source_path), updated_at = ? WHERE id = ?",
                         (name, source_path, updated_at, instance_id),
                     )
-                    if source_path is not None and before is not None and before[2] is not None:
+                    if source_path is not None and before is not None and before[2] is not None and before[3]:
                         self._move_key(before[0], before[1], source_path, before[2])
             except sqlite3.IntegrityError as exc:
                 if "UNIQUE" not in str(exc):
@@ -496,11 +507,13 @@ class InstanceStore:
 
     def _move_key(self, source_type: str, old_path: str, new_path: str, key: str) -> None:
         """The remembered key follows the folder (ADR-0044). The old path
-        keeps it only while another Instance is still there. Called inside
-        `update_instance`'s transaction, with the lock held."""
+        keeps it only while another Instance is still there. Called for an
+        Instance that writes to the graph, inside `update_instance`'s
+        transaction, with the lock held."""
         old = canonical_path(old_path)
         others = self._conn.execute(
-            "SELECT source_path FROM instances WHERE source_type = ?", (source_type,)
+            f"SELECT source_path FROM instances i WHERE source_type = ? AND {_WRITES_GRAPH}",
+            (source_type,),
         ).fetchall()
         if not any(canonical_path(row[0]) == old for row in others):
             self._conn.execute(
@@ -631,7 +644,8 @@ class SourceKeyStore:
     def used_for_another_path(self, key: str, source_type: str, source_path: str) -> bool:
         with _LOCK:
             rows = self._conn.execute(
-                "SELECT source_path FROM instances WHERE source_type = ? AND source_key = ? "
+                f"SELECT source_path FROM instances i WHERE source_type = ? AND source_key = ? "
+                f"AND {_WRITES_GRAPH} "
                 "UNION SELECT source_path FROM source_keys WHERE source_type = ? AND source_key = ?",
                 (source_type, key, source_type, key),
             ).fetchall()
@@ -646,10 +660,12 @@ class SourceKeyStore:
         return row is not None
 
     def claimed(self, doc_ids: Collection[str]) -> set[str]:
-        """Those of `doc_ids` that some Instance's hash rows record."""
+        """Those of `doc_ids` that hash rows record, of any Instance that
+        writes to the graph."""
         with _LOCK:
             rows = self._conn.execute(
-                "SELECT DISTINCT doc_id FROM doc_hashes WHERE doc_id IN (SELECT value FROM json_each(?))",
+                "SELECT DISTINCT h.doc_id FROM doc_hashes h JOIN instances i ON i.id = h.instance_id "
+                f"WHERE h.doc_id IN (SELECT value FROM json_each(?)) AND {_WRITES_GRAPH}",
                 (json.dumps(list(doc_ids)),),
             ).fetchall()
         return {row[0] for row in rows}
@@ -725,13 +741,18 @@ class SourceKeyStore:
             )
             self._conn.execute("DELETE FROM id_splits")
 
-    def assign(self, instance_id: str, source_type: str, source_path: str, key: str) -> None:
+    def assign(
+        self, instance_id: str, source_type: str, source_path: str, key: str, *, remember: bool = True
+    ) -> None:
+        """Stores the Instance's key and, with `remember`, records it as the
+        folder's."""
         path = canonical_path(source_path)
         with _LOCK, self._conn:
             self._conn.execute("UPDATE instances SET source_key = ? WHERE id = ?", (key, instance_id))
-            self._conn.execute(
-                "INSERT OR REPLACE INTO source_keys VALUES (?, ?, ?)", (source_type, path, key)
-            )
+            if remember:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO source_keys VALUES (?, ?, ?)", (source_type, path, key)
+                )
 
 
 JobStatusValue = Literal["pending", "running", "completed", "failed", "cancelled"]

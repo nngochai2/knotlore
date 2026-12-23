@@ -4,6 +4,7 @@ Real adapters, pipeline, operational store and Neo4j sink."""
 from __future__ import annotations
 
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,9 @@ import pytest
 from app.db.neo4j_client import get_driver
 from app.jobs.store import HashStore, InstanceStore, JobStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
+from app.pipeline.source_keys import GraphLookupError, source_key_for
 from app.pipeline.registry import SOURCES
+from app.pipeline.sinks.dryrun import DryRunSink
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.types import ExtractionResult, JobResult, SinkReport
 
@@ -50,8 +53,10 @@ class _Knotlore:
         self.db_path.unlink()
         self.open()
 
-    def add(self, instance_id: str, folder: Path | str, source_type: str = "obsidian") -> str:
-        self.instances.create_instance(instance_id, instance_id, source_type, str(folder), ["neo4j"], now_iso())
+    def add(
+        self, instance_id: str, folder: Path | str, source_type: str = "obsidian", sink: str = "neo4j"
+    ) -> str:
+        self.instances.create_instance(instance_id, instance_id, source_type, str(folder), [sink], now_iso())
         return instance_id
 
     def run(self, instance_id: str, *, keyed: bool = True) -> tuple[JobResult, int]:
@@ -61,7 +66,7 @@ class _Knotlore:
         assert instance is not None
         factory, load_config = SOURCES[instance.source_type]
         config = load_config(str(FIXTURES / CONFIGS[instance.source_type]))
-        sink = _CountingSink()
+        sink: Any = DryRunSink() if instance.sinks == ["dryrun"] else _CountingSink()
         result = Pipeline().run(
             factory(config),
             instance.source_path,
@@ -73,7 +78,7 @@ class _Knotlore:
             keys=self.keys if keyed else None,
         )
         assert not [s for s in result.doc_statuses if s.outcome == "failed"], result.doc_statuses
-        return result, sink.writes
+        return result, getattr(sink, "writes", 0)
 
 
 def _vault(root: Path, notes: dict[str, str]) -> Path:
@@ -328,3 +333,149 @@ def test_without_an_instance_ids_are_unkeyed(tmp_path: Path) -> None:
 
     # sha1("Project/A.md")
     assert [d.doc_id for d in docs] == ["277bcc393ae84eb9"]
+
+
+# ── dry runs stay out of the graph's decisions ──────────────────────────
+
+
+def test_a_dry_run_does_not_decide_the_graphs_key(app: _Knotlore, tmp_path: Path) -> None:
+    folder = tmp_path / "v"
+    old_ids = _legacy_leftovers(app, folder, NOTES)
+    app.add("dry", folder, sink="dryrun")
+    app.run("dry")
+    own_key = app.keys.key("dry")
+
+    app.add("i", folder)
+    result, _ = app.run("i")
+
+    assert app.keys.key("i") == "" and _ids(result) == old_ids
+    # The dry run's own ids stay what they were.
+    app.run("dry")
+    assert own_key and app.keys.key("dry") == own_key
+
+
+def test_a_dry_run_from_before_keys_claims_nothing(app: _Knotlore, tmp_path: Path) -> None:
+    folder = tmp_path / "v"
+    old_ids = _legacy_leftovers(app, folder, NOTES)
+    app.add("dry", folder, sink="dryrun")
+    app.run("dry", keyed=False)
+    _downgrade(app)
+    app.open()
+    assert app.keys.key("dry") == ""
+    assert app.keys.remembered("obsidian", str(folder)) is None
+
+    app.add("i", folder)
+    result, _ = app.run("i")
+
+    assert app.keys.key("i") == "" and _ids(result) == old_ids
+
+
+@pytest.mark.parametrize("graph_first", [True, False])
+def test_moving_a_dry_run_moves_no_remembered_key(
+    app: _Knotlore, tmp_path: Path, graph_first: bool
+) -> None:
+    folder = _vault(tmp_path / "v", NOTES)
+    app.add("i", folder)
+    app.add("dry", folder, sink="dryrun")
+    for instance_id in ("i", "dry") if graph_first else ("dry", "i"):
+        app.run(instance_id)
+    key = app.keys.key("i")
+
+    app.instances.update_instance("dry", now_iso(), source_path=str(tmp_path / "elsewhere"))
+
+    assert app.keys.remembered("obsidian", str(folder)) == key
+    assert app.keys.remembered("obsidian", str(tmp_path / "elsewhere")) is None
+
+
+def test_a_moved_dry_run_does_not_take_a_key_from_the_graph(app: _Knotlore, tmp_path: Path) -> None:
+    folder = _vault(tmp_path / "v", NOTES)
+    app.add("i", folder)
+    first, _ = app.run("i")
+    app.instances.delete_instance("i")
+    app.lose_database()
+    app.add("dry", folder, sink="dryrun")
+    app.run("dry")
+    app.instances.update_instance("dry", now_iso(), source_path=str(tmp_path / "elsewhere"))
+
+    app.add("again", folder)
+    second, _ = app.run("again")
+
+    assert _ids(second) == _ids(first)
+
+
+# ── deciding ────────────────────────────────────────────────────────────
+
+
+def _source(vault: Path) -> Any:
+    factory, load_config = SOURCES["obsidian"]
+    return factory(load_config(str(FIXTURES / CONFIGS["obsidian"])))
+
+
+def _two_new_instances(app: _Knotlore, tmp_path: Path) -> dict[str, Path]:
+    """Two folders that both match content no Instance claims."""
+    _legacy_leftovers(app, tmp_path / "old", NOTES)
+    folders = {name: _vault(tmp_path / name, NOTES) for name in ("one", "two")}
+    for name, folder in folders.items():
+        app.add(name, folder)
+    return folders
+
+
+def test_content_is_adopted_once_even_before_any_hash_row(app: _Knotlore, tmp_path: Path) -> None:
+    folders = _two_new_instances(app, tmp_path)
+
+    keys = [
+        source_key_for(app.keys, name, _source(folder), str(folder), [Neo4jSink()])
+        for name, folder in folders.items()
+    ]
+
+    assert keys[0] == "" and keys[1] != ""
+
+
+def test_two_instances_deciding_at_once_cannot_both_adopt(app: _Knotlore, tmp_path: Path) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    looking, carry_on = threading.Event(), threading.Event()
+
+    class _PausesOnce(set):
+        """Holds the first decision between seeing what's been adopted and
+        adding to it."""
+
+        def __rsub__(self, other: set) -> set:
+            left = other - set(self)
+            if not looking.is_set():
+                looking.set()
+                assert carry_on.wait(timeout=5)
+            return left
+
+    app.keys.adopted = _PausesOnce()
+    keys: dict[str, str] = {}
+
+    def decide(name: str) -> None:
+        folder = folders[name]
+        keys[name] = source_key_for(app.keys, name, _source(folder), str(folder), [Neo4jSink()])
+
+    first = threading.Thread(target=decide, args=("one",))
+    second = threading.Thread(target=decide, args=("two",))
+    first.start()
+    assert looking.wait(timeout=5)
+    second.start()
+    second.join(timeout=1)
+    carry_on.set()
+    first.join(timeout=5)
+    second.join(timeout=5)
+
+    assert keys["one"] == "" and keys["two"] != ""
+
+
+class _NoGraph(Neo4jSink):
+    def content_hashes_by_doc(self, doc_ids: Any) -> dict[str, set[str]]:
+        raise ConnectionError("connection refused")
+
+
+def test_an_unreachable_graph_is_named_and_decides_nothing(app: _Knotlore, tmp_path: Path) -> None:
+    folder = _vault(tmp_path / "v", NOTES)
+    app.add("i", folder)
+
+    with pytest.raises(GraphLookupError, match="Couldn't read the graph.*connection refused"):
+        source_key_for(app.keys, "i", _source(folder), str(folder), [_NoGraph()])
+
+    assert app.keys.key("i") is None
