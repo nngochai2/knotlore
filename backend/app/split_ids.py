@@ -9,12 +9,16 @@ from app.db.neo4j_client import graph_address
 from app.jobs.store import RecordedDocument, SourceKeyStore, SplitPlan
 from app.pipeline.registry import FOLDER_SOURCES
 from app.pipeline.sinks.neo4j import Neo4jSink, OwnedNode
-from app.pipeline.sources.ids import canonical_path, default_source_key, document_id, entry_id
+from app.pipeline.source_keys import free_source_key
+from app.pipeline.sources.ids import canonical_path, document_id, entry_id
 
 
 class SplitError(Exception):
     """Why a split can't go ahead. Nothing has been changed."""
 
+
+# The sources where every document writes at least one node.
+_ALWAYS_WRITES_A_NODE = frozenset({"obsidian"})
 
 # One folder, as the Instances that ingest it see it: (source type, canonical path).
 _Folder = tuple[str, str]
@@ -64,7 +68,21 @@ def _folders_by_document(documents: list[RecordedDocument]) -> dict[str, set[_Fo
     return folders
 
 
+def _check_records(keys: SourceKeyStore) -> None:
+    """Which documents are shared is read from the records, so they must be
+    whole."""
+    incomplete = keys.incomplete_instances(FOLDER_SOURCES)
+    if incomplete:
+        listed = "".join(f"\n  {name}: {why}" for name, why in incomplete)
+        raise SplitError(
+            "Without every document recorded, a shared one can look unshared. Run each of these "
+            "to completion from the app first (a `cli.py` run records no job), or delete any whose "
+            f"content no longer matters:{listed}"
+        )
+
+
 def collisions(keys: SourceKeyStore) -> list[Collision]:
+    _check_records(keys)
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
     found: dict[str, Collision] = {}
@@ -87,9 +105,13 @@ def _renamed(node: OwnedNode, old_doc: str, new_doc: str) -> str | None:
     return None
 
 
-def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> Preview:
+def preview_split(
+    keys: SourceKeyStore, graph: Neo4jSink, instance_id: str, *, own_without_nodes: bool = False
+) -> Preview:
     """What moving the Instance would do. Reads only. Instances of the same
-    folder move with it, since they share a key."""
+    folder move with it, since they share a key. `own_without_nodes` says that
+    the folder's own documents are expected to have none."""
+    _check_records(keys)
     documents = _folder_documents(keys)
     folders = _folders_by_document(documents)
     mine = next((d for d in documents if d.instance_id == instance_id), None)
@@ -103,10 +125,7 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
         raise SplitError(f"Run {', '.join(unlabelled)} once first: some of its documents have no recorded path")
 
     folder = _folder(mine)
-    key, n = default_source_key(folder[1]), 1
-    while keys.used_for_another_path(key, mine.source_type, mine.source_path):
-        n += 1
-        key = default_source_key(folder[1], n)
+    key = free_source_key(keys, mine.source_type, mine.source_path)
 
     labels = {d.doc_id: d.label for d in moving if d.label is not None}
     for old, label in labels.items():
@@ -121,9 +140,17 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
     nodes = graph.nodes_owned_by(list(new_docs))
     present = {node.source_doc for node in nodes}
     # Its own documents, where it has any: shared ones are also the other
-    # folder's, so finding those proves less.
+    # folder's, so finding those proves less. A Word file with no requirements
+    # writes no node, but only the person can say that's why there is none.
     if not present.intersection(renamed_docs or copied):
-        raise _wrong_graph()
+        if not present or mine.source_type in _ALWAYS_WRITES_A_NODE:
+            raise _wrong_graph()
+        if not own_without_nodes:
+            raise SplitError(
+                f"The graph at {graph_address()} has no node for any document only this folder "
+                "has. If they are Word files with no requirements, add --own-without-nodes; "
+                "otherwise check NEO4J_URI."
+            )
     for node in nodes:
         new_id = _renamed(node, node.source_doc, new_docs[node.source_doc])
         if node.source_doc in shared:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from docx import Document
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
@@ -23,6 +24,7 @@ from app.pipeline.registry import SOURCES
 from app.pipeline.sinks.dryrun import DryRunSink
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.source_keys import SplitPendingError
+from app.pipeline.types import DocStatus, JobResult
 
 pytestmark = [pytest.mark.neo4j, pytest.mark.usefixtures("live_neo4j")]
 
@@ -401,3 +403,180 @@ def test_a_dry_run_is_no_collision(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "No documents are shared" in capsys.readouterr().out
     assert app.split("--instance", "dry", "--apply") == 1
     assert "nothing to split" in capsys.readouterr().err
+
+
+# ── documents the records don't show ────────────────────────────────────
+
+
+def _job(app: _App, instance_id: str, status: str = "completed", *statuses: DocStatus) -> None:
+    """A job the server recorded for the Instance."""
+    jobs = JobStore(app.conn)
+    job_id = f"{instance_id}-{len(jobs.list_jobs()[0])}"
+    jobs.create_job(job_id, instance_id, "obsidian", "/", ["neo4j"], "cfg", now_iso())
+    jobs.complete_job(job_id, status, JobResult(doc_statuses=list(statuses)), now_iso())  # type: ignore[arg-type]
+
+
+def test_a_deleted_link_stays_deleted_when_its_target_has_no_node(tmp_path: Path) -> None:
+    app = _App(tmp_path)
+    app.add("one", {"Shared.md": "one's", "Other.md": "one's"})
+    app.add("two", {"C.md": "See [[Shared]].", "Shared.md": "two's", "Other.md": "two's"})
+    app.ran_before_keys("one")
+    app.ran_before_keys("two")
+    c, shared = app.node("two", "C"), app.node("two", "Shared")
+    app.corrections.log("delete", "LINKS_TO", c, shared, None, now_iso())
+    _query("MATCH ({id: $c})-[r]->({id: $s}) DELETE r", c=c, s=shared)
+    # One drops its copy, which deletes the node two still has a file for (#105).
+    (tmp_path / "one/Project/Shared.md").unlink()
+    app.run("one")
+
+    assert app.split("--instance", "two", "--apply") == 0
+    app.run("one")
+    app.run("two")
+
+    assert _query("MATCH ({name: 'C'})-[r]->({name: 'Shared'}) RETURN r") == []
+
+
+@pytest.mark.parametrize("why", ["rows dropped by an upgrade", "cancelled", "failed document"])
+def test_it_refuses_while_a_folders_records_are_incomplete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], why: str
+) -> None:
+    app = _colliding(tmp_path)
+    if why == "rows dropped by an upgrade":
+        _job(app, "one", "completed", DocStatus("x", "updated"))
+        app.conn.execute("DELETE FROM doc_hashes WHERE instance_id = 'one'")
+        app.conn.commit()
+    elif why == "cancelled":
+        _job(app, "one", "cancelled", DocStatus("x", "updated"))
+    else:
+        _job(app, "one", "completed", DocStatus("never-recorded", "failed", "boom"))
+    before = (_graph(), _records(app))
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    error = capsys.readouterr().err
+    assert "one" in error and "to completion" in error
+    assert (_graph(), _records(app)) == before
+
+
+@pytest.mark.parametrize("why", ["failed but recorded", "everything removed", "empty"])
+def test_runs_that_left_complete_records_do_not_block(tmp_path: Path, why: str) -> None:
+    app = _colliding(tmp_path)
+    app.add("three", {})
+    if why == "failed but recorded":
+        recorded = next(iter(app.hashes.doc_ids_for_instance("one")))
+        _job(app, "one", "completed", DocStatus(recorded, "failed", "boom"))
+    elif why == "everything removed":
+        app.keys.assign("three", "obsidian", str(tmp_path / "three"), "")
+        _job(app, "three", "completed", DocStatus("gone", "removed"))
+    else:
+        app.keys.assign("three", "obsidian", str(tmp_path / "three"), "")
+        _job(app, "three", "completed")
+
+    assert app.split("--instance", "two", "--apply") == 0
+
+
+def test_a_folder_whose_own_documents_have_no_node_can_be_split(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A Word file with no requirements writes none."""
+    app = _App(tmp_path)
+    spec = next((FIXTURES / "sample_specs").rglob("*.docx"))
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+        shutil.copy(spec, tmp_path / name / "shared.docx")
+    Document().save(str(tmp_path / "two" / "notes.docx"))
+    for name in ("one", "two"):
+        app.instances.create_instance(name, name, "docx", str(tmp_path / name), ["neo4j"], now_iso())
+        app.ran_before_keys(name)
+
+    assert app.split("--instance", "two", "--apply") == 1
+    assert "--own-without-nodes" in capsys.readouterr().err
+
+    assert app.split("--instance", "two", "--apply", "--own-without-nodes") == 0
+    assert "1 of its documents has no node" in capsys.readouterr().out
+
+
+def _stopped_part_way(app: _App) -> None:
+    def fail(self: Any, *args: Any) -> None:
+        raise RuntimeError("stopped")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(SourceKeyStore, "finish_split", fail)
+        with pytest.raises(RuntimeError):
+            app.split("--instance", "two", "--apply")
+
+
+def test_recreating_the_instance_does_not_get_round_an_unfinished_split(tmp_path: Path) -> None:
+    app = _colliding(tmp_path)
+    _stopped_part_way(app)
+    app.instances.delete_instance("two")
+    app.instances.create_instance("again", "again", "obsidian", str(tmp_path / "two"), ["neo4j"], now_iso())
+
+    with pytest.raises(SplitPendingError):
+        app.run("again")
+
+
+def test_cli_ingest_says_why_during_an_unfinished_split(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    _stopped_part_way(app)
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", str(tmp_path / "two"), "--sink", "neo4j",
+         "--config", str(FIXTURES / CONFIGS["obsidian"]), "--db", app.db]
+    )
+
+    assert cli.run_ingest(args) == 1
+
+    assert "split-ids" in capsys.readouterr().err
+
+
+def test_a_graph_with_only_the_other_folders_word_files_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _App(tmp_path)
+    spec = next((FIXTURES / "sample_specs").rglob("*.docx"))
+    for name, files in {"one": ["shared.docx"], "two": ["shared.docx", "own.docx"]}.items():
+        (tmp_path / name).mkdir()
+        for file in files:
+            shutil.copy(spec, tmp_path / name / file)
+        app.instances.create_instance(name, name, "docx", str(tmp_path / name), ["neo4j"], now_iso())
+        app.ran_before_keys(name)
+    own = next(iter(app.hashes.doc_ids_for_instance("two") - app.hashes.doc_ids_for_instance("one")))
+    _query("MATCH (n {source_doc: $d}) DETACH DELETE n", d=own)
+    before = _records(app)
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    assert os.environ["NEO4J_URI"] in capsys.readouterr().err
+    assert _records(app) == before
+
+
+@pytest.mark.parametrize("args", [(), ("--instance", "two")])
+def test_listing_and_planning_both_say_which_records_are_incomplete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], args: tuple[str, ...]
+) -> None:
+    app = _colliding(tmp_path)
+    broken = DocStatus("never-recorded", "failed", "boom", label="Project/Broken.md")
+    _job(app, "one", "completed", broken)
+
+    assert app.split(*args) == 1
+
+    error = capsys.readouterr().err
+    assert "one" in error and "Project/Broken.md" in error
+    # A `cli.py` run records no job, so it can't clear this.
+    assert "from the app" in error
+
+
+def test_recreating_an_incomplete_folder_does_not_get_round_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    app.instances.delete_instance("one")
+    app.instances.create_instance("again", "again", "obsidian", str(tmp_path / "one"), ["neo4j"], now_iso())
+    before = (_graph(), _records(app))
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    assert "again" in capsys.readouterr().err
+    assert (_graph(), _records(app)) == before

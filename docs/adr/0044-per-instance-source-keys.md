@@ -42,6 +42,10 @@ Existing collisions stay until someone runs `cli.py split-ids`, with the server 
 - **Shared documents** keep their nodes, which stay with the Instances that don't move. The moving one gets new nodes on its next run. A tombstone touching a shared id is copied to the new id too, since `corrections` records no Instance.
 - **Curated edges on a shared node** can't be attributed. They stay, and the command lists them.
 - **Both sides re-ingest.** Every hash row of the moved Instance, and of each Instance that shared a document with it, is marked stale but kept, so the next run rewrites everything and removes nothing as missing. Shared nodes get their owner's content back and links point at the right copy. With prose extraction on, this calls the model again.
+- **Sharing is read from hash rows**, so it refuses while any unkeyed Instance's may be incomplete: its latest job didn't complete, or left a document unrecorded, or it hasn't run since its folder was last recorded. Run it to completion from the app first, or delete it. An interrupted `cli.py` run records no job and can't be detected.
+- **It refuses a graph that doesn't hold the moving folder's documents**, before planning and before finishing. The graph comes from `NEO4J_*`, apart from `--db`. Word files with no requirements have no node, so where that leaves nothing of the folder's own to find, `--own-without-nodes` says so.
+- **While a split is unfinished, the Instances involved aren't ingested into the graph**, and neither is the moving folder by a recreated Instance.
+- **A limit:** a deleted link on a Word requirement or prose entity that has no node at the time of the split can't be moved, since `corrections` holds no names.
 - **It can be run again after a failure.** The old-to-new id map is saved in SQLite first. Graph renames match old ids, so repeating them does nothing, and the SQLite changes commit together with clearing the map.
 
 ## Consequences

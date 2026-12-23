@@ -726,6 +726,47 @@ class SourceKeyStore:
             ).fetchall()
         return [RecordedDocument(*row) for row in rows]
 
+    def incomplete_instances(self, source_types: Collection[str]) -> list[tuple[str, str]]:
+        """(name, why) for each unkeyed Instance, writing to the graph, whose
+        hash rows may not show every document its folder has there."""
+        with _LOCK:
+            instances = self._conn.execute(
+                "SELECT id, name, source_type, source_path, source_key, "
+                "(SELECT status FROM jobs j WHERE j.instance_id = i.id "
+                " ORDER BY j.created_at DESC, j.id DESC LIMIT 1), "
+                "(SELECT result FROM jobs j WHERE j.instance_id = i.id "
+                " ORDER BY j.created_at DESC, j.id DESC LIMIT 1) "
+                f"FROM instances i WHERE {_WRITES_GRAPH} ORDER BY name, id"
+            ).fetchall()
+            recorded: dict[str, set[str]] = {}
+            for instance_id, doc_id in self._conn.execute("SELECT instance_id, doc_id FROM doc_hashes"):
+                recorded.setdefault(instance_id, set()).add(doc_id)
+        incomplete = []
+        for instance_id, name, source_type, source_path, key, status, result in instances:
+            rows = recorded.get(instance_id, set())
+            if source_type not in source_types:
+                continue
+            if key is None and not rows:
+                # Never run, but an unkeyed Instance was at this folder before.
+                if self.remembered(source_type, source_path) == "":
+                    incomplete.append((name, "not run since its folder was last recorded"))
+                continue
+            # With no job there is nothing to go by: `cli.py` records none.
+            if key or status is None:
+                continue
+            found = [] if result is None else _deserialize_result(result).doc_statuses
+            unrecorded = [
+                s.label or s.doc_id for s in found if s.outcome == "failed" and s.doc_id not in rows
+            ]
+            if status != "completed":
+                incomplete.append((name, f"its last run was {status}"))
+            elif unrecorded:
+                incomplete.append((name, f"its last run failed on {', '.join(unrecorded[:5])}"))
+            # The upgrade from v0.1.0 dropped every row.
+            elif not rows and any(s.outcome != "removed" for s in found):
+                incomplete.append((name, "none of its documents is recorded"))
+        return incomplete
+
     def has_running_job(self) -> bool:
         with _LOCK:
             row = self._conn.execute(
@@ -748,7 +789,9 @@ class SourceKeyStore:
         """The records' side of a split, all or nothing, including forgetting
         the plan. Run after the graph is renamed."""
         renames = {**plan.renamed_docs, **plan.shared_docs}
-        ids = {**plan.renamed_nodes, **plan.copied}
+        # A renamed document may have no node just now, with tombstones against
+        # the id its node will have again.
+        ids = {**plan.renamed_docs, **plan.renamed_nodes, **plan.copied}
         with _LOCK, self._conn:
             for instance_id in plan.instance_ids:
                 for old, new in renames.items():

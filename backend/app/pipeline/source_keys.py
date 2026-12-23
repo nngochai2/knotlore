@@ -28,8 +28,14 @@ def source_key_for(
 ) -> str:
     """The Instance's key, deciding and storing it first if it has none. Call
     before anything is written."""
+    writes_graph = any(sink.sink_type in GRAPH_SINKS for sink in sinks)
     split = keys.pending_split()
-    if split is not None and instance_id in split.reingest:
+    # By folder too: deleting and recreating the Instance mustn't get round it.
+    if split is not None and writes_graph and (
+        instance_id in split.reingest
+        or (split.source_type, canonical_path(split.source_path))
+        == (source.source_type, canonical_path(source_path))
+    ):
         raise SplitPendingError(
             "A split of this Instance's ids is unfinished. Run `cli.py split-ids --apply` to finish it."
         )
@@ -39,7 +45,6 @@ def source_key_for(
         if key is None:
             key = _decide(keys, instance_id, source, source_path, sinks)
             # A dry run keeps its key to itself: nobody looked at the graph.
-            writes_graph = any(sink.sink_type in GRAPH_SINKS for sink in sinks)
             keys.assign(instance_id, source.source_type, source_path, key, remember=writes_graph)
     return key
 
@@ -99,7 +104,13 @@ def _decide(
         keys.adopted |= set(unkeyed)
         return ""
 
-    key, n = default, 1
+    return free_source_key(keys, source_type, source_path)
+
+
+def free_source_key(keys: SourceKeyStore, source_type: str, source_path: str) -> str:
+    """The folder's default key, or the next one no other folder uses."""
+    canonical = canonical_path(source_path)
+    key, n = default_source_key(canonical), 1
     while keys.used_for_another_path(key, source_type, source_path):
         n += 1
         key = default_source_key(canonical, n)
