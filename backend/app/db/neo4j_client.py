@@ -31,6 +31,12 @@ def get_driver() -> Driver:
     return _driver
 
 
+def graph_address() -> str | None:
+    """Which graph the environment names, or None if unset. It holds no
+    credentials: the driver rejects a URI with any in it."""
+    return os.environ.get("NEO4J_URI") or None
+
+
 def close_driver() -> None:
     """Close and discard the process-wide driver, if one was created."""
     global _driver

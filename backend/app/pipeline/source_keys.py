@@ -11,6 +11,10 @@ from app.pipeline.sources.base import KeyedSource
 from app.pipeline.sources.ids import canonical_path, default_source_key, document_id
 
 
+class SplitPendingError(Exception):
+    """An unfinished `split-ids` has this Instance's graph half renamed."""
+
+
 class GraphLookupError(Exception):
     """The graph couldn't be read, so no key was decided."""
 
@@ -24,6 +28,11 @@ def source_key_for(
 ) -> str:
     """The Instance's key, deciding and storing it first if it has none. Call
     before anything is written."""
+    split = keys.pending_split()
+    if split is not None and instance_id in split.reingest:
+        raise SplitPendingError(
+            "A split of this Instance's ids is unfinished. Run `cli.py split-ids --apply` to finish it."
+        )
     # One decision at a time, so two can't adopt the same content.
     with keys.deciding:
         key = keys.key(instance_id)

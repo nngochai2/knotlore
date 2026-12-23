@@ -15,12 +15,12 @@ single `parent_node_id` link is kept — not NAA's project-specific
 
 from __future__ import annotations
 
-import hashlib
 import importlib
 import re
 from dataclasses import dataclass
 
 from app.pipeline.rules.schema import RuleFile
+from app.pipeline.sources.ids import entry_id
 from app.pipeline.types import Entity, Relationship
 
 _kg_schema = importlib.import_module("kg-schema")
@@ -115,9 +115,7 @@ class RuleEngine:
             item_id = self._format_id(match)
             body = row.cells[1].strip()
             title = self._extract_title(body, fallback=row.cells[0])
-            node_id = hashlib.sha1(
-                f"{self._rule_file.node_label}::{doc_id}::{item_id}".encode()
-            ).hexdigest()[:16]
+            node_id = entry_id(self._rule_file.node_label, doc_id, item_id)
 
             entities.append(
                 Entity(

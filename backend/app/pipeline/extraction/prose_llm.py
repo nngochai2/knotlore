@@ -15,12 +15,12 @@ failing it outright (ADR-0022, issue #20).
 
 from __future__ import annotations
 
-import hashlib
 import json
 from typing import Any
 
 from app.llm import ollama_client
 from app.pipeline.rules.schema import ProseExtraction
+from app.pipeline.sources.ids import entry_id
 from app.pipeline.types import Entity, Relationship
 
 # Bump whenever _PROMPT_TEMPLATE's wording changes meaningfully enough that
@@ -85,10 +85,6 @@ def _parse_json_object(raw: str) -> dict[str, Any]:
     return parsed
 
 
-def _node_id(entity_type: str, doc_id: str, name: str) -> str:
-    return hashlib.sha1(f"{entity_type}::{doc_id}::{name}".encode()).hexdigest()[:16]
-
-
 def extract_prose_entities(
     content: str,
     prose_extraction: ProseExtraction,
@@ -130,7 +126,7 @@ def extract_prose_entities(
         if not name or entity_type not in allowed_entity_types:
             continue
 
-        node_id = _node_id(entity_type, doc_id, name)
+        node_id = entry_id(entity_type, doc_id, name)
         node_id_by_name[name] = node_id
         entities.append(
             Entity(

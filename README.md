@@ -112,6 +112,14 @@ uv run --locked python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
+Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Stop the server first, and back up the database and the graph:
+
+```bash
+uv run --locked python cli.py split-ids --db ./knotlore.sqlite3                          # list them
+uv run --locked python cli.py split-ids --db ./knotlore.sqlite3 --instance <id>          # what would change
+uv run --locked python cli.py split-ids --db ./knotlore.sqlite3 --instance <id> --apply
+```
+
 Run the checks with `uv run --locked` in front of `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Documentation

@@ -17,6 +17,12 @@ def document_id(source_key: str, relative_path: str) -> str:
     return _short_sha1(text.encode())
 
 
+def entry_id(kind: str, doc_id: str, name: str) -> str:
+    """The id of a node for something a document contains: a requirement
+    (by its `req_id`) or an entity found in prose (by its name)."""
+    return _short_sha1(f"{kind}::{doc_id}::{name}".encode())
+
+
 def _ignores_case(path: str) -> bool:
     """Whether the file system reads `path` in another case as the same file,
     judged by its nearest existing part that has letters."""

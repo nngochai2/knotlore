@@ -479,3 +479,65 @@ def test_an_unreachable_graph_is_named_and_decides_nothing(app: _Knotlore, tmp_p
         source_key_for(app.keys, "i", _source(folder), str(folder), [_NoGraph()])
 
     assert app.keys.key("i") is None
+
+
+# ── links into newly recorded documents (#109) on keyed Instances ───────
+
+
+def _links_between(app: _Knotlore) -> set[tuple[str, str]]:
+    """Every link as ("instance/note", "instance/note"), by whose records each
+    end is in. A node in no Instance's records shows as its id."""
+    names = _nodes()
+    owners = {
+        doc_id: f"{instance_id}/{names[doc_id]}"
+        for instance_id in ("one", "two")
+        for doc_id in app.hashes.doc_ids_for_instance(instance_id)
+        if doc_id in names
+    }
+    return {(owners.get(a, a), owners.get(b, b)) for a, b in _links()}
+
+
+@pytest.fixture
+def two_vaults(app: _Knotlore, tmp_path: Path) -> _Knotlore:
+    """Two vaults with the same layout, each A linking to B and to a C that
+    isn't written yet."""
+    for name in ("one", "two"):
+        app.add(name, _vault(tmp_path / name, {"A.md": "See [[B]] and [[C]].", "B.md": "b"}))
+        app.run(name)
+    assert app.keys.key("one") and app.keys.key("two") and app.keys.key("one") != app.keys.key("two")
+    return app
+
+
+BOTH_A_TO_B = {("one/A", "one/B"), ("two/A", "two/B")}
+
+
+def test_a_restored_note_gets_its_links_back_on_a_keyed_instance(
+    two_vaults: _Knotlore, tmp_path: Path
+) -> None:
+    assert _links_between(two_vaults) == BOTH_A_TO_B
+    note = tmp_path / "two/Project/B.md"
+    note.unlink()
+    two_vaults.run("two")
+    assert _links_between(two_vaults) == {("one/A", "one/B")}
+    note.write_text("b", encoding="utf-8")
+
+    result, _ = two_vaults.run("two")
+
+    assert _outcomes(result) == ["skipped", "updated"]  # A wasn't rewritten
+    assert _links_between(two_vaults) == BOTH_A_TO_B
+
+
+def test_a_later_target_is_linked_only_within_its_own_vault(
+    two_vaults: _Knotlore, tmp_path: Path
+) -> None:
+    (tmp_path / "one/Project/C.md").write_text("c", encoding="utf-8")
+
+    two_vaults.run("one")
+    two_vaults.run("two")
+
+    assert _links_between(two_vaults) == BOTH_A_TO_B | {("one/A", "one/C")}
+
+    (tmp_path / "two/Project/C.md").write_text("c", encoding="utf-8")
+    two_vaults.run("two")
+
+    assert _links_between(two_vaults) == BOTH_A_TO_B | {("one/A", "one/C"), ("two/A", "two/C")}

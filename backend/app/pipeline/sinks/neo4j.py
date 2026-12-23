@@ -24,6 +24,7 @@ import json
 import re
 import threading
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import groupby
 from typing import Any, Callable, Protocol, Sequence, TypeVar
@@ -211,6 +212,17 @@ def _write_grouped_by_type(
     return written
 
 
+@dataclass(frozen=True)
+class OwnedNode:
+    """A node some document owns, as `split-ids` needs it."""
+
+    id: str
+    label: str
+    name: str | None
+    req_id: str | None
+    source_doc: str
+
+
 class Neo4jSink:
     sink_type: SinkType = "neo4j"
 
@@ -290,6 +302,45 @@ class Neo4jSink:
                 ids=list(doc_ids),
             )
             return {row["doc"]: set(row["hashes"]) for row in rows}
+
+    # ── split-ids (ADR-0044) ────────────────────────────────────────────
+
+    def nodes_owned_by(self, doc_ids: Collection[str]) -> list[OwnedNode]:
+        with self._session() as session:
+            rows = session.run(
+                "MATCH (n) WHERE n.source_doc IN $ids "
+                "RETURN n.id AS id, labels(n)[0] AS label, n.name AS name, "
+                "n.req_id AS req_id, n.source_doc AS source_doc",
+                ids=list(doc_ids),
+            )
+            return [OwnedNode(**dict(row)) for row in rows]
+
+    def rename_ids(self, node_ids: dict[str, str], doc_ids: dict[str, str]) -> None:
+        """Renames nodes, and the owner of nodes and relationships, from old
+        to new. Relationships stay on their nodes. Matching on the old value
+        makes a repeat do nothing."""
+        # One scan each: nothing indexes `id` or `source_doc` across labels.
+        with _GRAPH_LOCK, self._session() as session:
+            session.run(
+                "MATCH (n) WHERE n.id IN $old SET n.id = $new[n.id]",
+                old=list(node_ids),
+                new=node_ids,
+            )
+            for pattern in ("(x)", "()-[x]->()"):
+                session.run(
+                    f"MATCH {pattern} WHERE x.source_doc IN $old SET x.source_doc = $new[x.source_doc]",
+                    old=list(doc_ids),
+                    new=doc_ids,
+                )
+
+    def curated_edges_at(self, node_ids: Collection[str]) -> list[str]:
+        with self._session() as session:
+            rows = session.run(
+                "MATCH (a)-[r]->(b) WHERE r.origin = 'curated' AND (a.id IN $ids OR b.id IN $ids) "
+                "RETURN a.name AS a, type(r) AS t, b.name AS b",
+                ids=list(node_ids),
+            )
+            return sorted(f"{row['a']} -{row['t']}-> {row['b']}" for row in rows)
 
     def delete_non_curated_for_doc(
         self, doc_id: str, *, keep: Collection[str] = ()
