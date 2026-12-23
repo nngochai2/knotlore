@@ -172,6 +172,12 @@ def _drop_hashes_without_instance(conn: sqlite3.Connection) -> None:
         conn.commit()
 
 
+# Marks a `doc_hashes.content_hash` whose document other documents may not have
+# linked to yet (#109). Only `HashStore` sees it. A version that doesn't know
+# it reads a changed document and re-ingests it, which also adds the links.
+_AWAITING_LINKS = "awaiting-links|"
+
+
 class HashStore:
     """The `doc_hashes` table (spec §6.1), behind the narrow get/set/delete
     surface `Pipeline.run` needs for incremental re-ingestion.
@@ -194,7 +200,7 @@ class HashStore:
                 "SELECT content_hash FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             ).fetchone()
-        return row[0] if row is not None else None
+        return str(row[0]).removeprefix(_AWAITING_LINKS) if row is not None else None
 
     def set_hash(
         self,
@@ -206,11 +212,17 @@ class HashStore:
         prompt_version: str | None = None,
         model: str | None = None,
         label: str | None = None,
+        awaiting_links: bool = False,
     ) -> None:
         """`prompt_version`/`model` are the LLM re-extraction trigger fields
         (ADR-0020) — optional and `None` for sources/docs with no prose-
         extraction concept (the vast majority of calls), so every existing
-        caller is unaffected."""
+        caller is unaffected.
+
+        `awaiting_links` records that links into this document are still to be
+        added from unchanged ones, until `mark_linked`."""
+        if awaiting_links:
+            content_hash = _AWAITING_LINKS + content_hash
         with _LOCK, self._conn:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
@@ -223,6 +235,25 @@ class HashStore:
                 "updated_at = excluded.updated_at, "
                 "label = excluded.label",
                 (instance_id, doc_id, content_hash, prompt_version, model, updated_at, label),
+            )
+
+    def doc_ids_awaiting_links(self, instance_id: str) -> set[str]:
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT doc_id FROM doc_hashes WHERE instance_id = ? AND substr(content_hash, 1, ?) = ?",
+                (instance_id, len(_AWAITING_LINKS), _AWAITING_LINKS),
+            ).fetchall()
+        return {row[0] for row in rows}
+
+    def mark_linked(self, instance_id: str, doc_ids: Collection[str]) -> None:
+        with _LOCK, self._conn:
+            self._conn.executemany(
+                "UPDATE doc_hashes SET content_hash = substr(content_hash, ?) "
+                "WHERE instance_id = ? AND doc_id = ? AND substr(content_hash, 1, ?) = ?",
+                [
+                    (len(_AWAITING_LINKS) + 1, instance_id, doc_id, len(_AWAITING_LINKS), _AWAITING_LINKS)
+                    for doc_id in doc_ids
+                ],
             )
 
     def get_label(self, instance_id: str, doc_id: str) -> str | None:
@@ -254,6 +285,18 @@ class HashStore:
                 "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             )
+
+    def labels(self, doc_ids: Collection[str]) -> dict[str, str]:
+        """What each document is called, for those with a recorded label.
+        Instances that share a document id (#105) may differ; one is picked."""
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT doc_id, MIN(label) FROM doc_hashes "
+                "WHERE label IS NOT NULL AND doc_id IN (SELECT value FROM json_each(?)) "
+                "GROUP BY doc_id",
+                (json.dumps(list(doc_ids)),),
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
 
     def doc_ids_for_instance(self, instance_id: str) -> set[str]:
         with _LOCK:
@@ -766,7 +809,7 @@ class JobStore:
         """
         with _LOCK, self._conn:
             self._conn.execute(
-                "UPDATE jobs SET status = ?, result = ?, updated_at = ? WHERE id = ?",
+                "UPDATE jobs SET status = ?, result = ?, error = NULL, updated_at = ? WHERE id = ?",
                 (status, _serialize_result(result), updated_at, job_id),
             )
 
@@ -779,6 +822,17 @@ class JobStore:
             self._conn.execute(
                 "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
                 (error, updated_at, job_id),
+            )
+
+    def fail_unfinished_jobs(self, error: str, updated_at: str) -> None:
+        """Fails every job still marked pending or running. Only for a server
+        that is starting, which is running none of them (#127); not for
+        `connect()`, since `cli.py` opens the database beside a live server."""
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? "
+                "WHERE status IN ('pending', 'running')",
+                (error, updated_at),
             )
 
     def get_job(self, job_id: str) -> JobRow | None:

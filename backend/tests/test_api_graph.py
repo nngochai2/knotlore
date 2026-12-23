@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.graph_store import GraphNode, GraphRelationship, GraphUnavailableError, Subgraph
-from app.jobs.store import connect
+from app.jobs.store import HashStore, connect
 from app.main import create_app
 
 EDGE = GraphRelationship(
@@ -202,3 +202,68 @@ def test_without_neo4j_settings_the_real_store_answers_unavailable(
         resp = client.get("/api/graph/search", params={"q": "x"})
 
     assert resp.status_code == 503
+
+
+def _record(graph: FakeGraphStore, instance_id: str, doc_id: str, label: str | None) -> None:
+    HashStore(connect(graph.db_path)).set_hash(instance_id, doc_id, "h", "t", label=label)
+
+
+def _subgraph_labels(client: TestClient, graph: FakeGraphStore, *edges: GraphRelationship) -> list[str | None]:
+    graph.subgraph = lambda *args: Subgraph(nodes=(), relationships=edges, truncated=False)  # type: ignore[method-assign]
+    body = client.get("/api/graph/subgraph", params={"center_id": "a"}).json()
+    return [r["source_label"] for r in body["relationships"]]
+
+
+def test_a_relationship_carries_its_source_documents_label(
+    client: TestClient, graph: FakeGraphStore
+) -> None:
+    _record(graph, "i", "doc", "Project/A.md")
+    _record(graph, "i", "other", "Project/B.md")
+
+    edges = (EDGE, replace(EDGE, id="5:db:2", source_doc="other"))
+
+    assert _subgraph_labels(client, graph, *edges) == ["Project/A.md", "Project/B.md"]
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+def test_the_label_is_null_when_none_is_recorded(
+    client: TestClient, graph: FakeGraphStore, recorded: bool
+) -> None:
+    if recorded:
+        _record(graph, "i", "doc", None)
+
+    assert _subgraph_labels(client, graph, EDGE) == [None]
+
+
+def test_a_curated_relationship_with_no_source_document_has_no_label(
+    client: TestClient, graph: FakeGraphStore
+) -> None:
+    _record(graph, "i", "doc", "Project/A.md")
+
+    curated = replace(EDGE, origin="curated", source_doc=None)
+
+    assert _subgraph_labels(client, graph, curated) == [None]
+
+
+def test_one_label_is_returned_when_instances_recorded_different_ones(
+    client: TestClient, graph: FakeGraphStore
+) -> None:
+    """Two folders can share a document id (#105)."""
+    _record(graph, "one", "doc", "vault-one/A.md")
+    _record(graph, "two", "doc", "vault-two/A.md")
+
+    assert _subgraph_labels(client, graph, EDGE)[0] in ("vault-one/A.md", "vault-two/A.md")
+
+
+def test_a_written_relationship_carries_the_label_too(
+    client: TestClient, graph: FakeGraphStore
+) -> None:
+    _record(graph, "i", "doc", "Project/A.md")
+
+    created = client.post(
+        "/api/graph/relationships", json={"from_id": "a", "to_id": "b", "type": "USES"}
+    ).json()
+    retyped = client.put("/api/graph/relationships/5:db:1", json={"type": "IMPLEMENTS"}).json()
+
+    assert created["relationship"]["source_label"] == "Project/A.md"
+    assert retyped["source_label"] == "Project/A.md"

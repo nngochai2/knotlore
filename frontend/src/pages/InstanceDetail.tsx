@@ -9,10 +9,12 @@ import { configTitle, displaySourcePath, sinkLabel, sourceLabel } from "@/lib/re
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChangeFolderDialog } from "@/components/change-folder-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
+import { hasFolderPath } from "@/lib/folder-change";
 
 const JOB_HISTORY_LIMIT = 50;
 
@@ -35,6 +37,7 @@ export function InstanceDetail() {
 
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
+  const [folderOpen, setFolderOpen] = React.useState(false);
 
   const instanceQuery = useQuery({
     queryKey: ["instance", instanceId],
@@ -135,6 +138,11 @@ export function InstanceDetail() {
           >
             Rename
           </Button>
+          {hasFolderPath(instance.source_type) && (
+            <Button variant="outline" onClick={() => setFolderOpen(true)}>
+              Change folder
+            </Button>
+          )}
           <Button
             variant="outline"
             className="border-[var(--fail)] text-[var(--fail)] hover:bg-[var(--fail-soft)]"
@@ -183,6 +191,8 @@ export function InstanceDetail() {
           </p>
         )}
       </div>
+
+      {folderOpen && <ChangeFolderDialog instance={instance} onClose={() => setFolderOpen(false)} />}
 
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent>
