@@ -29,3 +29,8 @@ class SourceAdapter(Protocol):
         without needing that state.
         """
         ...
+
+
+class SourceUnavailableError(Exception):
+    """`discover` couldn't see everything it was asked to. It must not return a
+    partial list: the pipeline treats a missing document as removed (#122)."""

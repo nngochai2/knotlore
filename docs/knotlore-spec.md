@@ -103,7 +103,9 @@ class SourceAdapter(Protocol):
     source_type: str  # "obsidian" | "docx" | "azure_devops" | ...
 
     def discover(self, source_path: str) -> list[SourceDoc]:
-        """Enumerate documents. SourceDoc carries path, doc_id, content_hash."""
+        """Enumerate documents. SourceDoc carries path, doc_id, content_hash.
+        All of them or none: a document left out is treated as removed (§6.1),
+        so a source that can't be read in full raises (#122)."""
 
     def load(self, doc: SourceDoc) -> LoadedDoc:
         """Read one document into text + structural metadata.

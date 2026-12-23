@@ -25,7 +25,7 @@ from app.jobs.store import CorrectionStore, HashStore, InstanceStore, connect, n
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
-from app.pipeline.sources.base import SourceAdapter
+from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -73,17 +73,21 @@ def run_ingest(
     def progress(doc_id: str, fraction: float) -> None:
         print(f"[{fraction:5.0%}] {doc_id}")
 
-    result = Pipeline().run(
-        source=source,
-        source_path=args.path,
-        sinks=active_sinks,
-        config=config,
-        progress=progress,
-        store=store,
-        extraction_version=EXTRACTION_VERSION[args.source](config),
-        tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
-        instance_id=instance_id,
-    )
+    try:
+        result = Pipeline().run(
+            source=source,
+            source_path=args.path,
+            sinks=active_sinks,
+            config=config,
+            progress=progress,
+            store=store,
+            extraction_version=EXTRACTION_VERSION[args.source](config),
+            tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
+            instance_id=instance_id,
+        )
+    except SourceUnavailableError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
     failed = [s for s in result.doc_statuses if s.outcome == "failed"]
     updated = sum(1 for s in result.doc_statuses if s.outcome == "updated")

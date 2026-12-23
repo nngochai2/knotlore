@@ -22,6 +22,7 @@ from typing import Any
 
 import yaml
 
+from app.pipeline.sources.files import find_files
 from app.pipeline.sources.obsidian_schema import RESERVED_PROPERTY_NAMES
 from app.pipeline.types import (
     Entity,
@@ -513,10 +514,19 @@ class ObsidianSourceAdapter:
         self._vault_root = vault_root
         include_parts = [tuple(folder.split("/")) for folder in self.config.include_folders]
 
+        def may_hold_notes(parts: tuple[str, ...]) -> bool:
+            """Hidden folders and those outside `include_folders` hold no
+            notes, so they aren't opened and needn't be readable."""
+            if parts[-1].startswith("."):
+                return False
+            return parts[0] == self.config.tags_folder or any(
+                parts[: len(fp)] == fp[: len(parts)] for fp in include_parts
+            )
+
         docs: list[SourceDoc] = []
         title_to_id: dict[str, str] = {}
         tag_to_id: dict[str, str] = {}
-        for f in sorted(vault_root.rglob("*.md")):
+        for f in find_files(source_path, "*.md", may_hold_notes):
             rel_parts = f.relative_to(vault_root).parts
             top_folder = rel_parts[0] if rel_parts else ""
             included = top_folder == self.config.tags_folder or any(
