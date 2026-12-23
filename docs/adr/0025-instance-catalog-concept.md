@@ -35,3 +35,9 @@ A folder source's path can be changed (`PATCH /instances/{id}` with `source_path
 - **The next run** compares the new folder with what was recorded: unchanged documents are skipped, and documents not in the new folder are removed as usual ([ADR-0008](0008-doc-removal-triggers-cleanup.md)).
 - **Folder sources only** (Obsidian, docx). An Azure DevOps path is the project URL, which its ids include.
 - **Not while a job runs.** A job row can stay `running` after the server stops mid-job; with nothing running it, it doesn't count.
+
+## Amendment (2026-12-23, #105, [ADR-0044](0044-per-instance-source-keys.md))
+An Obsidian or docx Instance stores a **source key** that is part of its documents' ids, so two folders with the same layout no longer share nodes. Identity is still source type + source path + sinks.
+
+- Ids now depend on the Instance. Nodes and edges are still not tagged with an `instance_id`, and the graph is not partitioned.
+- Deleting an instance still never touches the graph, but its key is remembered for `(source type, path)`, so recreating it gives the same ids.
