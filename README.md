@@ -6,7 +6,7 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: v0.1.0, the first release.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. Graph browsing ([#13](https://github.com/nngochai2/knotlore/issues/13)) isn't built yet. The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: v0.1.1.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Graph page for correcting relationships, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. The project was renamed from its working name, `loom`, which the code still uses in places.
 
 ## Quickstart
 
@@ -22,7 +22,7 @@ docker compose up
 
 The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
 
-- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs.
+- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs. On the Graph page, search for a node to see its neighbours, and add, retype or delete relationships.
 - **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
 
   ```bash
@@ -80,8 +80,10 @@ docker compose up -d neo4j
 # Backend: the API is served under /api (ADR-0040)
 cd backend
 uv sync --locked --extra dev   # from the committed uv.lock
-cp .env.example .env          # NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD
-uv run --locked uvicorn app.main:create_app --factory --reload   # needs the repo root on PYTHONPATH, for kg-schema
+cp .env.example .env           # NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD
+set -a; . ./.env; set +a       # nothing loads .env for you
+export PYTHONPATH=..           # the repo root, for kg-schema
+uv run --locked uvicorn app.main:create_app --factory --reload
 
 # Frontend (separate terminal)
 cd frontend
@@ -101,13 +103,12 @@ Its tools are `find`, `trace_requirement`, `trace_file`, `issue_history`, `get_n
 
 Or let the backend run it: the **MCP / Plugins** page lists every plugin with its support tier (core, maintained, example, or third-party for servers registered by URL), starts and stops the ones Knotlore runs, stores their credentials outside the repository (`KNOTLORE_DATA_DIR`, default `./data`), and shows the URL and snippets to paste into your AI assistant ([ADR-0039](docs/adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md)). The backend runs local plugins with `uv run`, so `uv` must be on its `PATH`.
 
-Or ingest from the CLI without the API or UI:
+Or ingest from the CLI without the API or UI, in `backend/` with the same settings and `PYTHONPATH` as above:
 
 ```bash
-cd backend
-python cli.py ingest --source obsidian --path ./path/to/vault \
+uv run --locked python cli.py ingest --source obsidian --path ./path/to/vault \
     --sink neo4j --config ./path/to/vault-config.yml --db ./knotlore.sqlite3
-python cli.py ingest --source docx --path ./path/to/docs \
+uv run --locked python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 

@@ -1,6 +1,6 @@
 [project]
 name = "knotlore-backend"
-version = "0.1.0"
+version = "0.1.1"
 description = "Knotlore backend: document/vault ingestion pipeline into Neo4j and ChromaDB"
 requires-python = ">=3.11"
 dependencies = [
