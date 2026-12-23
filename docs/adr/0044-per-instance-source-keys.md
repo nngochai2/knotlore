@@ -16,7 +16,8 @@ Changing the ids of an existing graph is risky. Tried on a live Neo4j: re-ingest
 ### The key
 - An Instance stores its key. It is decided at the first run, after discovery and before any write, and never changes afterwards except by the split command.
 - **Existing Instances that have run** (a job or a hash row) get the empty key at upgrade, so none of their ids change. Those that never ran are undecided, like new ones.
-- **Instances with the same source type and path share a key.** Only the graph sink uses ids today; revisit when a second sink does.
+- **Instances that write to the graph, with the same source type and path, share a key.** Only the graph sink uses ids today; revisit when a second sink does.
+- **A dry run stays out of these decisions.** An Instance with no graph sink stores a key for its own ids, but none is remembered for its folder, its records claim no content, its key blocks none, and `split-ids` leaves it alone.
 - The **default** key is `sha1` of the canonical path: absolute and normalised, symlinks not resolved, case-folded where the file system ignores case. It is derived once and then stored, so a moved folder ([#125](https://github.com/nngochai2/knotlore/issues/125)) keeps its ids.
 
 At the first run the first of these that applies wins:
