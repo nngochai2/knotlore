@@ -847,3 +847,18 @@ def test_an_orphan_flag_the_rewrite_resolved_is_dropped_from_the_result(store):
     )
 
     assert result.orphans == [kept]
+
+
+def test_a_source_that_doesnt_opt_in_never_has_unchanged_docs_read_again(store):
+    """Extraction may call a model (#109), so only an adapter that says its
+    links depend on the other documents is re-read."""
+    first = ScriptedSource([SourceDoc("a", "/a", "hash-a")])
+    Pipeline().run(first, "/", [RecordingSink()], None, lambda *_: None, store=store, instance_id="fake")
+    second = ScriptedSource([SourceDoc("a", "/a", "hash-a"), SourceDoc("b", "/b", "hash-b")])
+    sink = RecordingSink()
+
+    Pipeline().run(second, "/", [sink], None, lambda *_: None, store=store, instance_id="fake")
+
+    assert second.loaded == ["b"]
+    assert [doc_id for doc_id, _ in sink.writes] == ["b"]
+    assert store.doc_ids_awaiting_links("fake") == set()

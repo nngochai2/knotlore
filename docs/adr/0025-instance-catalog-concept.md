@@ -28,6 +28,14 @@ Hash bookkeeping is per Instance. `doc_hashes` is keyed by `(instance_id, doc_id
 - Rows written before this change belong to no instance and are dropped, so each instance's next run re-ingests everything once.
 - There is still **no graph partitioning**. Obsidian and docx `doc_id`s are hashes of the source-relative path, so two folders with the same layout share ids, and therefore nodes (#105).
 
+## Amendment (2026-12-23, #125)
+A folder source's path can be changed (`PATCH /instances/{id}` with `source_path`), so an Instance follows a folder that was moved or renamed. Identity is still source type + source path + sinks, so the new path must not be another Instance's.
+
+- **Kept:** the Instance's id, name, job history and hash rows. Nothing is written to the graph.
+- **The next run** compares the new folder with what was recorded: unchanged documents are skipped, and documents not in the new folder are removed as usual ([ADR-0008](0008-doc-removal-triggers-cleanup.md)).
+- **Folder sources only** (Obsidian, docx). An Azure DevOps path is the project URL, which its ids include.
+- **Not while a job runs.** A job row can stay `running` after the server stops mid-job; with nothing running it, it doesn't count.
+
 ## Amendment (2026-12-23, #105, [ADR-0044](0044-per-instance-source-keys.md))
 An Obsidian or docx Instance stores a **source key** that is part of its documents' ids, so two folders with the same layout no longer share nodes. Identity is still source type + source path + sinks.
 

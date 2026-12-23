@@ -501,6 +501,8 @@ class ObsidianSourceAdapter:
     """
 
     source_type = "obsidian"
+    # A wikilink or tag only becomes an edge if its target note is there (#109).
+    links_resolve_against_other_documents = True
 
     def __init__(self, config: ObsidianSourceConfig):
         self.config = config

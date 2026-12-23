@@ -4,7 +4,7 @@ source+sink recipes, never a partition of the graph itself.
     POST   /instances          {name?, source_type, source_path, sinks[]} -> {instance_id}
     GET    /instances          -> list, most-recently-run first
     GET    /instances/{id}     -> source_type, source_path, sinks, latest job summary
-    PATCH  /instances/{id}     {name} -> rename
+    PATCH  /instances/{id}     {name?, source_path?} -> rename, or follow a moved folder
     DELETE /instances/{id}     -> catalog-only; underlying graph/vector data untouched
 
 `create_instances_router` takes a `JobRunner`, the same seam
@@ -31,6 +31,8 @@ from app.jobs.store import (
     auto_instance_name,
     now_iso,
 )
+from app.pipeline.registry import FOLDER_SOURCES
+
 
 class CreateInstanceRequest(BaseModel):
     name: str | None = None
@@ -70,8 +72,12 @@ class InstanceListResponse(ResponseModel):
     instances: list[InstanceOut]
 
 
-class RenameInstanceRequest(BaseModel):
-    name: str
+class UpdateInstanceRequest(BaseModel):
+    """At least one of the two."""
+
+    name: str | None = None
+    # A folder source's new folder (#125).
+    source_path: str | None = None
 
 
 def _to_instance_out(row: InstanceRow) -> InstanceOut:
@@ -132,12 +138,29 @@ def create_instances_router(
         return _to_instance_out(row)
 
     @router.patch("/{instance_id}", response_model=InstanceOut)
-    async def rename_instance(instance_id: str, payload: RenameInstanceRequest) -> InstanceOut:
-        if instances.get_instance(instance_id) is None:
+    async def update_instance(instance_id: str, payload: UpdateInstanceRequest) -> InstanceOut:
+        current = instances.get_instance(instance_id)
+        if current is None:
             raise HTTPException(404, "Instance not found")
-        instances.rename_instance(instance_id, payload.name, now_iso())
+        if payload.name is None and payload.source_path is None:
+            raise HTTPException(422, "Give a name, a source_path or both")
+        source_path = payload.source_path
+        if source_path is not None and source_path != current.source_path:
+            if current.source_type not in FOLDER_SOURCES:
+                raise HTTPException(422, f"The path of a {current.source_type!r} instance can't be changed")
+            if not source_path.strip():
+                raise HTTPException(422, "source_path can't be blank")
+            # No await from here to the write, so no job can start in between.
+            if runner.is_busy(instance_id):
+                raise HTTPException(409, "A job is running for this instance")
+        try:
+            instances.update_instance(instance_id, now_iso(), name=payload.name, source_path=source_path)
+        except DuplicateInstanceError as exc:
+            raise HTTPException(
+                409, {"message": str(exc), "existing_instance_id": exc.existing_instance_id}
+            ) from exc
         row = instances.get_instance(instance_id)
-        assert row is not None  # can't vanish between the rename and this read
+        assert row is not None  # can't vanish between the write and this read
         return _to_instance_out(row)
 
     @router.delete("/{instance_id}", status_code=204)
