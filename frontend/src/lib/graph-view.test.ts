@@ -142,9 +142,8 @@ describe("relationshipTypes", () => {
 });
 
 describe("sourceDocName", () => {
-  const edge = { ...node("e"), from_id: "a", to_id: "b" } as unknown as GraphEdge;
   const named = (source_doc: string | null, source_label: string | null) =>
-    sourceDocName({ ...edge, source_doc, source_label });
+    sourceDocName(edge("e", "a", "b", { source_doc, source_label }));
 
   it("names the source document by its label", () => {
     expect(named("7047ac7c6991f752", "Projects/API Gateway.md")).toBe("Projects/API Gateway.md");

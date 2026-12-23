@@ -363,7 +363,7 @@ Graph-primary (ADR-0024, amended by ADR-0042). A toolbar holds the config picker
 A Cytoscape.js canvas (ADR-0042) filling the page under the nav, with a search box over its top-left. Search box → pick a center node → the canvas draws `GET /graph/subgraph`.
 - Click selects a node; Ctrl/Cmd-click selects more than one.
 - With exactly two nodes selected in order: "Create relationship" → type dropdown (kg-schema's types, from the generated API schema) → `POST /graph/relationships`; the canvas updates without a refetch.
-- Select an edge: a side panel shows `origin`, `rule_id` and `source_doc`, with Retype and Delete actions, each reflected at once. Delete asks first (ADR-0016).
+- Select an edge: a side panel shows `origin`, `rule_id` and `source_doc` (as the document's `source_label` where one is recorded), with Retype and Delete actions, each reflected at once. Delete asks first (ADR-0016).
 - Edges are styled per ADR-0017, `orphaned: true` in the warning color. Node colors and the legend follow the entity types on the canvas.
 - Expanding a node merges its neighbors into the view (a second `subgraph` call centered on it) without moving what's drawn.
 
