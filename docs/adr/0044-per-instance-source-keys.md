@@ -24,7 +24,7 @@ At the first run the first of these that applies wins:
 
 1. **A remembered key** for `(source type, path)`. A table records the key last used for each, and deleting an Instance leaves its row, so deleting and recreating it gives the same ids. Changing an Instance's path moves its row to the new path.
 2. **The default key, if the graph already holds this folder's documents under it**, as after a lost or reset database.
-3. **The empty key, to adopt what an earlier version left.** This applies when the graph has nodes under this folder's unkeyed ids that no Instance's hash rows claim, and more than half of them have the content this folder has now. It covers an Instance deleted before the upgrade, a database started afresh, and `cli.py` runs without `--db`.
+3. **The empty key, to adopt what an earlier version left.** This applies when the graph has nodes under this folder's unkeyed ids that no Instance's hash rows claim, and more than half of them have the content this folder has now. It covers an Instance deleted before the upgrade, a database started afresh, and `cli.py` runs without `--db`. The claim is recorded as hash rows at once, is kept through a split, and is released if the Instance's path changes before the document is written.
 4. **The default key.** If another Instance or a remembered row already uses it for a different path, as when a folder moved away and another took its place, `sha1(canonical path + "\0" + n)` for the first unused `n` from 2.
 
 ### Runs without an Instance
