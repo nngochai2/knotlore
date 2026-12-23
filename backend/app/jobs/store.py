@@ -183,6 +183,10 @@ def _drop_hashes_without_instance(conn: sqlite3.Connection) -> None:
 # it reads a changed document and re-ingests it, which also adds the links.
 _AWAITING_LINKS = "awaiting-links|"
 
+# The `content_hash` of a document an Instance has taken over but not yet
+# written (ADR-0044, rule 3). No file has it, so the document is still written.
+_CLAIMED = "claimed"
+
 
 class HashStore:
     """The `doc_hashes` table (spec §6.1), behind the narrow get/set/delete
@@ -532,6 +536,18 @@ class InstanceStore:
                         "source_path = COALESCE(?, source_path), updated_at = ? WHERE id = ?",
                         (name, source_path, updated_at, instance_id),
                     )
+                    if (
+                        source_path is not None
+                        and before is not None
+                        and canonical_path(before[1]) != canonical_path(source_path)
+                    ):
+                        # What was claimed and never written isn't the new
+                        # folder's to remove. A moved folder writes it again
+                        # under the same ids.
+                        self._conn.execute(
+                            "DELETE FROM doc_hashes WHERE instance_id = ? AND content_hash = ?",
+                            (instance_id, _CLAIMED),
+                        )
                     if source_path is not None and before is not None and before[2] is not None and before[3]:
                         self._move_key(before[0], before[1], source_path, before[2])
             except sqlite3.IntegrityError as exc:
@@ -788,13 +804,12 @@ class SourceKeyStore:
 
     def claim(self, instance_id: str, labels: dict[str, str], updated_at: str) -> None:
         """Records hash rows for content the Instance takes over (doc id ->
-        label), before it writes any of it, so no other adopts it. No content
-        hash is empty, so each document is still written."""
+        label), before it writes any of it, so no other adopts it."""
         with _LOCK, self._conn:
             self._conn.executemany(
                 "INSERT OR IGNORE INTO doc_hashes (instance_id, doc_id, content_hash, updated_at, label) "
-                "VALUES (?, ?, '', ?, ?)",
-                [(instance_id, doc_id, updated_at, label) for doc_id, label in labels.items()],
+                "VALUES (?, ?, ?, ?, ?)",
+                [(instance_id, doc_id, _CLAIMED, updated_at, label) for doc_id, label in labels.items()],
             )
 
     def assign(

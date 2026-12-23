@@ -547,6 +547,50 @@ def test_a_claimed_document_whose_file_is_gone_is_removed(app: _Knotlore, tmp_pa
     }
 
 
+def test_changing_the_path_releases_a_claim_on_content_never_written(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    """A first run that stopped, then a different folder: what the Instance
+    claimed but never wrote isn't its to remove."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    old = _nodes()
+    other = _vault(tmp_path / "different", {"Z.md": "z"})
+
+    app.instances.update_instance("one", now_iso(), source_path=str(other))
+    result, _ = app.run("one")
+
+    assert _outcomes(result) == ["updated"]
+    assert old.items() <= _nodes().items()
+
+
+def test_a_folder_moved_after_a_stopped_first_run_keeps_the_adopted_ids(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    old = set(_nodes())
+    folders["one"].rename(tmp_path / "moved")
+
+    app.instances.update_instance("one", now_iso(), source_path=str(tmp_path / "moved"))
+    result, _ = app.run("one")
+
+    assert _ids(result) == old == set(_nodes())
+
+
+def test_naming_the_same_folder_differently_keeps_the_claim(
+    app: _Knotlore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    claimed = app.hashes.doc_ids_for_instance("one")
+    monkeypatch.chdir(tmp_path)
+
+    app.instances.update_instance("one", now_iso(), source_path="one")
+
+    assert claimed and app.hashes.doc_ids_for_instance("one") == claimed
+
+
 class _NoGraph(Neo4jSink):
     def content_hashes_by_doc(self, doc_ids: Any) -> dict[str, set[str]]:
         raise ConnectionError("connection refused")
