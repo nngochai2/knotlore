@@ -112,7 +112,7 @@ uv run --locked python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
-Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Stop the server first, and back up the database and the graph:
+Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Run every folder to completion, then stop the server and back up the database and the graph:
 
 ```bash
 uv run --locked python cli.py split-ids --db ./knotlore.sqlite3                          # list them
