@@ -401,38 +401,3 @@ def test_a_dry_run_is_no_collision(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "No documents are shared" in capsys.readouterr().out
     assert app.split("--instance", "dry", "--apply") == 1
     assert "nothing to split" in capsys.readouterr().err
-
-
-def test_a_split_leaves_the_other_sides_claim_releasable(tmp_path: Path) -> None:
-    """An Instance that adopted content and couldn't read its files is split
-    from: what it never wrote still isn't its to remove."""
-    app = _App(tmp_path)
-    notes = {"A.md": "See [[B]].", "B.md": "b"}
-    app.add("old", notes)
-    app.run("old", keyed=False)
-    app.instances.delete_instance("old")
-    app.add("one", notes)
-    factory, load_config = SOURCES["obsidian"]
-    config = load_config(str(FIXTURES / CONFIGS["obsidian"]))
-    source = factory(config)
-
-    def unreadable(document: Any) -> Any:
-        raise OSError("permission denied")
-
-    source.load = unreadable
-    Pipeline().run(
-        source, str(tmp_path / "one"), [Neo4jSink()], config, lambda doc_id, fraction: None,
-        store=app.hashes, instance_id="one", keys=app.keys,
-    )
-    app.add("two", notes)
-    app.ran_before_keys("two")
-    assert app.split("--instance", "two", "--apply") == 0
-    old = {r["id"] for r in _query("MATCH (n) WHERE n.id IN $ids RETURN n.id AS id",
-                                   ids=list(app.hashes.doc_ids_for_instance("one")))}
-    (tmp_path / "different").mkdir()
-
-    app.instances.update_instance("one", now_iso(), source_path=str(tmp_path / "different"))
-    app.run("one")
-
-    assert len(old) == 2
-    assert old <= {r["id"] for r in _query("MATCH (n) RETURN n.id AS id")}

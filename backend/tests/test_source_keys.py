@@ -4,12 +4,18 @@ Real adapters, pipeline, operational store and Neo4j sink."""
 from __future__ import annotations
 
 import shutil
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+import cli
 from app.db.neo4j_client import get_driver
 from app.jobs.store import HashStore, InstanceStore, JobStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
@@ -589,6 +595,25 @@ def test_naming_the_same_folder_differently_keeps_the_claim(
     app.instances.update_instance("one", now_iso(), source_path="one")
 
     assert claimed and app.hashes.doc_ids_for_instance("one") == claimed
+
+
+def test_a_split_leaves_the_other_sides_claim_releasable(app: _Knotlore, tmp_path: Path) -> None:
+    """An Instance that adopted content and couldn't read its files is split
+    from: what it never wrote still isn't its to remove."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "failed to read")
+    app.run("two", keyed=False)  # ran before keys, on the same ids
+    app.keys.assign("two", "obsidian", str(folders["two"]), "")
+    split = ["split-ids", "--db", str(app.db_path), "--instance", "two", "--apply"]
+    assert cli.run_split_ids(cli.parse_args(split)) == 0
+    claimed = app.hashes.doc_ids_for_instance("one") & set(_nodes())
+    (tmp_path / "different").mkdir()
+
+    app.instances.update_instance("one", now_iso(), source_path=str(tmp_path / "different"))
+    app.run("one")
+
+    assert len(claimed) == 2
+    assert claimed <= set(_nodes())
 
 
 class _NoGraph(Neo4jSink):
