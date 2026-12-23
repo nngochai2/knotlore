@@ -616,3 +616,18 @@ def test_finishing_a_split_names_them_too(
     assert _listed(app, "one") in after
     assert (_listed(app, "two") in after) is not deleted
     assert ("two  (deleted since)" in after) is deleted
+
+
+def test_finishing_names_an_instance_recreated_meanwhile(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    _stopped_part_way(app)
+    app.instances.delete_instance("two")
+    app.instances.create_instance("again", "again", "obsidian", str(tmp_path / "two"), ["neo4j"], now_iso())
+    capsys.readouterr()
+
+    assert app.split("--apply") == 0
+
+    after = capsys.readouterr().out.split("Run each of these Instances again:")[1]
+    assert f"again  again ({tmp_path / 'two'})" in after

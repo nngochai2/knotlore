@@ -6,7 +6,8 @@ import hashlib
 import os
 
 
-# The sources whose `source_path` is a folder, however it is spelled.
+# The sources whose `source_path` is a folder, so two spellings of it are one
+# path. Symlinks aren't resolved.
 FOLDER_SOURCES: frozenset[str] = frozenset({"obsidian", "docx"})
 
 

@@ -161,3 +161,29 @@ def test_cli_reuses_the_instance_for_a_respelled_path(app: _App) -> None:
 def test_an_azure_devops_url_is_compared_as_typed(app: _App) -> None:
     assert app.post(ADO_URL, source_type="azure_devops").status_code == 201
     assert app.post(ADO_URL + "/", source_type="azure_devops").status_code == 201
+
+
+def test_cli_does_not_resolve_a_stored_relative_path_in_its_own_working_folder(
+    app: _App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server stored "vault" meaning its own folder of that name. `cli.py`,
+    started elsewhere, must not take it for the one beside itself: the run would
+    remove that Instance's documents."""
+    theirs = app.add("vault")
+    monkeypatch.chdir(app.tmp_path)
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", f"{app.tmp_path}/vault", "--sink", "dryrun",
+         "--config", str(CONFIG), "--db", app.db_path]
+    )
+
+    assert cli.run_ingest(args) == 0
+
+    listed = app.client.get("/api/instances").json()["instances"]
+    assert sorted(i["source_path"] for i in listed) == sorted(["vault", f"{app.tmp_path}/vault"])
+    assert theirs in [i["id"] for i in listed]
+
+
+def test_a_doubled_leading_slash_is_the_same_folder(app: _App) -> None:
+    app.add(f"{app.tmp_path}/vault")
+
+    assert app.post(f"/{app.tmp_path}/vault").status_code == 409

@@ -431,6 +431,13 @@ def auto_instance_name(source_type: str, source_path: str) -> str:
     return f"{label} — {base}"
 
 
+def _same_folder_form(path: str) -> str:
+    """What two spellings of one folder share. POSIX keeps a doubled leading
+    slash, which `canonical_path` therefore does too."""
+    folder = canonical_path(path)
+    return folder[1:] if folder.startswith("//") else folder
+
+
 class InstanceStore:
     """The `instances` table (ADR-0025) — a catalog of source+sink recipes,
     never a partition of the graph itself (see spec §6.6). Deleting an
@@ -449,10 +456,14 @@ class InstanceStore:
         source_path: str,
         sinks: list[str],
         created_at: str,
+        *,
+        resolve_stored: bool = True,
     ) -> None:
+        """`resolve_stored=False` is for a caller outside the server, whose
+        working folder a stored relative path wasn't written against."""
         sinks_json = json.dumps(sorted(sinks))
         with _LOCK:
-            twin = self._at_same_folder(source_type, source_path, sinks_json)
+            twin = self._at_same_folder(source_type, source_path, sinks_json, resolve_stored=resolve_stored)
             if twin is not None:
                 raise DuplicateInstanceError(
                     f"An instance for {source_type!r} at {source_path!r} with "
@@ -481,20 +492,30 @@ class InstanceStore:
                 raise
 
     def _at_same_folder(
-        self, source_type: str, source_path: str, sinks_json: str, *, excluding: str | None = None
+        self,
+        source_type: str,
+        source_path: str,
+        sinks_json: str,
+        *,
+        excluding: str | None = None,
+        resolve_stored: bool = True,
     ) -> str | None:
         """The Instance of this folder under any spelling (ADR-0025): the one
         with this very spelling if there is one, else the oldest. None for a
         source that isn't a folder. Called with the lock held."""
         if source_type not in FOLDER_SOURCES:
             return None
-        folder = canonical_path(source_path)
+        folder = _same_folder_form(source_path)
         rows = self._conn.execute(
             "SELECT id, source_path FROM instances WHERE source_type = ? AND sinks = ? AND id IS NOT ? "
             "ORDER BY created_at, id",
             (source_type, sinks_json, excluding),
         ).fetchall()
-        same = [(row[0], row[1]) for row in rows if canonical_path(row[1]) == folder]
+        same = [
+            (row[0], row[1])
+            for row in rows
+            if (resolve_stored or os.path.isabs(row[1])) and _same_folder_form(row[1]) == folder
+        ]
         for instance_id, path in same:
             if path == source_path:
                 return str(instance_id)
@@ -515,6 +536,7 @@ class InstanceStore:
                 source_path,
                 sinks,
                 created_at,
+                resolve_stored=False,
             )
         except DuplicateInstanceError as exc:
             if exc.existing_instance_id is None:
@@ -599,7 +621,7 @@ class InstanceStore:
         mine = self._conn.execute(
             "SELECT source_type, source_path, sinks FROM instances WHERE id = ?", (instance_id,)
         ).fetchone()
-        if mine is None or canonical_path(mine[1]) == canonical_path(source_path):
+        if mine is None or _same_folder_form(mine[1]) == _same_folder_form(source_path):
             return
         twin = self._at_same_folder(mine[0], source_path, mine[2], excluding=instance_id)
         if twin is not None:
