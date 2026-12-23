@@ -183,6 +183,10 @@ def _drop_hashes_without_instance(conn: sqlite3.Connection) -> None:
 # it reads a changed document and re-ingests it, which also adds the links.
 _AWAITING_LINKS = "awaiting-links|"
 
+# The `content_hash` of a document an Instance has taken over but not yet
+# written (ADR-0044, rule 3). No file has it, so the document is still written.
+_CLAIMED = "claimed"
+
 
 class HashStore:
     """The `doc_hashes` table (spec §6.1), behind the narrow get/set/delete
@@ -517,7 +521,7 @@ class InstanceStore:
         self, instance_id: str, updated_at: str, *, name: str | None = None, source_path: str | None = None
     ) -> None:
         """Changes what is given, together or not at all. A new `source_path`
-        (#125) keeps the id, job history and hash rows; raises
+        (#125) keeps the id, job history and the hash rows of documents written; raises
         `DuplicateInstanceError` if another Instance already has it."""
         with _LOCK:
             try:
@@ -532,6 +536,18 @@ class InstanceStore:
                         "source_path = COALESCE(?, source_path), updated_at = ? WHERE id = ?",
                         (name, source_path, updated_at, instance_id),
                     )
+                    if (
+                        source_path is not None
+                        and before is not None
+                        and canonical_path(before[1]) != canonical_path(source_path)
+                    ):
+                        # What was claimed and never written isn't the new
+                        # folder's to remove. A moved folder writes what it
+                        # still has under the same ids.
+                        self._conn.execute(
+                            "DELETE FROM doc_hashes WHERE instance_id = ? AND content_hash = ?",
+                            (instance_id, _CLAIMED),
+                        )
                     if source_path is not None and before is not None and before[2] is not None and before[3]:
                         self._move_key(before[0], before[1], source_path, before[2])
             except sqlite3.IntegrityError as exc:
@@ -666,9 +682,6 @@ class SourceKeyStore:
         self._conn = conn
         # Held while a key is decided (`app/pipeline/source_keys.py`).
         self.deciding = threading.Lock()
-        # Unkeyed ids taken over by a decision whose documents may not have
-        # hash rows yet to claim them.
-        self.adopted: set[str] = set()
 
     def key(self, instance_id: str) -> str | None:
         """None until decided."""
@@ -804,9 +817,11 @@ class SourceKeyStore:
                 )
             # No content hash is empty, so every document is written again.
             # The rows stay, so none is taken for removed.
+            # A claim stays one: its document was never written.
             for instance_id in plan.reingest:
                 self._conn.execute(
-                    "UPDATE doc_hashes SET content_hash = '' WHERE instance_id = ?", (instance_id,)
+                    "UPDATE doc_hashes SET content_hash = '' WHERE instance_id = ? AND content_hash != ?",
+                    (instance_id, _CLAIMED),
                 )
             rows = self._conn.execute(
                 "SELECT id, timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id "
@@ -831,6 +846,16 @@ class SourceKeyStore:
                 (plan.source_type, canonical_path(plan.source_path), plan.source_key),
             )
             self._conn.execute("DELETE FROM id_splits")
+
+    def claim(self, instance_id: str, labels: dict[str, str], updated_at: str) -> None:
+        """Records hash rows for content the Instance takes over (doc id ->
+        label), before it writes any of it, so no other adopts it."""
+        with _LOCK, self._conn:
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO doc_hashes (instance_id, doc_id, content_hash, updated_at, label) "
+                "VALUES (?, ?, ?, ?, ?)",
+                [(instance_id, doc_id, _CLAIMED, updated_at, label) for doc_id, label in labels.items()],
+            )
 
     def assign(
         self, instance_id: str, source_type: str, source_path: str, key: str, *, remember: bool = True

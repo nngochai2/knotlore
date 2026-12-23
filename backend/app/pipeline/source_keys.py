@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from app.jobs.store import SourceKeyStore
+from app.jobs.store import SourceKeyStore, now_iso
 from app.pipeline.sinks.base import GRAPH_SINKS, SinkAdapter
 from app.pipeline.sources.base import KeyedSource
 from app.pipeline.sources.ids import canonical_path, default_source_key, document_id
@@ -98,10 +98,13 @@ def _decide(
     # it over if more than half of it is what the folder holds now.
     unkeyed = ids_under("")
     found = in_graph(unkeyed)
-    unclaimed = set(found) - keys.claimed(found) - keys.adopted
+    unclaimed = set(found) - keys.claimed(found)
     matching = [doc_id for doc_id in unclaimed if unkeyed[doc_id] in found[doc_id]]
     if len(matching) * 2 > len(unclaimed):
-        keys.adopted |= set(unkeyed)
+        labels = {document_id("", d.label): d.label for d in documents}
+        # Before the key is stored: should this stop here, rows without a key
+        # still mean the empty one.
+        keys.claim(instance_id, {doc_id: labels[doc_id] for doc_id in unclaimed}, now_iso())
         return ""
 
     return free_source_key(keys, source_type, source_path)

@@ -4,12 +4,18 @@ Real adapters, pipeline, operational store and Neo4j sink."""
 from __future__ import annotations
 
 import shutil
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+import cli
 from app.db.neo4j_client import get_driver
 from app.jobs.store import HashStore, InstanceStore, JobStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
@@ -431,22 +437,21 @@ def test_content_is_adopted_once_even_before_any_hash_row(app: _Knotlore, tmp_pa
     assert keys[0] == "" and keys[1] != ""
 
 
-def test_two_instances_deciding_at_once_cannot_both_adopt(app: _Knotlore, tmp_path: Path) -> None:
+def test_two_instances_deciding_at_once_cannot_both_adopt(
+    app: _Knotlore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     folders = _two_new_instances(app, tmp_path)
     looking, carry_on = threading.Event(), threading.Event()
+    claim = app.keys.claim
 
-    class _PausesOnce(set):
-        """Holds the first decision between seeing what's been adopted and
-        adding to it."""
+    def pause_once(instance_id: str, labels: dict[str, str], updated_at: str) -> None:
+        """Holds the first decision between seeing what's claimed and claiming."""
+        if not looking.is_set():
+            looking.set()
+            assert carry_on.wait(timeout=5)
+        claim(instance_id, labels, updated_at)
 
-        def __rsub__(self, other: set) -> set:
-            left = other - set(self)
-            if not looking.is_set():
-                looking.set()
-                assert carry_on.wait(timeout=5)
-            return left
-
-    app.keys.adopted = _PausesOnce()
+    monkeypatch.setattr(app.keys, "claim", pause_once)
     keys: dict[str, str] = {}
 
     def decide(name: str) -> None:
@@ -464,6 +469,151 @@ def test_two_instances_deciding_at_once_cannot_both_adopt(app: _Knotlore, tmp_pa
     second.join(timeout=5)
 
     assert keys["one"] == "" and keys["two"] != ""
+
+
+def _first_run_that_stops(app: _Knotlore, folder: Path, how: str) -> None:
+    """Instance "one"'s first run: it decides, then is cancelled, or fails to
+    read its files. (A write that fails has already stripped the old content
+    hashes, so nothing is left for another folder to match.)"""
+    factory, load_config = SOURCES["obsidian"]
+    config = load_config(str(FIXTURES / CONFIGS["obsidian"]))
+    source = factory(config)
+    loaded: list[str] = []
+    load = source.load
+
+    def load_or_fail(document: Any) -> Any:
+        loaded.append(document.doc_id)
+        if how == "failed to read":
+            raise OSError("permission denied")
+        return load(document)
+
+    source.load = load_or_fail
+    written_before_cancel = {"cancelled before any write": 0, "cancelled after one": 1}.get(how)
+    Pipeline().run(
+        source,
+        str(folder),
+        [Neo4jSink()],
+        config,
+        lambda doc_id, fraction: None,
+        store=app.hashes,
+        instance_id="one",
+        keys=app.keys,
+        should_cancel=None
+        if written_before_cancel is None
+        else lambda: len(loaded) >= written_before_cancel,
+    )
+
+
+STOPPED = ["cancelled before any write", "cancelled after one", "failed to read"]
+
+
+@pytest.mark.parametrize("how", STOPPED)
+def test_adopted_content_stays_claimed_across_a_restart(
+    app: _Knotlore, tmp_path: Path, how: str
+) -> None:
+    """The run that adopted it didn't finish, then the server restarted: the
+    claim has to be on record, or a second folder adopts the same nodes."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], how)
+    assert app.keys.key("one") == ""
+    app.open()  # a restart
+
+    second, _ = app.run("two")
+    first, _ = app.run("one")
+
+    assert app.keys.key("two") != ""
+    assert not _ids(first) & _ids(second)
+
+
+@pytest.mark.parametrize("how", ["cancelled before any write", "failed to read"])
+def test_a_claim_does_not_stop_the_next_run_writing_every_document(
+    app: _Knotlore, tmp_path: Path, how: str
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], how)
+
+    result, writes = app.run("one")
+
+    assert (_outcomes(result), writes) == (["updated", "updated"], 2)
+    after, writes = app.run("one")
+    assert (_outcomes(after), writes) == (["skipped", "skipped"], 0)
+
+
+def test_a_claimed_document_whose_file_is_gone_is_removed(app: _Knotlore, tmp_path: Path) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    (folders["one"] / "Project/B.md").unlink()
+
+    result, _ = app.run("one")
+
+    assert _outcomes(result) == ["removed", "updated"]
+    assert sorted(_nodes().values()) == ["A"]
+    assert app.hashes.doc_ids_for_instance("one") == _ids(result) - {
+        s.doc_id for s in result.doc_statuses if s.outcome == "removed"
+    }
+
+
+def test_changing_the_path_releases_a_claim_on_content_never_written(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    """A first run that stopped, then a different folder: what the Instance
+    claimed but never wrote isn't its to remove."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    old = _nodes()
+    other = _vault(tmp_path / "different", {"Z.md": "z"})
+
+    app.instances.update_instance("one", now_iso(), source_path=str(other))
+    result, _ = app.run("one")
+
+    assert _outcomes(result) == ["updated"]
+    assert old.items() <= _nodes().items()
+
+
+def test_a_folder_moved_after_a_stopped_first_run_keeps_the_adopted_ids(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    old = set(_nodes())
+    folders["one"].rename(tmp_path / "moved")
+
+    app.instances.update_instance("one", now_iso(), source_path=str(tmp_path / "moved"))
+    result, _ = app.run("one")
+
+    assert _ids(result) == old == set(_nodes())
+
+
+def test_naming_the_same_folder_differently_keeps_the_claim(
+    app: _Knotlore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    claimed = app.hashes.doc_ids_for_instance("one")
+    monkeypatch.chdir(tmp_path)
+
+    app.instances.update_instance("one", now_iso(), source_path="one")
+
+    assert claimed and app.hashes.doc_ids_for_instance("one") == claimed
+
+
+def test_a_split_leaves_the_other_sides_claim_releasable(app: _Knotlore, tmp_path: Path) -> None:
+    """An Instance that adopted content and couldn't read its files is split
+    from: what it never wrote still isn't its to remove."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "failed to read")
+    app.run("two", keyed=False)  # ran before keys, on the same ids
+    app.keys.assign("two", "obsidian", str(folders["two"]), "")
+    split = ["split-ids", "--db", str(app.db_path), "--instance", "two", "--apply"]
+    assert cli.run_split_ids(cli.parse_args(split)) == 0
+    claimed = app.hashes.doc_ids_for_instance("one") & set(_nodes())
+    (tmp_path / "different").mkdir()
+
+    app.instances.update_instance("one", now_iso(), source_path=str(tmp_path / "different"))
+    app.run("one")
+
+    assert len(claimed) == 2
+    assert claimed <= set(_nodes())
 
 
 class _NoGraph(Neo4jSink):
