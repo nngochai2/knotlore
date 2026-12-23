@@ -582,6 +582,17 @@
             ],
             "title": "Source Doc"
           },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
           "to_id": {
             "title": "To Id",
             "type": "string"
@@ -599,6 +610,7 @@
           "origin",
           "rule_id",
           "source_doc",
+          "source_label",
           "properties"
         ],
         "title": "GraphRelationshipOut",

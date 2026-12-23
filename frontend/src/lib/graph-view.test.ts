@@ -30,6 +30,7 @@ function edge(id: string, from_id: string, to_id: string, extra: Partial<GraphEd
     origin: "extracted",
     rule_id: null,
     source_doc: null,
+    source_label: null,
     properties: {},
     ...extra,
   };

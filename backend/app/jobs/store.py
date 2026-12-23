@@ -15,6 +15,7 @@ import sqlite3
 import threading
 import uuid
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -198,6 +199,18 @@ class HashStore:
                 "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             )
+
+    def labels(self, doc_ids: Collection[str]) -> dict[str, str]:
+        """What each document is called, for those with a recorded label.
+        Instances that share a document id (#105) may differ; one is picked."""
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT doc_id, MIN(label) FROM doc_hashes "
+                "WHERE label IS NOT NULL AND doc_id IN (SELECT value FROM json_each(?)) "
+                "GROUP BY doc_id",
+                (json.dumps(list(doc_ids)),),
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
 
     def doc_ids_for_instance(self, instance_id: str) -> set[str]:
         with _LOCK:
