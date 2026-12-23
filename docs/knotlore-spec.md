@@ -292,7 +292,7 @@ POST   /jobs/{id}/cancel
 
 POST   /instances                 {name?, source_type, source_path, sinks[]} → {instance_id}
                                     (name auto-generated from source_path if omitted; rejects
-                                    a duplicate (source_type, source_path, sinks), ADR-0025,
+                                    a duplicate (source_type, source_path, sinks), a folder path compared however it is spelled, ADR-0025,
                                     with 409 {detail: {message, existing_instance_id}}, #75)
 GET    /instances                 → list, most-recently-run first
 GET    /instances/{id}            → source_type, source_path, sinks, latest job summary

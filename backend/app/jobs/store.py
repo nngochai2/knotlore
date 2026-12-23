@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from app.pipeline.sinks.base import GRAPH_SINKS
-from app.pipeline.sources.ids import canonical_path
+from app.pipeline.sources.ids import FOLDER_SOURCES, canonical_path
 from app.pipeline.types import DocStatus, ExtractionVersion, JobResult, OrphanFlag
 
 
@@ -452,6 +452,13 @@ class InstanceStore:
     ) -> None:
         sinks_json = json.dumps(sorted(sinks))
         with _LOCK:
+            twin = self._at_same_folder(source_type, source_path, sinks_json)
+            if twin is not None:
+                raise DuplicateInstanceError(
+                    f"An instance for {source_type!r} at {source_path!r} with "
+                    f"sinks {sorted(sinks)!r} already exists",
+                    twin,
+                )
             try:
                 with self._conn:
                     self._conn.execute(
@@ -472,6 +479,26 @@ class InstanceStore:
                         existing[0] if existing else None,
                     ) from exc
                 raise
+
+    def _at_same_folder(
+        self, source_type: str, source_path: str, sinks_json: str, *, excluding: str | None = None
+    ) -> str | None:
+        """The Instance of this folder under any spelling (ADR-0025): the one
+        with this very spelling if there is one, else the oldest. None for a
+        source that isn't a folder. Called with the lock held."""
+        if source_type not in FOLDER_SOURCES:
+            return None
+        folder = canonical_path(source_path)
+        rows = self._conn.execute(
+            "SELECT id, source_path FROM instances WHERE source_type = ? AND sinks = ? AND id IS NOT ? "
+            "ORDER BY created_at, id",
+            (source_type, sinks_json, excluding),
+        ).fetchall()
+        same = [(row[0], row[1]) for row in rows if canonical_path(row[1]) == folder]
+        for instance_id, path in same:
+            if path == source_path:
+                return str(instance_id)
+        return str(same[0][0]) if same else None
 
     def get_or_create_instance(
         self, source_type: str, source_path: str, sinks: list[str], created_at: str
@@ -524,6 +551,8 @@ class InstanceStore:
         (#125) keeps the id, job history and the hash rows of documents written; raises
         `DuplicateInstanceError` if another Instance already has it."""
         with _LOCK:
+            if source_path is not None:
+                self._refuse_another_instances_folder(instance_id, source_path)
             try:
                 with self._conn:
                     before = self._conn.execute(
@@ -563,6 +592,20 @@ class InstanceStore:
                     f"An instance for {source_path!r} with the same source type and sinks already exists",
                     existing[0] if existing else None,
                 ) from exc
+
+    def _refuse_another_instances_folder(self, instance_id: str, source_path: str) -> None:
+        """Respelling its own folder is fine, also where an earlier version let
+        another Instance have it too. Called with the lock held."""
+        mine = self._conn.execute(
+            "SELECT source_type, source_path, sinks FROM instances WHERE id = ?", (instance_id,)
+        ).fetchone()
+        if mine is None or canonical_path(mine[1]) == canonical_path(source_path):
+            return
+        twin = self._at_same_folder(mine[0], source_path, mine[2], excluding=instance_id)
+        if twin is not None:
+            raise DuplicateInstanceError(
+                f"An instance for {source_path!r} with the same source type and sinks already exists", twin
+            )
 
     def _move_key(self, source_type: str, old_path: str, new_path: str, key: str) -> None:
         """The remembered key follows the folder (ADR-0044). The old path

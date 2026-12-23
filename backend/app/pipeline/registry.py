@@ -14,6 +14,7 @@ from app.pipeline.rules.schema import RuleFile, load_rule_file, rule_file_from_d
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.sinks.dryrun import DryRunSink
 from app.pipeline.sinks.neo4j import Neo4jSink
+from app.pipeline.sources import ids
 from app.pipeline.sources.azure_devops.adapter import AzureDevOpsSourceAdapter
 from app.pipeline.sources.azure_devops.config import (
     azure_devops_config_from_dict,
@@ -63,7 +64,7 @@ CONFIG_FROM_DICT: dict[str, Callable[[dict[str, Any]], Any]] = {
 
 # The sources whose `source_path` is a folder. It can be changed when the
 # folder moves (#125); an Azure DevOps path is the project URL, which ids include.
-FOLDER_SOURCES: frozenset[str] = frozenset({"obsidian", "docx"})
+FOLDER_SOURCES: frozenset[str] = ids.FOLDER_SOURCES
 
 # One entry per sink_type; chroma registers here once its ticket lands.
 SINKS: dict[str, Callable[[], SinkAdapter]] = {

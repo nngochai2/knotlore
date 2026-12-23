@@ -6,6 +6,10 @@ import hashlib
 import os
 
 
+# The sources whose `source_path` is a folder, however it is spelled.
+FOLDER_SOURCES: frozenset[str] = frozenset({"obsidian", "docx"})
+
+
 def _short_sha1(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()[:16]
 

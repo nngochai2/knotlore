@@ -74,14 +74,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _print_run_again(instances: InstanceStore, instance_ids: list[str]) -> None:
+    print("Run each of these Instances again:")
+    for instance_id in instance_ids:
+        instance = instances.get_instance(instance_id)
+        if instance is None:
+            print(f"  {instance_id}  (deleted since)")
+        else:
+            print(f"  {instance_id}  {instance.name} ({instance.source_path})")
+
+
 def run_split_ids(args: argparse.Namespace) -> int:
     # `connect` would create a missing file, and report nothing to split in it.
     if not Path(args.db).is_file():
         print(f"No database at {args.db!r}", file=sys.stderr)
         return 1
-    keys = SourceKeyStore(connect(args.db))
+    conn = connect(args.db)
     try:
-        return _split_ids(args, keys, Neo4jSink())
+        return _split_ids(args, SourceKeyStore(conn), InstanceStore(conn), Neo4jSink())
     except SplitError as exc:
         print(exc, file=sys.stderr)
     except UNAVAILABLE_ERRORS as exc:
@@ -89,7 +99,9 @@ def run_split_ids(args: argparse.Namespace) -> int:
     return 1
 
 
-def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink) -> int:
+def _split_ids(
+    args: argparse.Namespace, keys: SourceKeyStore, instances: InstanceStore, graph: Neo4jSink
+) -> int:
     pending = keys.pending_split()
 
     if args.apply and keys.has_running_job():
@@ -109,6 +121,7 @@ def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink)
             return 1
         apply_split(keys, graph, pending)
         print("Finished the split.")
+        _print_run_again(instances, pending.reingest)
         return 0
 
     if args.instance is None:
@@ -147,7 +160,8 @@ def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink)
         print("Nothing has been changed. Stop the server and add --apply to do it.")
         return 0
     apply_split(keys, graph, plan)
-    print("Done. Run each of these Instances again.")
+    print("Done.")
+    _print_run_again(instances, plan.reingest)
     return 0
 
 
