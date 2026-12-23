@@ -431,22 +431,21 @@ def test_content_is_adopted_once_even_before_any_hash_row(app: _Knotlore, tmp_pa
     assert keys[0] == "" and keys[1] != ""
 
 
-def test_two_instances_deciding_at_once_cannot_both_adopt(app: _Knotlore, tmp_path: Path) -> None:
+def test_two_instances_deciding_at_once_cannot_both_adopt(
+    app: _Knotlore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     folders = _two_new_instances(app, tmp_path)
     looking, carry_on = threading.Event(), threading.Event()
+    claim = app.keys.claim
 
-    class _PausesOnce(set):
-        """Holds the first decision between seeing what's been adopted and
-        adding to it."""
+    def pause_once(instance_id: str, labels: dict[str, str], updated_at: str) -> None:
+        """Holds the first decision between seeing what's claimed and claiming."""
+        if not looking.is_set():
+            looking.set()
+            assert carry_on.wait(timeout=5)
+        claim(instance_id, labels, updated_at)
 
-        def __rsub__(self, other: set) -> set:
-            left = other - set(self)
-            if not looking.is_set():
-                looking.set()
-                assert carry_on.wait(timeout=5)
-            return left
-
-    app.keys.adopted = _PausesOnce()
+    monkeypatch.setattr(app.keys, "claim", pause_once)
     keys: dict[str, str] = {}
 
     def decide(name: str) -> None:
@@ -464,6 +463,40 @@ def test_two_instances_deciding_at_once_cannot_both_adopt(app: _Knotlore, tmp_pa
     second.join(timeout=5)
 
     assert keys["one"] == "" and keys["two"] != ""
+
+
+@pytest.mark.parametrize("written", [0, 1])
+def test_adopted_content_stays_claimed_across_a_restart(
+    app: _Knotlore, tmp_path: Path, written: int
+) -> None:
+    """The run that adopted it was cancelled, then the server restarted: the
+    claim has to be on record, or a second folder adopts the same nodes."""
+    folders = _two_new_instances(app, tmp_path)
+    factory, load_config = SOURCES["obsidian"]
+    config = load_config(str(FIXTURES / CONFIGS["obsidian"]))
+    source = factory(config)
+    loaded: list[str] = []
+    load = source.load
+    source.load = lambda d: loaded.append(d.doc_id) or load(d)
+    Pipeline().run(
+        source,
+        str(folders["one"]),
+        [Neo4jSink()],
+        config,
+        lambda doc_id, fraction: None,
+        store=app.hashes,
+        instance_id="one",
+        keys=app.keys,
+        should_cancel=lambda: len(loaded) >= written,
+    )
+    assert app.keys.key("one") == ""
+    app.open()  # a restart
+
+    second, _ = app.run("two")
+    first, _ = app.run("one")
+
+    assert app.keys.key("two") != ""
+    assert not _ids(first) & _ids(second)
 
 
 class _NoGraph(Neo4jSink):

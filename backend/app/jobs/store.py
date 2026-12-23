@@ -666,9 +666,6 @@ class SourceKeyStore:
         self._conn = conn
         # Held while a key is decided (`app/pipeline/source_keys.py`).
         self.deciding = threading.Lock()
-        # Unkeyed ids taken over by a decision whose documents may not have
-        # hash rows yet to claim them.
-        self.adopted: set[str] = set()
 
     def key(self, instance_id: str) -> str | None:
         """None until decided."""
@@ -788,6 +785,17 @@ class SourceKeyStore:
                 (plan.source_type, canonical_path(plan.source_path), plan.source_key),
             )
             self._conn.execute("DELETE FROM id_splits")
+
+    def claim(self, instance_id: str, labels: dict[str, str], updated_at: str) -> None:
+        """Records hash rows for content the Instance takes over (doc id ->
+        label), before it writes any of it, so no other adopts it. No content
+        hash is empty, so each document is still written."""
+        with _LOCK, self._conn:
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO doc_hashes (instance_id, doc_id, content_hash, updated_at, label) "
+                "VALUES (?, ?, '', ?, ?)",
+                [(instance_id, doc_id, updated_at, label) for doc_id, label in labels.items()],
+            )
 
     def assign(
         self, instance_id: str, source_type: str, source_path: str, key: str, *, remember: bool = True
