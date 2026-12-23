@@ -35,7 +35,7 @@ from app.api.preview import create_preview_router
 from app.configs.store import ConfigsStore
 from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
-from app.jobs.store import CorrectionStore, connect
+from app.jobs.store import CorrectionStore, HashStore, connect
 from app.plugins.catalog import PluginCatalog
 from app.plugins.credentials import CredentialStore
 from app.plugins.health import Prober
@@ -145,7 +145,8 @@ def create_app(
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
     app.include_router(
-        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn)), prefix=API_PREFIX
+        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn), HashStore(conn)),
+        prefix=API_PREFIX,
     )
     if static_dir:
         _serve_frontend(app, Path(static_dir))

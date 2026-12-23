@@ -41,6 +41,7 @@ _READ_CALLS: dict[str, Callable[[_Stores], Any]] = {
     "get_label": lambda s: s.hashes.get_label("i", "d"),
     "get_extraction_version": lambda s: s.hashes.get_extraction_version("i", "d"),
     "doc_ids_for_instance": lambda s: s.hashes.doc_ids_for_instance("i"),
+    "labels": lambda s: s.hashes.labels(["d"]),
     "doc_ids_awaiting_links": lambda s: s.hashes.doc_ids_awaiting_links("i"),
     "tombstoned_edges": lambda s: s.corrections.tombstoned_edges(),
     "get_instance": lambda s: s.instances.get_instance("i"),
