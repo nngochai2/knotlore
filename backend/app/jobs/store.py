@@ -280,7 +280,7 @@ class CorrectionStore:
 
 
 class DuplicateInstanceError(Exception):
-    """Raised by `InstanceStore.create_instance` when an instance with the
+    """Raised by `InstanceStore.create_instance` and `update_instance` when an instance with the
     identical (source_type, source_path, sinks) tuple already exists
     (ADR-0025) — the API layer turns this into a 409. `existing_instance_id`
     names the instance that already owns the tuple, so the UI can point to
@@ -440,12 +440,33 @@ class InstanceStore:
             ).fetchall()
         return [self._row_to_instance(row) for row in rows]
 
-    def rename_instance(self, instance_id: str, name: str, updated_at: str) -> None:
-        with _LOCK, self._conn:
-            self._conn.execute(
-                "UPDATE instances SET name = ?, updated_at = ? WHERE id = ?",
-                (name, updated_at, instance_id),
-            )
+    def update_instance(
+        self, instance_id: str, updated_at: str, *, name: str | None = None, source_path: str | None = None
+    ) -> None:
+        """Changes what is given, together or not at all. A new `source_path`
+        (#125) keeps the id, job history and hash rows; raises
+        `DuplicateInstanceError` if another Instance already has it."""
+        with _LOCK:
+            try:
+                with self._conn:
+                    self._conn.execute(
+                        "UPDATE instances SET name = COALESCE(?, name), "
+                        "source_path = COALESCE(?, source_path), updated_at = ? WHERE id = ?",
+                        (name, source_path, updated_at, instance_id),
+                    )
+            except sqlite3.IntegrityError as exc:
+                if "UNIQUE" not in str(exc):
+                    raise
+                existing = self._conn.execute(
+                    "SELECT other.id FROM instances other JOIN instances mine "
+                    "ON other.source_type = mine.source_type AND other.sinks = mine.sinks "
+                    "WHERE mine.id = ? AND other.source_path = ?",
+                    (instance_id, source_path),
+                ).fetchone()
+                raise DuplicateInstanceError(
+                    f"An instance for {source_path!r} with the same source type and sinks already exists",
+                    existing[0] if existing else None,
+                ) from exc
 
     def delete_instance(self, instance_id: str) -> None:
         """Catalog-only (ADR-0025): removes this instance's bookkeeping row

@@ -74,7 +74,7 @@ _WRITES: dict[str, Callable[[_Stores], Any]] = {
     "mark_linked": lambda s: s.hashes.mark_linked("i", ["w"]),
     "log": lambda s: s.corrections.log("delete", "R", "a", "b", None, "t1"),
     "create_instance": lambda s: s.instances.create_instance("i2", "B", "docx", "/b", ["neo4j"], "t1"),
-    "rename_instance": lambda s: s.instances.rename_instance("i", "B", "t1"),
+    "update_instance": lambda s: s.instances.update_instance("i", "t1", name="B", source_path="/b"),
     "delete_instance": lambda s: s.instances.delete_instance("i"),
     "create_job": lambda s: s.jobs.create_job("j2", "i", "docx", "/a", ["neo4j"], "cfg", "t1"),
     "mark_running": lambda s: s.jobs.mark_running("j", "t1"),
