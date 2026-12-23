@@ -43,6 +43,8 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 
 **Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.
 
+**Back up and restore**, and splitting ids that folders share: see [Back up, restore and split-ids in Docker](docs/backup-and-split-ids.md).
+
 **Upgrading from a pre-rename build:** the job database is now `knotlore.sqlite3` (it was `loom.sqlite3`), and the `LOOM_DB_PATH`, `LOOM_CONFIGS_DIR` and `LOOM_FIXTURES_DIR` settings are now `KNOTLORE_*`. To keep earlier instances and job history, rename the file before the new version first starts. In Docker: `docker compose down` (without `-v`, which would delete the volume), `docker compose build`, `docker compose run --rm --no-deps backend mv /data/loom.sqlite3 /data/knotlore.sqlite3`, then `docker compose up -d`. Without Docker, stop the backend and rename `backend/loom.sqlite3` to `backend/knotlore.sqlite3`. Otherwise Knotlore starts with a fresh database and seeds the sample project again.
 
 **Local plugins** such as Azure DevOps are listed on the MCP / Plugins page, but they can't run inside the Docker image, which has no plugin runtimes. To use them, run Knotlore outside Docker (see [Getting started (development)](#getting-started-development)).
@@ -112,7 +114,7 @@ uv run --locked python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
-Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Run every folder to completion from the app, then stop the server and back up the database and the graph:
+Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Run every folder to completion from the app, then stop the server and back up the database and the graph (in Docker, follow [these steps](docs/backup-and-split-ids.md) instead):
 
 ```bash
 uv run --locked python cli.py split-ids --db ./knotlore.sqlite3                          # list them
