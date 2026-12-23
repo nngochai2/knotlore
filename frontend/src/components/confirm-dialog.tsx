@@ -40,7 +40,10 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{pending?.title}</DialogTitle>
-            {pending?.description && <DialogDescription>{pending.description}</DialogDescription>}
+            {pending?.description && (
+              // A description can quote a path, which may have nowhere to break.
+              <DialogDescription className="[overflow-wrap:anywhere]">{pending.description}</DialogDescription>
+            )}
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => close(false)}>
