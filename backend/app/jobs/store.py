@@ -774,9 +774,11 @@ class SourceKeyStore:
                 )
             # No content hash is empty, so every document is written again.
             # The rows stay, so none is taken for removed.
+            # A claim stays one: its document was never written.
             for instance_id in plan.reingest:
                 self._conn.execute(
-                    "UPDATE doc_hashes SET content_hash = '' WHERE instance_id = ?", (instance_id,)
+                    "UPDATE doc_hashes SET content_hash = '' WHERE instance_id = ? AND content_hash != ?",
+                    (instance_id, _CLAIMED),
                 )
             rows = self._conn.execute(
                 "SELECT id, timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id "
