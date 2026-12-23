@@ -187,3 +187,24 @@ def test_a_doubled_leading_slash_is_the_same_folder(app: _App) -> None:
     app.add(f"{app.tmp_path}/vault")
 
     assert app.post(f"/{app.tmp_path}/vault").status_code == 409
+
+
+def test_dot_dot_after_a_symlink_is_not_taken_at_its_word(app: _App) -> None:
+    """`link/../vault` reads as `vault` beside the link, but the file system
+    follows the link first and lands somewhere else."""
+    root = app.tmp_path
+    (root / "elsewhere" / "sub").mkdir(parents=True)
+    (root / "elsewhere" / "vault" / "Project").mkdir(parents=True)
+    (root / "link").symlink_to(root / "elsewhere" / "sub")
+    theirs = app.add(f"{root}/vault")
+    other = f"{root}/link/../vault"
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", other, "--sink", "dryrun",
+         "--config", str(CONFIG), "--db", app.db_path]
+    )
+
+    assert cli.run_ingest(args) == 0
+
+    listed = app.client.get("/api/instances").json()["instances"]
+    assert {i["source_path"] for i in listed} == {f"{root}/vault", other}
+    assert theirs in [i["id"] for i in listed]

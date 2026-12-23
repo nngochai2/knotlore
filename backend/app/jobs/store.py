@@ -18,6 +18,7 @@ from collections import Counter
 from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 
 from app.pipeline.sinks.base import GRAPH_SINKS
@@ -438,6 +439,20 @@ def _same_folder_form(path: str) -> str:
     return folder[1:] if folder.startswith("//") else folder
 
 
+def _names_one_folder(path: str, other: str) -> bool:
+    """Whether two source paths are one folder. Judged by their text, but `..`
+    after a symlink leads elsewhere than the text says, so with `..` the file
+    system has to agree."""
+    if _same_folder_form(path) != _same_folder_form(other):
+        return False
+    if os.pardir not in Path(path).parts + Path(other).parts:
+        return True
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        return False
+
+
 class InstanceStore:
     """The `instances` table (ADR-0025) — a catalog of source+sink recipes,
     never a partition of the graph itself (see spec §6.6). Deleting an
@@ -505,7 +520,6 @@ class InstanceStore:
         source that isn't a folder. Called with the lock held."""
         if source_type not in FOLDER_SOURCES:
             return None
-        folder = _same_folder_form(source_path)
         rows = self._conn.execute(
             "SELECT id, source_path FROM instances WHERE source_type = ? AND sinks = ? AND id IS NOT ? "
             "ORDER BY created_at, id",
@@ -514,7 +528,7 @@ class InstanceStore:
         same = [
             (row[0], row[1])
             for row in rows
-            if (resolve_stored or os.path.isabs(row[1])) and _same_folder_form(row[1]) == folder
+            if (resolve_stored or os.path.isabs(row[1])) and _names_one_folder(row[1], source_path)
         ]
         for instance_id, path in same:
             if path == source_path:
@@ -621,7 +635,7 @@ class InstanceStore:
         mine = self._conn.execute(
             "SELECT source_type, source_path, sinks FROM instances WHERE id = ?", (instance_id,)
         ).fetchone()
-        if mine is None or _same_folder_form(mine[1]) == _same_folder_form(source_path):
+        if mine is None or _names_one_folder(mine[1], source_path):
             return
         twin = self._at_same_folder(mine[0], source_path, mine[2], excluding=instance_id)
         if twin is not None:
