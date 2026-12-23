@@ -22,7 +22,7 @@ docker compose up
 
 The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
 
-- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs; if an Obsidian or Word folder moves, use **Change folder** on its page. On the Graph page, search for a node to see its neighbours, select a relationship to see which document it came from, and add, retype or delete relationships.
+- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs; if an Obsidian or Word folder moves, use **Change folder** on that instance's page. On the Graph page, search for a node to see its neighbours, select a relationship to see which document it came from, and add, retype or delete relationships.
 - **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
 
   ```bash
@@ -112,7 +112,7 @@ uv run --locked python cli.py ingest --source docx --path ./path/to/docs \
     --sink neo4j --config ./path/to/rules.yml --db ./knotlore.sqlite3
 ```
 
-Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Run every folder to completion, then stop the server and back up the database and the graph:
+Folders added by an earlier version that have files at the same relative paths share nodes in the graph. `split-ids` lists them, and gives one of them ids of its own. Run every folder to completion from the app, then stop the server and back up the database and the graph:
 
 ```bash
 uv run --locked python cli.py split-ids --db ./knotlore.sqlite3                          # list them
