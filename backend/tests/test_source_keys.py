@@ -1,0 +1,330 @@
+"""Obsidian and docx ids include a per-Instance source key (#105, ADR-0044).
+Real adapters, pipeline, operational store and Neo4j sink."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.db.neo4j_client import get_driver
+from app.jobs.store import HashStore, InstanceStore, JobStore, SourceKeyStore, connect, now_iso
+from app.pipeline.core import Pipeline
+from app.pipeline.registry import SOURCES
+from app.pipeline.sinks.neo4j import Neo4jSink
+from app.pipeline.types import ExtractionResult, JobResult, SinkReport
+
+pytestmark = [pytest.mark.neo4j, pytest.mark.usefixtures("live_neo4j")]
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+CONFIGS = {"obsidian": "obsidian_config.yml", "docx": "br_requirements.yml"}
+
+
+class _CountingSink(Neo4jSink):
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes = 0
+
+    def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
+        self.writes += 1
+        return super().write(doc_id, result)
+
+
+class _Knotlore:
+    """One operational store, on disk so it can be reopened or lost."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+        self.open()
+
+    def open(self) -> None:
+        self.conn = connect(str(self.db_path))
+        self.instances = InstanceStore(self.conn)
+        self.hashes = HashStore(self.conn)
+        self.keys = SourceKeyStore(self.conn)
+
+    def lose_database(self) -> None:
+        self.conn.close()
+        self.db_path.unlink()
+        self.open()
+
+    def add(self, instance_id: str, folder: Path | str, source_type: str = "obsidian") -> str:
+        self.instances.create_instance(instance_id, instance_id, source_type, str(folder), ["neo4j"], now_iso())
+        return instance_id
+
+    def run(self, instance_id: str, *, keyed: bool = True) -> tuple[JobResult, int]:
+        """The result, and how many documents were written. `keyed=False`
+        ingests as versions before source keys did."""
+        instance = self.instances.get_instance(instance_id)
+        assert instance is not None
+        factory, load_config = SOURCES[instance.source_type]
+        config = load_config(str(FIXTURES / CONFIGS[instance.source_type]))
+        sink = _CountingSink()
+        result = Pipeline().run(
+            factory(config),
+            instance.source_path,
+            [sink],
+            config,
+            lambda doc_id, fraction: None,
+            store=self.hashes,
+            instance_id=instance_id,
+            keys=self.keys if keyed else None,
+        )
+        assert not [s for s in result.doc_statuses if s.outcome == "failed"], result.doc_statuses
+        return result, sink.writes
+
+
+def _vault(root: Path, notes: dict[str, str]) -> Path:
+    for name, body in notes.items():
+        path = root / "Project" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return root
+
+
+def _nodes() -> dict[str, str]:
+    """id -> name of every node."""
+    with get_driver().session() as session:
+        rows = session.run("MATCH (n) RETURN n.id AS id, n.name AS name")
+        return {row["id"]: row["name"] for row in rows}
+
+
+def _links() -> set[tuple[str, str]]:
+    with get_driver().session() as session:
+        rows = session.run("MATCH (a)-[r]->(b) RETURN a.id AS a, b.id AS b")
+        return {(row["a"], row["b"]) for row in rows}
+
+
+def _outcomes(result: JobResult) -> list[str]:
+    return sorted(s.outcome for s in result.doc_statuses)
+
+
+def _ids(result: JobResult) -> set[str]:
+    return {s.doc_id for s in result.doc_statuses}
+
+
+NOTES = {"A.md": "See [[B]].", "B.md": "b"}
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> _Knotlore:
+    return _Knotlore(tmp_path / "db.sqlite3")
+
+
+# ── upgrading ───────────────────────────────────────────────────────────
+
+
+def _downgrade(app: _Knotlore) -> None:
+    """Back to the v0.1.1 schema."""
+    app.conn.execute("ALTER TABLE instances DROP COLUMN source_key")
+    app.conn.execute("DROP TABLE source_keys")
+    app.conn.commit()
+    app.conn.close()
+
+
+def test_upgrading_changes_no_id(app: _Knotlore, tmp_path: Path) -> None:
+    app.add("i", _vault(tmp_path / "v", NOTES))
+    app.run("i", keyed=False)
+    before = (_nodes(), _links())
+    _downgrade(app)
+
+    app.open()
+    result, writes = app.run("i")
+
+    assert (_outcomes(result), writes) == (["skipped", "skipped"], 0)
+    assert (_nodes(), _links()) == before
+    assert app.keys.key("i") == ""
+
+
+def test_upgrading_gives_the_empty_key_only_to_instances_that_have_run(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    app.add("by-job", "/a")
+    JobStore(app.conn).create_job("j", "by-job", "obsidian", "/a", ["neo4j"], "cfg", now_iso())
+    app.add("by-rows", "/b")
+    app.hashes.set_hash("by-rows", "d", "h", "t")
+    app.add("never", "/c")
+    _downgrade(app)
+
+    app.open()
+
+    assert [app.keys.key(i) for i in ("by-job", "by-rows", "never")] == ["", "", None]
+
+
+def test_an_instance_that_ran_without_a_key_keeps_the_empty_one(app: _Knotlore, tmp_path: Path) -> None:
+    """As after going back a version and forward again."""
+    app.add("i", _vault(tmp_path / "v", NOTES))
+    app.run("i", keyed=False)
+
+    result, writes = app.run("i")
+
+    assert (app.keys.key("i"), writes) == ("", 0)
+
+
+# ── folders can't share nodes ───────────────────────────────────────────
+
+
+def test_two_folders_with_the_same_layout_share_no_node(app: _Knotlore, tmp_path: Path) -> None:
+    app.add("one", _vault(tmp_path / "one", NOTES))
+    app.add("two", _vault(tmp_path / "two", NOTES))
+
+    first, _ = app.run("one")
+    second, _ = app.run("two")
+
+    assert not _ids(first) & _ids(second)
+    assert len(_nodes()) == 4 and len(_links()) == 2
+
+    (tmp_path / "two/Project/B.md").unlink()
+    app.run("two")
+
+    assert sorted(_nodes().values()) == ["A", "A", "B"]
+    assert _ids(first) <= set(_nodes())
+
+
+def test_docx_requirements_are_kept_apart_too(app: _Knotlore, tmp_path: Path) -> None:
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+        shutil.copy(next((FIXTURES / "sample_specs").rglob("*.docx")), tmp_path / name / "spec.docx")
+        app.add(name, tmp_path / name, "docx")
+
+    app.run("one")
+    single = len(_nodes())
+    app.run("two")
+
+    assert len(_nodes()) == 2 * single
+
+
+# ── the four first-run rules ────────────────────────────────────────────
+
+
+def test_rule_1_recreating_an_instance_keeps_its_ids(app: _Knotlore, tmp_path: Path) -> None:
+    folder = _vault(tmp_path / "v", NOTES)
+    app.add("i", folder)
+    first, _ = app.run("i")
+    before = _nodes()
+    app.instances.delete_instance("i")
+
+    app.add("again", folder)
+    second, _ = app.run("again")
+
+    assert _ids(second) == _ids(first)
+    assert _nodes() == before
+
+
+def test_rule_2_a_lost_database_finds_its_content_again(app: _Knotlore, tmp_path: Path) -> None:
+    folder = _vault(tmp_path / "v", NOTES)
+    app.add("i", folder)
+    app.run("i")
+    before = (_nodes(), _links())
+    app.lose_database()
+
+    app.add("i", folder)
+    app.run("i")
+
+    assert (_nodes(), _links()) == before
+
+
+def _legacy_leftovers(app: _Knotlore, folder: Path, notes: dict[str, str]) -> set[str]:
+    """Content an earlier version ingested, whose records are gone."""
+    app.add("old", _vault(folder, notes))
+    result, _ = app.run("old", keyed=False)
+    app.lose_database()
+    return _ids(result)
+
+
+def test_rule_3_adopts_unclaimed_content_that_mostly_matches(app: _Knotlore, tmp_path: Path) -> None:
+    folder = tmp_path / "v"
+    old_ids = _legacy_leftovers(app, folder, {"A.md": "a", "B.md": "b", "C.md": "c"})
+    _vault(folder, {"C.md": "changed"})
+    app.add("i", folder)
+
+    result, _ = app.run("i")
+
+    assert app.keys.key("i") == ""
+    assert _ids(result) == old_ids and len(_nodes()) == 3
+
+
+def test_rule_3_does_not_adopt_when_only_half_matches(app: _Knotlore, tmp_path: Path) -> None:
+    folder = tmp_path / "v"
+    old_ids = _legacy_leftovers(app, folder, {"A.md": "a", "B.md": "b"})
+    _vault(folder, {"B.md": "changed"})
+    app.add("i", folder)
+
+    result, _ = app.run("i")
+
+    assert app.keys.key("i")
+    assert not _ids(result) & old_ids and len(_nodes()) == 4
+
+
+def test_rule_3_leaves_content_another_instance_claims(app: _Knotlore, tmp_path: Path) -> None:
+    app.add("old", _vault(tmp_path / "old", NOTES))
+    first, _ = app.run("old", keyed=False)
+    app.add("new", _vault(tmp_path / "new", NOTES))
+
+    second, _ = app.run("new")
+
+    assert app.keys.key("new") and not _ids(first) & _ids(second)
+
+
+def test_rule_4_a_path_reused_after_a_move_gets_another_key(app: _Knotlore, tmp_path: Path) -> None:
+    old, new = tmp_path / "v", tmp_path / "moved"
+    app.add("moved", _vault(old, NOTES))
+    first, _ = app.run("moved")
+    old.rename(new)
+    app.instances.update_instance("moved", now_iso(), source_path=str(new))
+    app.add("newcomer", _vault(old, NOTES))
+
+    second, _ = app.run("newcomer")
+    again, writes = app.run("moved")
+
+    assert app.keys.key("newcomer") != app.keys.key("moved")
+    assert not _ids(first) & _ids(second)
+    assert (_ids(again), writes) == (_ids(first), 0)
+
+
+# ── keeping the key ─────────────────────────────────────────────────────
+
+
+def test_changing_an_instances_path_keeps_its_ids(app: _Knotlore, tmp_path: Path) -> None:
+    app.add("i", _vault(tmp_path / "v", NOTES))
+    first, _ = app.run("i")
+    (tmp_path / "v").rename(tmp_path / "moved")
+
+    app.instances.update_instance("i", now_iso(), source_path=str(tmp_path / "moved"))
+    second, writes = app.run("i")
+
+    assert (_ids(second), writes) == (_ids(first), 0)
+
+    # Deleted and recreated at the new path: the key moved with it.
+    app.instances.delete_instance("i")
+    app.add("again", tmp_path / "moved")
+    third, _ = app.run("again")
+    assert _ids(third) == _ids(first)
+
+
+def test_one_folder_spelled_two_ways_has_one_key(
+    app: _Knotlore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _vault(tmp_path / "v", NOTES)
+    monkeypatch.chdir(tmp_path)
+    app.add("relative", "v")
+    app.add("absolute", tmp_path / "v")
+
+    app.run("relative")
+    app.run("absolute")
+
+    assert app.keys.key("relative") == app.keys.key("absolute")
+    assert len(_nodes()) == 2
+
+
+def test_without_an_instance_ids_are_unkeyed(tmp_path: Path) -> None:
+    """Preview, parity tests and `cli.py` without `--db`."""
+    factory, load_config = SOURCES["obsidian"]
+    source: Any = factory(load_config(str(FIXTURES / CONFIGS["obsidian"])))
+
+    docs = source.discover(str(_vault(tmp_path / "v", {"A.md": "a"})))
+
+    # sha1("Project/A.md")
+    assert [d.doc_id for d in docs] == ["277bcc393ae84eb9"]

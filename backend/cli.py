@@ -21,7 +21,7 @@ import argparse
 import sys
 from typing import Any, Callable
 
-from app.jobs.store import CorrectionStore, HashStore, InstanceStore, connect, now_iso
+from app.jobs.store import CorrectionStore, HashStore, InstanceStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
@@ -84,6 +84,7 @@ def run_ingest(
             extraction_version=EXTRACTION_VERSION[args.source](config),
             tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
             instance_id=instance_id,
+            keys=SourceKeyStore(conn) if conn else None,
         )
     except SourceUnavailableError as exc:
         print(exc, file=sys.stderr)

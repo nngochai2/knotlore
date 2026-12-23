@@ -15,10 +15,12 @@ import sqlite3
 import threading
 import uuid
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
+from app.pipeline.sources.ids import canonical_path
 from app.pipeline.types import DocStatus, ExtractionVersion, JobResult, OrphanFlag
 
 
@@ -59,7 +61,17 @@ CREATE TABLE IF NOT EXISTS instances (
     sinks TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    source_key TEXT,
     UNIQUE (source_type, source_path, sinks)
+);
+
+-- The key last used for each source folder (ADR-0044), by canonical path.
+-- Deleting an Instance leaves its row.
+CREATE TABLE IF NOT EXISTS source_keys (
+    source_type TEXT NOT NULL,
+    source_path TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    PRIMARY KEY (source_type, source_path)
 );
 
 CREATE TABLE IF NOT EXISTS jobs (
@@ -102,7 +114,41 @@ def connect(db_path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     _drop_hashes_without_instance(conn)
     conn.executescript(_SCHEMA)
+    _add_source_keys(conn)
     return conn
+
+
+def _add_source_keys(conn: sqlite3.Connection) -> None:
+    """Upgrades a database from before source keys (ADR-0044): an Instance
+    that has run keeps the empty key, so none of its ids change. One that
+    never ran stays undecided. All or nothing, or a half-done upgrade would
+    leave those that ran to be given new ids."""
+
+    def has_keys() -> bool:
+        return any(row[1] == "source_key" for row in conn.execute("PRAGMA table_info(instances)"))
+
+    if has_keys():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # `cli.py` may have upgraded it while this waited for the database.
+        if not has_keys():
+            conn.execute("ALTER TABLE instances ADD COLUMN source_key TEXT")
+            ran = conn.execute(
+                "SELECT id, source_type, source_path FROM instances i "
+                "WHERE EXISTS (SELECT 1 FROM jobs j WHERE j.instance_id = i.id) "
+                "OR EXISTS (SELECT 1 FROM doc_hashes h WHERE h.instance_id = i.id)"
+            ).fetchall()
+            for instance_id, source_type, source_path in ran:
+                conn.execute("UPDATE instances SET source_key = '' WHERE id = ?", (instance_id,))
+                conn.execute(
+                    "INSERT OR IGNORE INTO source_keys VALUES (?, ?, '')",
+                    (source_type, canonical_path(source_path)),
+                )
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def _drop_hashes_without_instance(conn: sqlite3.Connection) -> None:
@@ -417,11 +463,17 @@ class InstanceStore:
         with _LOCK:
             try:
                 with self._conn:
+                    before = self._conn.execute(
+                        "SELECT source_type, source_path, source_key FROM instances WHERE id = ?",
+                        (instance_id,),
+                    ).fetchone()
                     self._conn.execute(
                         "UPDATE instances SET name = COALESCE(?, name), "
                         "source_path = COALESCE(?, source_path), updated_at = ? WHERE id = ?",
                         (name, source_path, updated_at, instance_id),
                     )
+                    if source_path is not None and before is not None and before[2] is not None:
+                        self._move_key(before[0], before[1], source_path, before[2])
             except sqlite3.IntegrityError as exc:
                 if "UNIQUE" not in str(exc):
                     raise
@@ -435,6 +487,23 @@ class InstanceStore:
                     f"An instance for {source_path!r} with the same source type and sinks already exists",
                     existing[0] if existing else None,
                 ) from exc
+
+    def _move_key(self, source_type: str, old_path: str, new_path: str, key: str) -> None:
+        """The remembered key follows the folder (ADR-0044). The old path
+        keeps it only while another Instance is still there. Called inside
+        `update_instance`'s transaction, with the lock held."""
+        old = canonical_path(old_path)
+        others = self._conn.execute(
+            "SELECT source_path FROM instances WHERE source_type = ?", (source_type,)
+        ).fetchall()
+        if not any(canonical_path(row[0]) == old for row in others):
+            self._conn.execute(
+                "DELETE FROM source_keys WHERE source_type = ? AND source_path = ?", (source_type, old)
+            )
+        self._conn.execute(
+            "INSERT OR REPLACE INTO source_keys VALUES (?, ?, ?)",
+            (source_type, canonical_path(new_path), key),
+        )
 
     def delete_instance(self, instance_id: str) -> None:
         """Catalog-only (ADR-0025): removes this instance's bookkeeping row
@@ -492,6 +561,70 @@ class InstanceStore:
                 None if last_result_json is None else _count_outcomes(_deserialize_result(last_result_json))
             ),
         )
+
+
+class SourceKeyStore:
+    """Each Instance's source key, and the key remembered for each folder
+    (ADR-0044). Paths are compared by their canonical form."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        # Held while a key is decided (`app/pipeline/source_keys.py`).
+        self.deciding = threading.Lock()
+        # Unkeyed ids taken over by a decision whose documents may not have
+        # hash rows yet to claim them.
+        self.adopted: set[str] = set()
+
+    def key(self, instance_id: str) -> str | None:
+        """None until decided."""
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT source_key FROM instances WHERE id = ?", (instance_id,)
+            ).fetchone()
+        return None if row is None else row[0]
+
+    def remembered(self, source_type: str, source_path: str) -> str | None:
+        path = canonical_path(source_path)
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT source_key FROM source_keys WHERE source_type = ? AND source_path = ?",
+                (source_type, path),
+            ).fetchone()
+        return None if row is None else row[0]
+
+    def used_for_another_path(self, key: str, source_type: str, source_path: str) -> bool:
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT source_path FROM instances WHERE source_type = ? AND source_key = ? "
+                "UNION SELECT source_path FROM source_keys WHERE source_type = ? AND source_key = ?",
+                (source_type, key, source_type, key),
+            ).fetchall()
+        mine = canonical_path(source_path)
+        return any(canonical_path(row[0]) != mine for row in rows)
+
+    def has_hashes(self, instance_id: str) -> bool:
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT 1 FROM doc_hashes WHERE instance_id = ? LIMIT 1", (instance_id,)
+            ).fetchone()
+        return row is not None
+
+    def claimed(self, doc_ids: Collection[str]) -> set[str]:
+        """Those of `doc_ids` that some Instance's hash rows record."""
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT DISTINCT doc_id FROM doc_hashes WHERE doc_id IN (SELECT value FROM json_each(?))",
+                (json.dumps(list(doc_ids)),),
+            ).fetchall()
+        return {row[0] for row in rows}
+
+    def assign(self, instance_id: str, source_type: str, source_path: str, key: str) -> None:
+        path = canonical_path(source_path)
+        with _LOCK, self._conn:
+            self._conn.execute("UPDATE instances SET source_key = ? WHERE id = ?", (key, instance_id))
+            self._conn.execute(
+                "INSERT OR REPLACE INTO source_keys VALUES (?, ?, ?)", (source_type, path, key)
+            )
 
 
 JobStatusValue = Literal["pending", "running", "completed", "failed", "cancelled"]

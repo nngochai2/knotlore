@@ -1,0 +1,84 @@
+"""Which source key an Instance's ids include, decided at its first run
+(ADR-0044)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from app.jobs.store import SourceKeyStore
+from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.sources.base import KeyedSource
+from app.pipeline.sources.ids import canonical_path, default_source_key, document_id
+
+
+def source_key_for(
+    keys: SourceKeyStore,
+    instance_id: str,
+    source: KeyedSource,
+    source_path: str,
+    sinks: Sequence[SinkAdapter],
+) -> str:
+    """The Instance's key, deciding and storing it first if it has none. Call
+    before anything is written."""
+    # One decision at a time, so two can't adopt the same content.
+    with keys.deciding:
+        key = keys.key(instance_id)
+        if key is None:
+            key = _decide(keys, instance_id, source, source_path, sinks)
+            keys.assign(instance_id, source.source_type, source_path, key)
+    return key
+
+
+def _decide(
+    keys: SourceKeyStore,
+    instance_id: str,
+    source: KeyedSource,
+    source_path: str,
+    sinks: Sequence[SinkAdapter],
+) -> str:
+    # It ran before it had a key, so it ran without one.
+    if keys.has_hashes(instance_id):
+        return ""
+    source_type = source.source_type
+    remembered = keys.remembered(source_type, source_path)
+    if remembered is not None:
+        return remembered
+
+    source.source_key = ""
+    documents = source.discover(source_path)
+    canonical = canonical_path(source_path)
+    default = default_source_key(canonical)
+    # By relative path: the id it would have under `key` -> its content hash.
+    def ids_under(key: str) -> dict[str, str]:
+        return {document_id(key, d.label): d.content_hash for d in documents}
+
+    def in_graph(doc_ids: dict[str, str]) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {}
+        for sink in sinks:
+            lookup = getattr(sink, "content_hashes_by_doc", None)
+            if lookup is not None:
+                for doc_id, hashes in lookup(list(doc_ids)).items():
+                    found.setdefault(doc_id, set()).update(hashes)
+        return found
+
+    free = not keys.used_for_another_path(default, source_type, source_path)
+    # The graph already holds this folder under its default key, as after a
+    # lost database.
+    if free and in_graph(ids_under(default)):
+        return default
+
+    # Content an earlier version left, which no Instance's records claim: take
+    # it over if more than half of it is what the folder holds now.
+    unkeyed = ids_under("")
+    found = in_graph(unkeyed)
+    unclaimed = set(found) - keys.claimed(found) - keys.adopted
+    matching = [doc_id for doc_id in unclaimed if unkeyed[doc_id] in found[doc_id]]
+    if len(matching) * 2 > len(unclaimed):
+        keys.adopted |= set(unkeyed)
+        return ""
+
+    key, n = default, 1
+    while keys.used_for_another_path(key, source_type, source_path):
+        n += 1
+        key = default_source_key(canonical, n)
+    return key

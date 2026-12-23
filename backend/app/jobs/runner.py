@@ -31,6 +31,7 @@ from app.jobs.store import (
     InstanceStore,
     JobStatusValue,
     JobStore,
+    SourceKeyStore,
     now_iso,
 )
 from app.pipeline.core import Pipeline
@@ -61,6 +62,7 @@ class JobRunner:
         # nothing job-specific to isolate by holding a separate instance.
         self._hash_store = HashStore(conn)
         self._corrections = CorrectionStore(conn)
+        self._keys = SourceKeyStore(conn)
         self._cancel_events: dict[str, threading.Event] = {}
         # job_id -> instance_id, for the jobs pending or running here.
         self._live: dict[str, str] = {}
@@ -173,6 +175,7 @@ class JobRunner:
                 extraction_version=extraction_version,
                 tombstones=self._corrections.tombstoned_edges,
                 instance_id=instance_id,
+                keys=self._keys,
             )
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())

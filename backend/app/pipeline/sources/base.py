@@ -31,6 +31,15 @@ class SourceAdapter(Protocol):
         ...
 
 
+@runtime_checkable
+class KeyedSource(SourceAdapter, Protocol):
+    """A folder source, whose `doc_id`s and node ids include the Instance's
+    source key (ADR-0044). Its `SourceDoc.label` is the path relative to the
+    folder, which with the key determines the id."""
+
+    source_key: str
+
+
 class SourceUnavailableError(Exception):
     """`discover` couldn't see everything it was asked to. It must not return a
     partial list: the pipeline treats a missing document as removed (#122)."""

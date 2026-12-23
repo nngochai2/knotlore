@@ -280,6 +280,17 @@ class Neo4jSink:
         )
         return tuple(record["edge_id"] for record in cleared)
 
+    def content_hashes_by_doc(self, doc_ids: Collection[str]) -> dict[str, set[str]]:
+        """Which of `doc_ids` own nodes, and the content hashes on them. Used
+        once per Instance, to decide its source key (ADR-0044)."""
+        with self._session() as session:
+            rows = session.run(
+                "MATCH (n) WHERE n.source_doc IN $ids "
+                "RETURN n.source_doc AS doc, collect(DISTINCT n.content_hash) AS hashes",
+                ids=list(doc_ids),
+            )
+            return {row["doc"]: set(row["hashes"]) for row in rows}
+
     def delete_non_curated_for_doc(
         self, doc_id: str, *, keep: Collection[str] = ()
     ) -> DeleteReport:
