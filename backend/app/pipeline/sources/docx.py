@@ -29,6 +29,7 @@ from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_pros
 from app.pipeline.rules.engine import RuleEngine, TableRow
 from app.pipeline.rules.schema import RuleFile, load_rule_file
 from app.pipeline.sources.files import find_files
+from app.pipeline.sources.ids import document_id
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 
 load_config = load_rule_file
@@ -59,6 +60,8 @@ class DocxSourceAdapter:
     per-row cell dedup."""
 
     source_type = "docx"
+    # Part of every id (ADR-0044); the pipeline sets an Instance's own.
+    source_key = ""
 
     def __init__(self, rule_file: RuleFile):
         self.rule_file = rule_file
@@ -73,7 +76,7 @@ class DocxSourceAdapter:
             relative_path = f.relative_to(root)
             # .as_posix() (not str()) so doc_id is stable across OSes, same
             # reasoning as ObsidianSourceAdapter.discover().
-            doc_id = hashlib.sha1(relative_path.as_posix().encode()).hexdigest()[:16]
+            doc_id = document_id(self.source_key, relative_path.as_posix())
             content_hash = hashlib.md5(f.read_bytes()).hexdigest()
             docs.append(
                 SourceDoc(

@@ -25,9 +25,10 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Callable
 
-from app.jobs.store import HashStore
+from app.jobs.store import HashStore, SourceKeyStore
 from app.pipeline.sinks.base import SinkAdapter
-from app.pipeline.sources.base import SourceAdapter
+from app.pipeline.source_keys import source_key_for
+from app.pipeline.sources.base import KeyedSource, SourceAdapter
 from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult, SourceDoc
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
@@ -61,10 +62,15 @@ class Pipeline:
         extraction_version: ExtractionVersion | None = None,
         tombstones: Tombstones | None = None,
         instance_id: str | None = None,
+        keys: SourceKeyStore | None = None,
     ) -> JobResult:
         """`instance_id` names the Instance whose hash rows this run reads and
         writes, and is required with a `store`: only that Instance's own
         documents are skipped or treated as removed (ADR-0025).
+
+        `keys` gives a folder source the Instance's source key, which is part
+        of its ids (ADR-0044). Without it, or without an `instance_id`, ids
+        are unkeyed, as `preview`'s are.
 
         `should_cancel` (spec §8) is polled at each doc boundary, not
         mid-doc: a cancelled run stops picking up new docs but never
@@ -93,6 +99,8 @@ class Pipeline:
         """
         if store is not None and instance_id is None:
             raise ValueError("a run with a store needs the instance_id its hash rows belong to")
+        if keys is not None and instance_id is not None and isinstance(source, KeyedSource):
+            source.source_key = source_key_for(keys, instance_id, source, source_path, sinks)
         docs = source.discover(source_path)
         relinks = getattr(source, "links_resolve_against_other_documents", False)
         # Skipped documents, with the position of their status in the result.

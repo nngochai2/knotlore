@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 
 from app.pipeline.sources.files import find_files
+from app.pipeline.sources.ids import document_id
 from app.pipeline.sources.obsidian_schema import RESERVED_PROPERTY_NAMES
 from app.pipeline.types import (
     Entity,
@@ -503,6 +504,8 @@ class ObsidianSourceAdapter:
     source_type = "obsidian"
     # A wikilink or tag only becomes an edge if its target note is there (#109).
     links_resolve_against_other_documents = True
+    # Part of every id (ADR-0044); the pipeline sets an Instance's own.
+    source_key = ""
 
     def __init__(self, config: ObsidianSourceConfig):
         self.config = config
@@ -542,7 +545,7 @@ class ObsidianSourceAdapter:
             # vault ingested on Windows and later re-ingested from the same
             # path on Linux (or vice versa) must hash identically, or the
             # skip/re-ingest logic (spec §6) would treat every doc as new.
-            doc_id = hashlib.sha1(relative_path.as_posix().encode()).hexdigest()[:16]
+            doc_id = document_id(self.source_key, relative_path.as_posix())
             if top_folder == self.config.tags_folder:
                 content_hash = hashlib.md5(f.stem.encode()).hexdigest()
             else:

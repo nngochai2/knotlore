@@ -5,6 +5,10 @@ from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
 
 SinkType = Literal["neo4j", "chroma", "dryrun"]
 
+# The sinks that write ids into the graph. An Instance with none of them is a
+# dry run, and counts for nothing in deciding source keys (ADR-0044).
+GRAPH_SINKS: frozenset[SinkType] = frozenset({"neo4j"})
+
 
 @runtime_checkable
 class SinkAdapter(Protocol):

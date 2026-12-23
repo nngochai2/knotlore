@@ -17,6 +17,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from app.jobs.store import SourceKeyStore, connect
 from app.main import create_app
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import CONFIG_FROM_DICT, SINKS, SOURCES
@@ -32,9 +33,10 @@ def _client(
     configs_dir: str,
     fixtures_dir: str = str(FIXTURES_DIR),
     sinks: dict[str, object] = SINKS,
+    db_path: str = ":memory:",
 ) -> Iterator[TestClient]:
     app = create_app(
-        db_path=":memory:",
+        db_path=db_path,
         configs_dir=configs_dir,
         fixtures_dir=fixtures_dir,
         sources=SOURCES,
@@ -190,7 +192,8 @@ def test_preview_matches_a_real_job_for_the_same_doc_and_config(tmp_path):
     _copy_docx_config(tmp_path)
     shared_sink = RecordingSink()
 
-    with _client(str(tmp_path), sinks={"recording": lambda: shared_sink}) as client:
+    db_path = str(tmp_path / "db.sqlite3")
+    with _client(str(tmp_path), sinks={"recording": lambda: shared_sink}, db_path=db_path) as client:
         instance_resp = client.post(
             "/api/instances",
             json={
@@ -201,6 +204,9 @@ def test_preview_matches_a_real_job_for_the_same_doc_and_config(tmp_path):
         )
         assert instance_resp.status_code == 201, instance_resp.text
         instance_id = instance_resp.json()["instance_id"]
+        # Preview's ids are unkeyed. A new Instance gets its own source key, so
+        # only one from before keys writes the very same ids (ADR-0044).
+        SourceKeyStore(connect(db_path)).assign(instance_id, "docx", str(FIXTURES_DIR / "docs"), "")
 
         job_resp = client.post(
             "/api/jobs",
