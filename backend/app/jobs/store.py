@@ -521,7 +521,7 @@ class InstanceStore:
         self, instance_id: str, updated_at: str, *, name: str | None = None, source_path: str | None = None
     ) -> None:
         """Changes what is given, together or not at all. A new `source_path`
-        (#125) keeps the id, job history and hash rows; raises
+        (#125) keeps the id, job history and the hash rows of documents written; raises
         `DuplicateInstanceError` if another Instance already has it."""
         with _LOCK:
             try:
@@ -542,8 +542,8 @@ class InstanceStore:
                         and canonical_path(before[1]) != canonical_path(source_path)
                     ):
                         # What was claimed and never written isn't the new
-                        # folder's to remove. A moved folder writes it again
-                        # under the same ids.
+                        # folder's to remove. A moved folder writes what it
+                        # still has under the same ids.
                         self._conn.execute(
                             "DELETE FROM doc_hashes WHERE instance_id = ? AND content_hash = ?",
                             (instance_id, _CLAIMED),
