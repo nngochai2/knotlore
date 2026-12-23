@@ -465,30 +465,50 @@ def test_two_instances_deciding_at_once_cannot_both_adopt(
     assert keys["one"] == "" and keys["two"] != ""
 
 
-@pytest.mark.parametrize("written", [0, 1])
-def test_adopted_content_stays_claimed_across_a_restart(
-    app: _Knotlore, tmp_path: Path, written: int
-) -> None:
-    """The run that adopted it was cancelled, then the server restarted: the
-    claim has to be on record, or a second folder adopts the same nodes."""
-    folders = _two_new_instances(app, tmp_path)
+def _first_run_that_stops(app: _Knotlore, folder: Path, how: str) -> None:
+    """Instance "one"'s first run: it decides, then is cancelled, or fails to
+    read its files. (A write that fails has already stripped the old content
+    hashes, so nothing is left for another folder to match.)"""
     factory, load_config = SOURCES["obsidian"]
     config = load_config(str(FIXTURES / CONFIGS["obsidian"]))
     source = factory(config)
     loaded: list[str] = []
     load = source.load
-    source.load = lambda d: loaded.append(d.doc_id) or load(d)
+
+    def load_or_fail(document: Any) -> Any:
+        loaded.append(document.doc_id)
+        if how == "failed to read":
+            raise OSError("permission denied")
+        return load(document)
+
+    source.load = load_or_fail
+    written_before_cancel = {"cancelled before any write": 0, "cancelled after one": 1}.get(how)
     Pipeline().run(
         source,
-        str(folders["one"]),
+        str(folder),
         [Neo4jSink()],
         config,
         lambda doc_id, fraction: None,
         store=app.hashes,
         instance_id="one",
         keys=app.keys,
-        should_cancel=lambda: len(loaded) >= written,
+        should_cancel=None
+        if written_before_cancel is None
+        else lambda: len(loaded) >= written_before_cancel,
     )
+
+
+STOPPED = ["cancelled before any write", "cancelled after one", "failed to read"]
+
+
+@pytest.mark.parametrize("how", STOPPED)
+def test_adopted_content_stays_claimed_across_a_restart(
+    app: _Knotlore, tmp_path: Path, how: str
+) -> None:
+    """The run that adopted it didn't finish, then the server restarted: the
+    claim has to be on record, or a second folder adopts the same nodes."""
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], how)
     assert app.keys.key("one") == ""
     app.open()  # a restart
 
@@ -497,6 +517,34 @@ def test_adopted_content_stays_claimed_across_a_restart(
 
     assert app.keys.key("two") != ""
     assert not _ids(first) & _ids(second)
+
+
+@pytest.mark.parametrize("how", ["cancelled before any write", "failed to read"])
+def test_a_claim_does_not_stop_the_next_run_writing_every_document(
+    app: _Knotlore, tmp_path: Path, how: str
+) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], how)
+
+    result, writes = app.run("one")
+
+    assert (_outcomes(result), writes) == (["updated", "updated"], 2)
+    after, writes = app.run("one")
+    assert (_outcomes(after), writes) == (["skipped", "skipped"], 0)
+
+
+def test_a_claimed_document_whose_file_is_gone_is_removed(app: _Knotlore, tmp_path: Path) -> None:
+    folders = _two_new_instances(app, tmp_path)
+    _first_run_that_stops(app, folders["one"], "cancelled before any write")
+    (folders["one"] / "Project/B.md").unlink()
+
+    result, _ = app.run("one")
+
+    assert _outcomes(result) == ["removed", "updated"]
+    assert sorted(_nodes().values()) == ["A"]
+    assert app.hashes.doc_ids_for_instance("one") == _ids(result) - {
+        s.doc_id for s in result.doc_statuses if s.outcome == "removed"
+    }
 
 
 class _NoGraph(Neo4jSink):
