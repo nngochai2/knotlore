@@ -7,6 +7,13 @@ from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 class SourceAdapter(Protocol):
     source_type: str  # "obsidian" | "docx" | ...
 
+    # An adapter whose links are resolved against the other documents found, so
+    # that an unchanged document can gain one when another appears, also sets
+    # `links_resolve_against_other_documents = True` (#109). The pipeline then
+    # loads and extracts unchanged documents again when the Instance records a
+    # new one, so only set it where that is cheap and calls no model. Such a
+    # relationship's `to_id` must be the target's `doc_id`.
+
     def discover(self, source_path: str) -> list[SourceDoc]:
         """Enumerate documents under `source_path`."""
         ...
@@ -29,3 +36,8 @@ class SourceAdapter(Protocol):
         without needing that state.
         """
         ...
+
+
+class SourceUnavailableError(Exception):
+    """`discover` couldn't see everything it was asked to. It must not return a
+    partial list: the pipeline treats a missing document as removed (#122)."""

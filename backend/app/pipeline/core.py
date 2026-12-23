@@ -28,7 +28,7 @@ from typing import Any, Callable
 from app.jobs.store import HashStore
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.sources.base import SourceAdapter
-from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult
+from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult, SourceDoc
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
 ProgressCallback = Callable[[str, float], None]
@@ -94,12 +94,20 @@ class Pipeline:
         if store is not None and instance_id is None:
             raise ValueError("a run with a store needs the instance_id its hash rows belong to")
         docs = source.discover(source_path)
+        relinks = getattr(source, "links_resolve_against_other_documents", False)
+        # Skipped documents, with the position of their status in the result.
+        unchanged: list[tuple[SourceDoc, int]] = []
+        cancelled = False
+        # What the Instance's hash rows said before this run.
+        previously_seen: set[str] = set()
+        awaiting: set[str] = set()
         result = JobResult()
         total = len(docs)
 
         if store is not None and instance_id is not None:
             discovered_ids = {doc.doc_id for doc in docs}
             previously_seen = store.doc_ids_for_instance(instance_id)
+            awaiting = store.doc_ids_awaiting_links(instance_id)
             for doc_id in sorted(previously_seen - discovered_ids):
                 if should_cancel is not None and should_cancel():
                     return result
@@ -107,6 +115,7 @@ class Pipeline:
 
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
+                cancelled = True
                 break
             label = doc.label or None
             try:
@@ -116,6 +125,7 @@ class Pipeline:
                     and store.get_hash(instance_id, doc.doc_id) == doc.content_hash
                     and store.get_extraction_version(instance_id, doc.doc_id) == extraction_version
                 ):
+                    unchanged.append((doc, len(result.doc_statuses)))
                     result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
                     progress(doc.doc_id, (i + 1) / total)
                     continue
@@ -163,6 +173,10 @@ class Pipeline:
                         ),
                         model=version_to_record.model if version_to_record is not None else None,
                         label=label,
+                        # New to this Instance, or still waiting from an
+                        # earlier run.
+                        awaiting_links=relinks
+                        and (doc.doc_id not in previously_seen or doc.doc_id in awaiting),
                     )
 
                 result.doc_statuses.append(
@@ -172,7 +186,58 @@ class Pipeline:
                 result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))
             progress(doc.doc_id, (i + 1) / total)
 
+        if relinks and store is not None and instance_id is not None and not cancelled:
+            self._add_links_into_new_docs(
+                source, sinks, config, store, instance_id, unchanged, tombstones, should_cancel, result
+            )
+
         return result
+
+    def _add_links_into_new_docs(
+        self,
+        source: SourceAdapter,
+        sinks: list[SinkAdapter],
+        config: Any,
+        store: HashStore,
+        instance_id: str,
+        unchanged: list[tuple[SourceDoc, int]],
+        tombstones: Tombstones | None,
+        should_cancel: Callable[[], bool] | None,
+        result: JobResult,
+    ) -> None:
+        """Writes the links that unchanged documents have into documents still
+        awaiting them (#109), after this run's own writes. Documents rewritten
+        in this run resolved their links against everything already. The
+        targets stay waiting, for the next run, unless every document is done."""
+        # A new document that failed this run has no node to link to yet.
+        failed = {s.doc_id for s in result.doc_statuses if s.outcome == "failed"}
+        targets = store.doc_ids_awaiting_links(instance_id) - failed
+        if not targets:
+            return
+        complete = True
+        for doc, position in unchanged:
+            if should_cancel is not None and should_cancel():
+                return
+            try:
+                extraction = source.extract(source.load(doc), config)
+                links = replace(
+                    extraction,
+                    entities=(),
+                    relationships=tuple(r for r in extraction.relationships if r.to_id in targets),
+                )
+                if tombstones is not None:
+                    links = _without_tombstoned(links, tombstones())
+                if links.relationships:
+                    for sink in sinks:
+                        sink.write(doc.doc_id, links)
+            except Exception as exc:
+                complete = False
+                result.doc_statuses[position] = replace(
+                    result.doc_statuses[position],
+                    warning=f"Links to newly added documents are missing, the next run retries: {exc}",
+                )
+        if complete:
+            store.mark_linked(instance_id, targets)
 
     def _remove_doc(
         self,
