@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.db.neo4j_client import graph_address
 from app.jobs.store import RecordedDocument, SourceKeyStore, SplitPlan
 from app.pipeline.registry import FOLDER_SOURCES
 from app.pipeline.sinks.neo4j import Neo4jSink, OwnedNode
@@ -40,6 +41,16 @@ class Preview:
     keeping: list[str]
     # "A -TYPE-> B" for each curated edge that stays on a shared node.
     curated_on_shared: list[str]
+    # Documents of the moving folder that have no node, as a Word file with no
+    # requirements has none.
+    without_nodes: int
+
+
+def _wrong_graph() -> SplitError:
+    return SplitError(
+        f"The graph at {graph_address()} doesn't hold this folder's documents, so nothing was "
+        "changed. Check NEO4J_URI: it must name the graph this database's runs wrote to."
+    )
 
 
 def _folder_documents(keys: SourceKeyStore) -> list[RecordedDocument]:
@@ -107,7 +118,13 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
     copied = {old: new for old, new in new_docs.items() if old in shared}
     renamed_nodes: dict[str, str] = {}
     shared_nodes: list[str] = []
-    for node in graph.nodes_owned_by(list(new_docs)):
+    nodes = graph.nodes_owned_by(list(new_docs))
+    present = {node.source_doc for node in nodes}
+    # Its own documents, where it has any: shared ones are also the other
+    # folder's, so finding those proves less.
+    if not present.intersection(renamed_docs or copied):
+        raise _wrong_graph()
+    for node in nodes:
         new_id = _renamed(node, node.source_doc, new_docs[node.source_doc])
         if node.source_doc in shared:
             shared_nodes.append(node.id)
@@ -130,14 +147,23 @@ def preview_split(keys: SourceKeyStore, graph: Neo4jSink, instance_id: str) -> P
         renamed_nodes=renamed_nodes,
         copied=copied,
         shared_docs={old: new_docs[old] for old in shared},
+        documents_in_graph=sorted(present),
     )
-    return Preview(plan, sorted(others.values()), graph.curated_edges_at(shared_nodes))
+    return Preview(
+        plan, sorted(others.values()), graph.curated_edges_at(shared_nodes), len(new_docs) - len(present)
+    )
 
 
 def apply_split(keys: SourceKeyStore, graph: Neo4jSink, plan: SplitPlan) -> None:
     """Saves the plan, renames in the graph, then changes the records in one
     transaction. Every step can be repeated, so a stopped split is finished by
-    calling this again with the saved plan."""
+    calling this again with the saved plan. Changes nothing against a graph
+    that doesn't hold the plan's documents: the records would be rewritten for
+    nodes that were never renamed."""
+    renames = {**plan.renamed_docs, **plan.shared_docs}
+    held = {node.source_doc for node in graph.nodes_owned_by([*renames, *renames.values()])}
+    if any(old not in held and renames[old] not in held for old in plan.documents_in_graph):
+        raise _wrong_graph()
     keys.save_split(plan)
     graph.rename_ids(plan.renamed_nodes, plan.renamed_docs)
     keys.finish_split(plan)

@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from app.db.neo4j_client import UNAVAILABLE_ERRORS, graph_address
 from app.jobs.store import CorrectionStore, HashStore, InstanceStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
@@ -74,7 +75,16 @@ def run_split_ids(args: argparse.Namespace) -> int:
         print(f"No database at {args.db!r}", file=sys.stderr)
         return 1
     keys = SourceKeyStore(connect(args.db))
-    graph = Neo4jSink()
+    try:
+        return _split_ids(args, keys, Neo4jSink())
+    except SplitError as exc:
+        print(exc, file=sys.stderr)
+    except UNAVAILABLE_ERRORS as exc:
+        print(f"Couldn't reach the graph at {graph_address()}: {exc}", file=sys.stderr)
+    return 1
+
+
+def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink) -> int:
     pending = keys.pending_split()
 
     if args.apply and keys.has_running_job():
@@ -107,18 +117,20 @@ def run_split_ids(args: argparse.Namespace) -> int:
         print("To see what moving one would change, add --instance <id>.")
         return 0
 
-    try:
-        preview = preview_split(keys, graph, args.instance)
-    except SplitError as exc:
-        print(exc, file=sys.stderr)
-        return 1
+    if graph_address() is None:
+        raise SplitError("NEO4J_URI is not set: name the graph this database's runs wrote to.")
+    preview = preview_split(keys, graph, args.instance)
     plan = preview.plan
+    print(f"Graph: {graph_address()}")
     print(f"{plan.source_path} gets ids of its own:")
     print(f"  {len(plan.renamed_docs)} documents renamed in place, with their curated edges and deletions")
     print(
         f"  {len(plan.shared_docs)} shared: they stay with {', '.join(preview.keeping)}, "
         "and this folder gets new copies on its next run"
     )
+    if preview.without_nodes:
+        count = preview.without_nodes
+        print(f"  {count} of its documents {'has' if count == 1 else 'have'} no node in the graph")
     if preview.curated_on_shared:
         print("  Curated edges on shared nodes, which can't be attributed and stay where they are:")
         for edge in preview.curated_on_shared:

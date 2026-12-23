@@ -610,6 +610,9 @@ class SplitPlan:
     # Shared ones, which stay: their new ids, for copying tombstones.
     copied: dict[str, str]
     shared_docs: dict[str, str]
+    # The documents that had nodes when the plan was made, by old id. The
+    # graph it is finished against must still hold them.
+    documents_in_graph: list[str]
 
 
 class SourceKeyStore:
@@ -671,10 +674,12 @@ class SourceKeyStore:
         return {row[0] for row in rows}
 
     def recorded_documents(self) -> list[RecordedDocument]:
+        """Those of Instances that write to the graph."""
         with _LOCK:
             rows = self._conn.execute(
                 "SELECT i.id, i.name, i.source_type, i.source_path, h.doc_id, h.label "
-                "FROM doc_hashes h JOIN instances i ON i.id = h.instance_id ORDER BY i.id, h.doc_id"
+                "FROM doc_hashes h JOIN instances i ON i.id = h.instance_id "
+                f"WHERE {_WRITES_GRAPH} ORDER BY i.id, h.doc_id"
             ).fetchall()
         return [RecordedDocument(*row) for row in rows]
 

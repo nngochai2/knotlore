@@ -3,6 +3,7 @@ in place (ADR-0044). Real adapters, pipeline, operational store and Neo4j."""
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -15,10 +16,11 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 import cli
-from app.db.neo4j_client import get_driver
+from app.db.neo4j_client import close_driver, get_driver
 from app.jobs.store import CorrectionStore, HashStore, InstanceStore, JobStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import SOURCES
+from app.pipeline.sinks.dryrun import DryRunSink
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.source_keys import SplitPendingError
 
@@ -56,13 +58,15 @@ class _App:
         self.keys = SourceKeyStore(self.conn)
         self.corrections = CorrectionStore(self.conn)
 
-    def add(self, instance_id: str, notes: dict[str, str]) -> None:
-        folder = self.tmp_path / instance_id
+    def add(
+        self, instance_id: str, notes: dict[str, str], *, folder_name: str | None = None, sink: str = "neo4j"
+    ) -> None:
+        folder = self.tmp_path / (folder_name or instance_id)
         for name, body in notes.items():
             path = folder / "Project" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body, encoding="utf-8")
-        self.instances.create_instance(instance_id, instance_id, "obsidian", str(folder), ["neo4j"], now_iso())
+        self.instances.create_instance(instance_id, instance_id, "obsidian", str(folder), [sink], now_iso())
 
     def run(self, instance_id: str, *, keyed: bool = True) -> list[str]:
         instance = self.instances.get_instance(instance_id)
@@ -72,7 +76,7 @@ class _App:
         result = Pipeline().run(
             factory(config),
             instance.source_path,
-            [Neo4jSink()],
+            [DryRunSink() if instance.sinks == ["dryrun"] else Neo4jSink()],
             config,
             lambda doc_id, fraction: None,
             store=self.hashes,
@@ -276,3 +280,124 @@ def test_docx_requirements_keep_their_curated_links(tmp_path: Path) -> None:
     assert not mine & app.hashes.doc_ids_for_instance("one")
     per_document = len(_query("MATCH (n {source_doc: $d}) RETURN n", d=curated[0]["a"]))
     assert len(_query("MATCH (n) RETURN n")) == 3 * per_document
+
+
+# ── the graph must be the one the records describe ──────────────────────
+
+
+def _records(app: _App) -> str:
+    return "\n".join(app.conn.iterdump())
+
+
+def _forget_graph(app: _App, *names: str) -> None:
+    """Removes the nodes of two's own notes, as if NEO4J_URI named a graph
+    that doesn't hold them."""
+    ids = [app.node("two", name) for name in names]
+    _query("MATCH (n) WHERE n.id IN $ids DETACH DELETE n", ids=ids)
+
+
+def test_the_report_names_the_graph(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    app = _colliding(tmp_path)
+
+    assert app.split("--instance", "two") == 0
+
+    assert os.environ["NEO4J_URI"] in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("graph", ["empty", "only the other folder"])
+def test_it_refuses_a_graph_without_the_instances_documents(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], graph: str
+) -> None:
+    app = _colliding(tmp_path)
+    if graph == "empty":
+        _query("MATCH (n) DETACH DELETE n")
+    else:
+        _forget_graph(app, "C", "D")
+    before = _records(app)
+
+    assert app.split("--instance", "two", "--apply") == 1
+
+    error = capsys.readouterr().err
+    assert os.environ["NEO4J_URI"] in error and "NEO4J_URI" in error
+    assert _records(app) == before
+
+
+def test_documents_without_a_node_are_reported_not_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    _forget_graph(app, "C")
+
+    assert app.split("--instance", "two", "--apply") == 0
+
+    assert "1 of its documents has no node in the graph" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fails", ["rename_ids", "finish_split"])
+def test_it_will_not_finish_against_another_graph(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], fails: str
+) -> None:
+    app = _colliding(tmp_path)
+    owner = Neo4jSink if fails == "rename_ids" else SourceKeyStore
+
+    def fail(self: Any, *args: Any) -> None:
+        raise RuntimeError("stopped")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(owner, fails, fail)
+        with pytest.raises(RuntimeError):
+            app.split("--instance", "two", "--apply")
+    _query("MATCH (n) DETACH DELETE n")
+    before = _records(app)
+
+    assert app.split("--apply") == 1
+
+    assert os.environ["NEO4J_URI"] in capsys.readouterr().err
+    assert _records(app) == before
+    assert app.keys.pending_split() is not None
+
+
+def test_an_unreachable_graph_is_named(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = _colliding(tmp_path)
+    before = _records(app)
+    monkeypatch.setenv("NEO4J_URI", "bolt://127.0.0.1:1")
+    close_driver()
+
+    try:
+        assert app.split("--instance", "two", "--apply") == 1
+    finally:
+        close_driver()
+
+    error = capsys.readouterr().err
+    assert "Couldn't reach the graph at bolt://127.0.0.1:1" in error
+    assert _records(app) == before
+
+
+# ── dry runs have nothing in the graph ──────────────────────────────────
+
+
+def test_a_dry_run_of_the_same_folder_is_left_alone(tmp_path: Path) -> None:
+    app = _colliding(tmp_path)
+    app.add("dry", {}, folder_name="two", sink="dryrun")
+    app.run("dry")
+    key, ids = app.keys.key("dry"), app.hashes.doc_ids_for_instance("dry")
+
+    assert app.split("--instance", "two", "--apply") == 0
+
+    assert app.keys.key("dry") == key and app.hashes.doc_ids_for_instance("dry") == ids
+    assert app.run("dry") == ["skipped", "skipped", "skipped"]
+
+
+def test_a_dry_run_is_no_collision(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    app = _App(tmp_path)
+    app.add("one", {"A.md": "a"})
+    app.add("dry", {"A.md": "a"}, sink="dryrun")
+    app.ran_before_keys("one")
+    app.ran_before_keys("dry")
+
+    assert app.split() == 0
+    assert "No documents are shared" in capsys.readouterr().out
+    assert app.split("--instance", "dry", "--apply") == 1
+    assert "nothing to split" in capsys.readouterr().err
