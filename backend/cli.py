@@ -25,6 +25,7 @@ from app.jobs.store import CorrectionStore, HashStore, InstanceStore, SourceKeyS
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.source_keys import GraphLookupError
 from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
 
 
@@ -86,7 +87,7 @@ def run_ingest(
             instance_id=instance_id,
             keys=SourceKeyStore(conn) if conn else None,
         )
-    except SourceUnavailableError as exc:
+    except (SourceUnavailableError, GraphLookupError) as exc:
         print(exc, file=sys.stderr)
         return 1
 

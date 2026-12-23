@@ -6,9 +6,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from app.jobs.store import SourceKeyStore
-from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.sinks.base import GRAPH_SINKS, SinkAdapter
 from app.pipeline.sources.base import KeyedSource
 from app.pipeline.sources.ids import canonical_path, default_source_key, document_id
+
+
+class GraphLookupError(Exception):
+    """The graph couldn't be read, so no key was decided."""
 
 
 def source_key_for(
@@ -25,7 +29,9 @@ def source_key_for(
         key = keys.key(instance_id)
         if key is None:
             key = _decide(keys, instance_id, source, source_path, sinks)
-            keys.assign(instance_id, source.source_type, source_path, key)
+            # A dry run keeps its key to itself: nobody looked at the graph.
+            writes_graph = any(sink.sink_type in GRAPH_SINKS for sink in sinks)
+            keys.assign(instance_id, source.source_type, source_path, key, remember=writes_graph)
     return key
 
 
@@ -57,7 +63,14 @@ def _decide(
         for sink in sinks:
             lookup = getattr(sink, "content_hashes_by_doc", None)
             if lookup is not None:
-                for doc_id, hashes in lookup(list(doc_ids)).items():
+                try:
+                    owned = lookup(list(doc_ids))
+                except Exception as exc:
+                    raise GraphLookupError(
+                        "Couldn't read the graph to decide this Instance's source key, "
+                        f"so nothing was ingested: {exc}"
+                    ) from exc
+                for doc_id, hashes in owned.items():
                     found.setdefault(doc_id, set()).update(hashes)
         return found
 
