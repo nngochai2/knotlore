@@ -28,6 +28,7 @@ from docx.text.paragraph import Paragraph
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
 from app.pipeline.rules.engine import RuleEngine, TableRow
 from app.pipeline.rules.schema import RuleFile, load_rule_file
+from app.pipeline.sources.files import find_files
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 
 load_config = load_rule_file
@@ -66,7 +67,7 @@ class DocxSourceAdapter:
     def discover(self, source_path: str) -> list[SourceDoc]:
         root = Path(source_path)
         docs: list[SourceDoc] = []
-        for f in sorted(root.rglob("*.docx")):
+        for f in find_files(source_path, "*.docx"):
             if f.name.startswith("~$"):
                 continue  # Word's transient lock file for an open document
             relative_path = f.relative_to(root)

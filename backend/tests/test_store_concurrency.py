@@ -30,6 +30,7 @@ class _Stores:
         self.instances.create_instance("i", "A", "docx", "/a", ["neo4j"], "t0")
         self.jobs.create_job("j", "i", "docx", "/a", ["neo4j"], "cfg", "t0")
         self.hashes.set_hash("i", "d", "h", "t0", prompt_version="1", model="m", label="d.md")
+        self.hashes.set_hash("i", "w", "h", "t0", awaiting_links=True)
         self.corrections.log("delete", "TRACES_TO", "a", "b", None, "t0")
         self.plugins.register(Registration("p", "P", "http://p.test"))
         self.plugins.set_enabled("p", True)
@@ -41,6 +42,7 @@ _READ_CALLS: dict[str, Callable[[_Stores], Any]] = {
     "get_extraction_version": lambda s: s.hashes.get_extraction_version("i", "d"),
     "doc_ids_for_instance": lambda s: s.hashes.doc_ids_for_instance("i"),
     "labels": lambda s: s.hashes.labels(["d"]),
+    "doc_ids_awaiting_links": lambda s: s.hashes.doc_ids_awaiting_links("i"),
     "tombstoned_edges": lambda s: s.corrections.tombstoned_edges(),
     "get_instance": lambda s: s.instances.get_instance("i"),
     "list_instances": lambda s: s.instances.list_instances(),

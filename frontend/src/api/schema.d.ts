@@ -196,8 +196,8 @@ export interface paths {
         delete: operations["delete_instance_api_instances__instance_id__delete"];
         options?: never;
         head?: never;
-        /** Rename Instance */
-        patch: operations["rename_instance_api_instances__instance_id__patch"];
+        /** Update Instance */
+        patch: operations["update_instance_api_instances__instance_id__patch"];
         trace?: never;
     };
     "/api/jobs": {
@@ -822,11 +822,6 @@ export interface components {
             created: boolean;
             relationship: components["schemas"]["GraphRelationshipOut"];
         };
-        /** RenameInstanceRequest */
-        RenameInstanceRequest: {
-            /** Name */
-            name: string;
-        };
         /** RetypeRelationshipRequest */
         RetypeRelationshipRequest: {
             /**
@@ -864,6 +859,16 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * UpdateInstanceRequest
+         * @description At least one of the two.
+         */
+        UpdateInstanceRequest: {
+            /** Name */
+            name?: string | null;
+            /** Source Path */
+            source_path?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1370,7 +1375,7 @@ export interface operations {
             };
         };
     };
-    rename_instance_api_instances__instance_id__patch: {
+    update_instance_api_instances__instance_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -1381,7 +1386,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RenameInstanceRequest"];
+                "application/json": components["schemas"]["UpdateInstanceRequest"];
             };
         };
         responses: {

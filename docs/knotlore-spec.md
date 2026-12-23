@@ -103,7 +103,9 @@ class SourceAdapter(Protocol):
     source_type: str  # "obsidian" | "docx" | "azure_devops" | ...
 
     def discover(self, source_path: str) -> list[SourceDoc]:
-        """Enumerate documents. SourceDoc carries path, doc_id, content_hash."""
+        """Enumerate documents. SourceDoc carries path, doc_id, content_hash.
+        All of them or none: a document left out is treated as removed (§6.1),
+        so a source that can't be read in full raises (#122)."""
 
     def load(self, doc: SourceDoc) -> LoadedDoc:
         """Read one document into text + structural metadata.
@@ -218,6 +220,8 @@ Adding new entity/relationship types (or new shared entity types) later is a sch
 ### 6.1 Incremental by default
 Every job computes `content_hash` per discovered document and compares against SQLite, among the running Instance's own rows (§6.6). Unchanged docs are **skipped** and reported as such. Every other doc is processed: `delete_non_curated_for_doc` then `write`, including one with no hash row, which the graph may already hold. The nodes about to be written again are kept (stripped of their old properties), so other documents' edges into them survive. A document removed from the source entirely (no longer found by `discover()`) is treated the same way — `delete_non_curated_for_doc` runs against it and its SQLite hash-table row is dropped (see ADR-0008). There is no separate "full re-ingest" button in v1; deleting the SQLite hash table is the escape hatch for a from-scratch rebuild.
 
+One write reaches into skipped documents (#109, ADR-0008). When a run records a document the Instance had no hash row for, and the source resolves links against the other documents found (Obsidian), the unchanged documents are read again and only their links into the new ones are written, after the run's other writes and through the tombstone filter. They are still reported as skipped. If that pass fails or is cancelled, the next run completes it; a failure shows as a warning on the document it couldn't read or write.
+
 `delete_non_curated_for_doc` removes both `origin: extracted` **and** `origin: explicit` elements sourced from the doc (e.g. a wikilink removed from a note's body is cleaned up on re-ingestion, not left stale forever — see ADR-0009). `origin: curated` is never touched, and any edge tombstoned per §6.4 is skipped on rewrite rather than recreated. Shared entity nodes are never matched by it, since they have no `source_doc`; they are garbage-collected instead (§6.7).
 
 For the Azure DevOps Server source, a "document" is **one work item** (owning its `ISSUE` node, its diff-derived `CHANGES` edges and its `requirement_ids`) or **one changeset** (owning its `COMMIT` node and that commit's `REFERENCES`/`CHANGES` edges). A work item's content hash is its revision (`rev:<n>`); a changeset's names the revisions of the in-scope work items linking it, and `discover()` lists every work item before any changeset, so a changed work item's changesets re-ingest after its `ISSUE` node is rebuilt and rewrite their `REFERENCES` edges. If a work item fails, the changesets it links are held back with it. A work item that leaves the instance's query is treated as a removed document; one the query returns but the server can't fetch fails discovery instead (ADR-0035, ADR-0036, ADR-0037).
@@ -294,7 +298,10 @@ GET    /instances                 → list, most-recently-run first
 GET    /instances/{id}            → source_type, source_path, sinks, latest job summary
                                     (both carry last_job_outcomes {updated, skipped, removed,
                                     failed}; null with no job, or no result yet, #106)
-PATCH  /instances/{id}            {name} → rename
+PATCH  /instances/{id}            {name?, source_path?}, at least one → rename, or point a
+                                    folder source at its moved folder (ADR-0025, #125). 422 for
+                                    Azure DevOps; 409 {detail: {message, existing_instance_id}}
+                                    for another Instance's path; 409 while a job runs
 DELETE /instances/{id}            → catalog-only (ADR-0025); underlying graph/vector data untouched
 
 GET    /configs                   → list rule sets
