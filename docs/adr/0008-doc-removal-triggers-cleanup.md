@@ -17,3 +17,13 @@ Spec §6.1's incremental logic only covers documents that changed content_hash: 
 A document is removed only within its own Instance: the previously-seen set is the running [Instance](0025-instance-catalog-concept.md)'s hash rows, not every row for the source type.
 
 Cleanup also runs before writing any document with no hash row for its Instance, because the graph may already hold it. Before a rewrite, cleanup keeps the nodes about to be written again and clears their old properties: deleting them would also delete other documents' edges into them, and those documents, unchanged, would not write them back. A removed document's nodes are still deleted.
+
+## Amendment (2026-12-23, #109)
+Deleting a removed document's node also deletes the links other documents had into it, and those documents, unchanged, would not write them back. The same holds for a moved document (a new id), and a link written before its target existed is never made.
+
+So when a run records a document its Instance had no hash row for, it then re-reads the unchanged documents and writes **only their links into the new ones**, after its own writes and through the tombstone filter. Curated edges still win. Removal itself is unchanged.
+
+- **Opt-in per adapter**, for sources whose links resolve against the other documents found. Only Obsidian does. Sources whose extraction calls a model are never re-read.
+- **Retry without a schema change.** A new document's hash row is recorded at once, marked inside `content_hash` as awaiting links until the pass finishes. A cancelled or failed pass is picked up by the next run, and a cancelled run keeps the documents it wrote.
+- **No repair of existing graphs.** Links lost before this change stay lost until their target is new to the Instance again. Deleting the Instance and ingesting again restores them.
+- **Duplicate titles.** If a new document takes over a title, an unchanged one keeps its old link and gains one to the new document until it is next rewritten. Accepted.
