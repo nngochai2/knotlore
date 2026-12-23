@@ -13,6 +13,8 @@ docker compose run --rm --no-deps --user root -v "$HOME/knotlore-backup:/backup"
 docker compose run --rm --no-deps --user root -v "$HOME/knotlore-backup:/backup" --entrypoint tar neo4j -czf /backup/neo4j-data.tar.gz -C /data .
 ```
 
+Run these one at a time. **If any of them prints an error, don't use this backup and don't go on to `split-ids`:** the two archives may not match.
+
 The two archives belong together: keep and restore them as a pair. The backup holds your rule configs and any plugin credentials, so keep it private and out of the repository.
 
 Then start Knotlore again with `docker compose up -d`, unless you are going on to `split-ids`.
