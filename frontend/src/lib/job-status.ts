@@ -11,9 +11,10 @@ export const STATUS_STYLES: Record<JobStatus, string> = {
   pending: "bg-[var(--surface-2)] text-[var(--ink-muted)]",
 };
 
-/** A job result's document, by path or work item. Older results have no
- * label, and a work item with no title ends in the separator. */
-export function docLabel(doc: DocStatus): string {
+/** A document by path or work item, for job results and the Graph page's edge
+ * panel. Older results have no label, and a work item with no title ends in the
+ * separator. */
+export function docLabel(doc: Pick<DocStatus, "doc_id" | "label">): string {
   return doc.label?.replace(/: $/, "") || doc.doc_id;
 }
 

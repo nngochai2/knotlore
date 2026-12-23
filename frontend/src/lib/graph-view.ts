@@ -3,6 +3,7 @@
  * Every edge in a view has both its nodes in it: Cytoscape rejects any other. */
 import openapi from "../../openapi.json";
 import { ApiError, apiErrorMessage, type Schemas } from "@/api/http";
+import { docLabel } from "@/lib/job-status";
 
 export type GraphNode = Schemas["GraphNodeOut"];
 export type GraphEdge = Schemas["GraphRelationshipOut"];
@@ -19,6 +20,12 @@ function byId<T extends { id: string }>(current: T[], next: T[]): T[] {
   const merged = new Map(current.map((item) => [item.id, item]));
   for (const item of next) merged.set(item.id, item);
   return [...merged.values()];
+}
+
+/** An edge's source document as the panel names it, or null for one that
+ * came from no document. */
+export function sourceDocName({ source_doc, source_label }: GraphEdge): string | null {
+  return source_doc === null ? null : docLabel({ doc_id: source_doc, label: source_label });
 }
 
 export function mergeSubgraph(view: GraphView, subgraph: { nodes: GraphNode[]; relationships: GraphEdge[] }): GraphView {
@@ -108,6 +115,37 @@ export function fitInside(
       y: insets.top + (height - zoom * box.h) / 2 - zoom * box.y1,
     },
   };
+}
+
+export type Viewport = { zoom: number; pan: Position };
+
+/** The smallest change to the view that puts `box`, in canvas pixels as drawn
+ * now, clear of the insets, or null if it already is. It zooms only when the
+ * box is too big for the space, and never moves a node. */
+export function bringIntoView(
+  box: { x1: number; y1: number; w: number; h: number },
+  { zoom, pan }: Viewport,
+  size: { width: number; height: number },
+  insets: Insets,
+): Viewport | null {
+  const free = { width: size.width - insets.left - insets.right, height: size.height - insets.top - insets.bottom };
+  const scale = Math.min(1, free.width / Math.max(box.w, 1), free.height / Math.max(box.h, 1));
+  const middle = { x: box.x1 + box.w / 2, y: box.y1 + box.h / 2 };
+  // How far the box, scaled about its middle, has to slide to be inside.
+  const slide = (center: number, length: number, start: number, room: number) =>
+    Math.max(start - (center - length / 2), Math.min(0, start + room - (center + length / 2)));
+  const dx = slide(middle.x, box.w * scale, insets.left, free.width);
+  const dy = slide(middle.y, box.h * scale, insets.top, free.height);
+  if (scale === 1 && dx === 0 && dy === 0) return null;
+  return {
+    zoom: zoom * scale,
+    pan: { x: pan.x * scale + middle.x * (1 - scale) + dx, y: pan.y * scale + middle.y * (1 - scale) + dy },
+  };
+}
+
+/** Whether two views look the same: nobody has panned or zoomed in between. */
+export function sameViewport(a: Viewport, b: Viewport): boolean {
+  return Math.abs(a.zoom - b.zoom) < 0.001 && Math.abs(a.pan.x - b.pan.x) < 0.5 && Math.abs(a.pan.y - b.pan.y) < 0.5;
 }
 
 /** A colour per entity type on the canvas. Hues step by the golden angle, so

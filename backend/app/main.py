@@ -35,7 +35,7 @@ from app.api.preview import create_preview_router
 from app.configs.store import ConfigsStore
 from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
-from app.jobs.store import CorrectionStore, connect
+from app.jobs.store import CorrectionStore, HashStore, connect, now_iso
 from app.plugins.catalog import PluginCatalog
 from app.plugins.credentials import CredentialStore
 from app.plugins.health import Prober
@@ -50,6 +50,8 @@ from app.sample import seed_sample as seed_sample_project
 logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api"
+
+INTERRUPTED_JOB_ERROR = "The server stopped during this job. Run it again to continue."
 
 DEFAULT_DB_PATH = os.environ.get("KNOTLORE_DB_PATH", "./knotlore.sqlite3")
 DEFAULT_CONFIGS_DIR = os.environ.get("KNOTLORE_CONFIGS_DIR", "./configs")
@@ -123,6 +125,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Before anything starts a job: rows a stopped server left unfinished
+        # would otherwise show as running for good (#127).
+        runner.store.fail_unfinished_jobs(INTERRUPTED_JOB_ERROR, now_iso())
         supervisor.autostart(catalog.managed_manifests())
         if seed_sample:
             await seed_sample_project(runner, configs_store, sample_root)
@@ -145,7 +150,8 @@ def create_app(
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
     app.include_router(
-        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn)), prefix=API_PREFIX
+        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn), HashStore(conn)),
+        prefix=API_PREFIX,
     )
     if static_dir:
         _serve_frontend(app, Path(static_dir))

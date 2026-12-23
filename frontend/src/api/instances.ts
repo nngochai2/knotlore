@@ -30,6 +30,11 @@ export function renameInstance(instanceId: string, name: string) {
   return unwrap(api.PATCH("/api/instances/{instance_id}", { ...byId(instanceId), body: { name } }));
 }
 
+/** Follows a folder that was moved or renamed (#125). Folder sources only. */
+export function changeSourcePath(instanceId: string, sourcePath: string) {
+  return unwrap(api.PATCH("/api/instances/{instance_id}", { ...byId(instanceId), body: { source_path: sourcePath } }));
+}
+
 export function deleteInstance(instanceId: string) {
   return unwrap(api.DELETE("/api/instances/{instance_id}", byId(instanceId)));
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/api/http";
 import {
+  bringIntoView,
   fitInside,
   graphErrorMessage,
   mergeSubgraph,
@@ -9,7 +10,9 @@ import {
   relationshipTypes,
   removeEdge,
   replaceEdge,
+  sameViewport,
   selectNode,
+  sourceDocName,
   typeColors,
   upsertEdge,
   type GraphEdge,
@@ -30,6 +33,7 @@ function edge(id: string, from_id: string, to_id: string, extra: Partial<GraphEd
     origin: "extracted",
     rule_id: null,
     source_doc: null,
+    source_label: null,
     properties: {},
     ...extra,
   };
@@ -139,6 +143,27 @@ describe("relationshipTypes", () => {
   });
 });
 
+describe("sourceDocName", () => {
+  const named = (source_doc: string | null, source_label: string | null) =>
+    sourceDocName(edge("e", "a", "b", { source_doc, source_label }));
+
+  it("names the source document by its label", () => {
+    expect(named("7047ac7c6991f752", "Projects/API Gateway.md")).toBe("Projects/API Gateway.md");
+  });
+
+  it("falls back to the id when no label was recorded", () => {
+    expect(named("7047ac7c6991f752", null)).toBe("7047ac7c6991f752");
+  });
+
+  it("drops the separator from a work item with an empty title", () => {
+    expect(named("7047ac7c6991f752", "Work item 42: ")).toBe("Work item 42");
+  });
+
+  it("is null for an edge with no source document", () => {
+    expect(named(null, null)).toBeNull();
+  });
+});
+
 describe("graphErrorMessage", () => {
   it("says the graph database is unreachable on a 503", () => {
     expect(graphErrorMessage(new ApiError(503, { detail: "Neo4j is unavailable: Couldn't connect to …" }))).toBe(
@@ -200,5 +225,57 @@ describe("fitInside", () => {
       zoom: 0.5,
       pan: { x: 600, y: 275 },
     });
+  });
+});
+
+describe("bringIntoView", () => {
+  const size = { width: 1000, height: 600 };
+  // Free: x 100 to 600, y 50 to 550.
+  const insets = { top: 50, right: 400, bottom: 50, left: 100 };
+  const viewport = { zoom: 2, pan: { x: 30, y: 40 } };
+
+  it("leaves the view alone when the box is already clear", () => {
+    expect(bringIntoView({ x1: 100, y1: 50, w: 500, h: 500 }, viewport, size, insets)).toBeNull();
+  });
+
+  it("pans just far enough to take a box out from under the right inset", () => {
+    expect(bringIntoView({ x1: 450, y1: 200, w: 250, h: 100 }, viewport, size, insets)).toEqual({
+      zoom: 2,
+      pan: { x: -70, y: 40 },
+    });
+  });
+
+  it("pans in from the left and the top", () => {
+    expect(bringIntoView({ x1: 60, y1: 10, w: 200, h: 100 }, viewport, size, insets)).toEqual({
+      zoom: 2,
+      pan: { x: 70, y: 80 },
+    });
+  });
+
+  it("zooms out only when the box can't fit, about its own middle", () => {
+    const box = { x1: 100, y1: 200, w: 1000, h: 100 };
+    const moved = bringIntoView(box, viewport, size, insets)!;
+    expect(moved.zoom).toBe(1);
+    // Each corner of the box, as drawn after the move.
+    const drawn = (x: number, y: number) => ({
+      x: ((x - viewport.pan.x) / viewport.zoom) * moved.zoom + moved.pan.x,
+      y: ((y - viewport.pan.y) / viewport.zoom) * moved.zoom + moved.pan.y,
+    });
+    expect(drawn(100, 200)).toEqual({ x: 100, y: 225 });
+    expect(drawn(1100, 300)).toEqual({ x: 600, y: 275 });
+  });
+});
+
+describe("sameViewport", () => {
+  const viewport = { zoom: 1.5, pan: { x: 10, y: -20 } };
+
+  it("ignores rounding", () => {
+    expect(sameViewport(viewport, { zoom: 1.5000001, pan: { x: 10.2, y: -20.2 } })).toBe(true);
+  });
+
+  it("notices a pan or a zoom", () => {
+    expect(sameViewport(viewport, { zoom: 1.5, pan: { x: 40, y: -20 } })).toBe(false);
+    expect(sameViewport(viewport, { zoom: 1.5, pan: { x: 10, y: 0 } })).toBe(false);
+    expect(sameViewport(viewport, { zoom: 1.6, pan: { x: 10, y: -20 } })).toBe(false);
   });
 });

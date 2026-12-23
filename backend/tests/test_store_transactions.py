@@ -29,6 +29,7 @@ class _Stores:
         self.instances.create_instance("i", "A", "docx", "/a", ["neo4j"], "t0")
         self.jobs.create_job("j", "i", "docx", "/a", ["neo4j"], "cfg", "t0")
         self.hashes.set_hash("i", "d", "h", "t0")
+        self.hashes.set_hash("i", "w", "h", "t0", awaiting_links=True)
         self.plugins.register(Registration("p", "P", "http://p.test"))
 
 
@@ -70,6 +71,7 @@ def test_a_rejected_duplicate_registration_leaves_the_database_writable(
 _WRITES: dict[str, Callable[[_Stores], Any]] = {
     "set_hash": lambda s: s.hashes.set_hash("i", "d", "h2", "t1"),
     "delete_hash": lambda s: s.hashes.delete_hash("i", "d"),
+    "mark_linked": lambda s: s.hashes.mark_linked("i", ["w"]),
     "log": lambda s: s.corrections.log("delete", "R", "a", "b", None, "t1"),
     "create_instance": lambda s: s.instances.create_instance("i2", "B", "docx", "/b", ["neo4j"], "t1"),
     "update_instance": lambda s: s.instances.update_instance("i", "t1", name="B", source_path="/b"),
@@ -79,6 +81,7 @@ _WRITES: dict[str, Callable[[_Stores], Any]] = {
     "record_progress": lambda s: s.jobs.record_progress("j", 0.5, "t1"),
     "complete_job": lambda s: s.jobs.complete_job("j", "completed", JobResult(), "t1"),
     "fail_job": lambda s: s.jobs.fail_job("j", "boom", "t1"),
+    "fail_unfinished_jobs": lambda s: s.jobs.fail_unfinished_jobs("boom", "t1"),
     "register": lambda s: s.plugins.register(Registration("q", "Q", "http://q.test")),
     "unregister": lambda s: s.plugins.unregister("p"),
     "set_enabled": lambda s: s.plugins.set_enabled("p", False),

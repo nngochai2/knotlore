@@ -543,6 +543,8 @@ export interface components {
             rule_id: string | null;
             /** Source Doc */
             source_doc: string | null;
+            /** Source Label */
+            source_label: string | null;
             /** To Id */
             to_id: string;
             /** Type */
