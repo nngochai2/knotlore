@@ -6,7 +6,7 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: v0.1.1.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Graph page for correcting relationships, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: v0.1.2.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Graph page for correcting relationships, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. The project was renamed from its working name, `loom`, which the code still uses in places.
 
 ## Quickstart
 
@@ -22,7 +22,7 @@ docker compose up
 
 The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
 
-- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs. On the Graph page, search for a node to see its neighbours, and add, retype or delete relationships.
+- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs; if an Obsidian or Word folder moves, use **Change folder** on its page. On the Graph page, search for a node to see its neighbours, select a relationship to see which document it came from, and add, retype or delete relationships.
 - **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
 
   ```bash
@@ -58,7 +58,7 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 - **Sources.** Obsidian vaults and `.docx` specs today. **Azure DevOps Server** (on-prem): work items, associated TFVC changesets and attached `.diff` files, linked to the files they change and the requirements they cite.
 - **Deterministic extraction.** YAML rule files (regex over document tables and text, edited through a form with live preview) map content onto a fixed, versioned schema, [`kg-schema`](kg-schema/schema.json). No LLM in the core path. An opt-in, local-only (Ollama) LLM pass exists for prose sections.
 - **Provenance on everything.** Every node and edge records its `origin` (`extracted` / `explicit` / `curated`), source document, content hash, the rule that produced it and the schema version. Traceability links also record where they came from (`via: changeset 123`, `via: attachment fix.diff`).
-- **Incremental and safe to re-run.** Unchanged documents are skipped by content hash. Changed or removed ones are cleaned up and rewritten. Human corrections (`curated`) always survive re-ingestion, and edges left dangling by a re-ingest are flagged, never silently deleted.
+- **Incremental and safe to re-run.** Unchanged documents are skipped by content hash. Changed or removed ones are cleaned up and rewritten, and an Obsidian note that appears, moves or comes back gets its incoming links. Folders added from v0.1.2 on have ids of their own, so two with the same layout don't overwrite each other. Human corrections (`curated`) always survive re-ingestion, and edges left dangling by a re-ingest are flagged, never silently deleted.
 - **Knowledge MCP:** traceability-shaped tools over Streamable HTTP, not raw graph queries.
 
 What Knotlore deliberately is **not**: a document manager, a code graph (your assistant already reads code well), or a general-purpose MCP hub.
