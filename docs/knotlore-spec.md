@@ -296,7 +296,10 @@ GET    /instances                 → list, most-recently-run first
 GET    /instances/{id}            → source_type, source_path, sinks, latest job summary
                                     (both carry last_job_outcomes {updated, skipped, removed,
                                     failed}; null with no job, or no result yet, #106)
-PATCH  /instances/{id}            {name} → rename
+PATCH  /instances/{id}            {name?, source_path?}, at least one → rename, or point a
+                                    folder source at its moved folder (ADR-0025, #125). 422 for
+                                    Azure DevOps; 409 {detail: {message, existing_instance_id}}
+                                    for another Instance's path; 409 while a job runs
 DELETE /instances/{id}            → catalog-only (ADR-0025); underlying graph/vector data untouched
 
 GET    /configs                   → list rule sets

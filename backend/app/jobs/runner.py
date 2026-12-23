@@ -62,6 +62,8 @@ class JobRunner:
         self._hash_store = HashStore(conn)
         self._corrections = CorrectionStore(conn)
         self._cancel_events: dict[str, threading.Event] = {}
+        # job_id -> instance_id, for the jobs pending or running here.
+        self._live: dict[str, str] = {}
         # asyncio only holds a weak reference to a task once nothing else
         # references it — without this, a run started here could be
         # garbage-collected mid-flight. See the asyncio.create_task docs'
@@ -98,6 +100,7 @@ class JobRunner:
 
         cancel_event = threading.Event()
         self._cancel_events[job_id] = cancel_event
+        self._live[job_id] = instance_id
         task = asyncio.create_task(
             self._run(
                 job_id,
@@ -112,6 +115,12 @@ class JobRunner:
         self._tasks[job_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(job_id, None))
         return job_id
+
+    def is_busy(self, instance_id: str) -> bool:
+        """Whether this process has a job pending or running for the Instance.
+        A job row can say so with nothing running it, if the server stopped
+        mid-job."""
+        return instance_id in self._live.values()
 
     def cancel(self, job_id: str) -> bool:
         """Signal a running job to stop at its next doc boundary (spec §8).
@@ -175,3 +184,4 @@ class JobRunner:
             self.store.fail_job(job_id, str(exc), now_iso())
         finally:
             self._cancel_events.pop(job_id, None)
+            self._live.pop(job_id, None)

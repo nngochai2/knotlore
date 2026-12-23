@@ -79,7 +79,7 @@ def test_rename_instance_updates_name_and_updated_at(conn: sqlite3.Connection):
     store = InstanceStore(conn)
     store.create_instance("i1", "Old name", "docx", "/data/q3", ["neo4j"], "t0")
 
-    store.rename_instance("i1", "New name", "t1")
+    store.update_instance("i1", "t1", name="New name")
 
     row = store.get_instance("i1")
     assert row is not None
