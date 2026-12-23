@@ -19,13 +19,16 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 from typing import Any, Callable
 
 from app.jobs.store import CorrectionStore, HashStore, InstanceStore, SourceKeyStore, connect, now_iso
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
+from app.split_ids import SplitError, apply_split, collisions, preview_split
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -48,7 +51,84 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
 
+    split = subparsers.add_parser(
+        "split-ids",
+        help="Give one of two folders that share documents ids of its own (ADR-0044)",
+        description=(
+            "Without --instance, lists the Instances whose documents another folder also has. "
+            "With it, shows what moving that Instance would change; --apply does it. "
+            "Stop the server first."
+        ),
+    )
+    split.add_argument("--db", required=True, help="The server's SQLite operational store")
+    split.add_argument("--instance", help="The id of the Instance that gets ids of its own")
+    split.add_argument("--apply", action="store_true", help="Make the changes")
+
     return parser.parse_args(argv)
+
+
+def run_split_ids(args: argparse.Namespace) -> int:
+    # `connect` would create a missing file, and report nothing to split in it.
+    if not Path(args.db).is_file():
+        print(f"No database at {args.db!r}", file=sys.stderr)
+        return 1
+    keys = SourceKeyStore(connect(args.db))
+    graph = Neo4jSink()
+    pending = keys.pending_split()
+
+    if args.apply and keys.has_running_job():
+        print(
+            "A job is recorded as running. Stop the server first; if it is already stopped, "
+            "start and stop it once to clear the job.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if pending is not None:
+        if not args.apply:
+            print(f"A split is unfinished, for: {', '.join(pending.instance_ids)}. Run with --apply to finish it.")
+            return 0
+        if args.instance is not None and args.instance not in pending.instance_ids:
+            print("Finish the unfinished split first: run with --apply and no --instance.", file=sys.stderr)
+            return 1
+        apply_split(keys, graph, pending)
+        print("Finished the split.")
+        return 0
+
+    if args.instance is None:
+        found = collisions(keys)
+        if not found:
+            print("No documents are shared between folders.")
+            return 0
+        print("Instances whose documents another folder also has:")
+        for c in found:
+            print(f"  {c.instance_id}  {c.name} ({c.source_path}): {c.shared} shared")
+        print("To see what moving one would change, add --instance <id>.")
+        return 0
+
+    try:
+        preview = preview_split(keys, graph, args.instance)
+    except SplitError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    plan = preview.plan
+    print(f"{plan.source_path} gets ids of its own:")
+    print(f"  {len(plan.renamed_docs)} documents renamed in place, with their curated edges and deletions")
+    print(
+        f"  {len(plan.shared_docs)} shared: they stay with {', '.join(preview.keeping)}, "
+        "and this folder gets new copies on its next run"
+    )
+    if preview.curated_on_shared:
+        print("  Curated edges on shared nodes, which can't be attributed and stay where they are:")
+        for edge in preview.curated_on_shared:
+            print(f"    {edge}")
+    print("  Every document of both sides is written again on the next run.")
+    if not args.apply:
+        print("Nothing has been changed. Stop the server and add --apply to do it.")
+        return 0
+    apply_split(keys, graph, plan)
+    print("Done. Run each of these Instances again.")
+    return 0
 
 
 def run_ingest(
@@ -110,6 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.command == "ingest":
         return run_ingest(args)
+    if args.command == "split-ids":
+        return run_split_ids(args)
     return 1
 
 

@@ -65,6 +65,12 @@ CREATE TABLE IF NOT EXISTS instances (
     UNIQUE (source_type, source_path, sinks)
 );
 
+-- A `split-ids` that hasn't finished, so it can be repeated (ADR-0044).
+CREATE TABLE IF NOT EXISTS id_splits (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    plan TEXT NOT NULL
+);
+
 -- The key last used for each source folder (ADR-0044), by canonical path.
 -- Deleting an Instance leaves its row.
 CREATE TABLE IF NOT EXISTS source_keys (
@@ -563,6 +569,36 @@ class InstanceStore:
         )
 
 
+@dataclass(frozen=True)
+class RecordedDocument:
+    """One hash row, with the Instance it belongs to."""
+
+    instance_id: str
+    name: str
+    source_type: str
+    source_path: str
+    doc_id: str
+    label: str | None
+
+
+@dataclass(frozen=True)
+class SplitPlan:
+    """Everything `split-ids` will change, as old id -> new id."""
+
+    # The Instances that move to `source_key`, and every one to re-ingest.
+    instance_ids: list[str]
+    reingest: list[str]
+    source_type: str
+    source_path: str
+    source_key: str
+    # Documents and nodes only the moving Instance has, renamed in the graph.
+    renamed_docs: dict[str, str]
+    renamed_nodes: dict[str, str]
+    # Shared ones, which stay: their new ids, for copying tombstones.
+    copied: dict[str, str]
+    shared_docs: dict[str, str]
+
+
 class SourceKeyStore:
     """Each Instance's source key, and the key remembered for each folder
     (ADR-0044). Paths are compared by their canonical form."""
@@ -617,6 +653,77 @@ class SourceKeyStore:
                 (json.dumps(list(doc_ids)),),
             ).fetchall()
         return {row[0] for row in rows}
+
+    def recorded_documents(self) -> list[RecordedDocument]:
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT i.id, i.name, i.source_type, i.source_path, h.doc_id, h.label "
+                "FROM doc_hashes h JOIN instances i ON i.id = h.instance_id ORDER BY i.id, h.doc_id"
+            ).fetchall()
+        return [RecordedDocument(*row) for row in rows]
+
+    def has_running_job(self) -> bool:
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT 1 FROM jobs WHERE status IN ('pending', 'running') LIMIT 1"
+            ).fetchone()
+        return row is not None
+
+    def pending_split(self) -> SplitPlan | None:
+        with _LOCK:
+            row = self._conn.execute("SELECT plan FROM id_splits").fetchone()
+        return None if row is None else SplitPlan(**json.loads(row[0]))
+
+    def save_split(self, plan: SplitPlan) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO id_splits (id, plan) VALUES (1, ?)", (json.dumps(asdict(plan)),)
+            )
+
+    def finish_split(self, plan: SplitPlan) -> None:
+        """The records' side of a split, all or nothing, including forgetting
+        the plan. Run after the graph is renamed."""
+        renames = {**plan.renamed_docs, **plan.shared_docs}
+        ids = {**plan.renamed_nodes, **plan.copied}
+        with _LOCK, self._conn:
+            for instance_id in plan.instance_ids:
+                for old, new in renames.items():
+                    self._conn.execute(
+                        "UPDATE doc_hashes SET doc_id = ? WHERE instance_id = ? AND doc_id = ?",
+                        (new, instance_id, old),
+                    )
+                self._conn.execute(
+                    "UPDATE instances SET source_key = ? WHERE id = ?", (plan.source_key, instance_id)
+                )
+            # No content hash is empty, so every document is written again.
+            # The rows stay, so none is taken for removed.
+            for instance_id in plan.reingest:
+                self._conn.execute(
+                    "UPDATE doc_hashes SET content_hash = '' WHERE instance_id = ?", (instance_id,)
+                )
+            rows = self._conn.execute(
+                "SELECT id, timestamp, action, rel_type, from_node_id, to_node_id, originating_rule_id "
+                "FROM corrections ORDER BY id"
+            ).fetchall()
+            for row_id, timestamp, action, rel_type, from_id, to_id, rule_id in rows:
+                new_from, new_to = ids.get(from_id, from_id), ids.get(to_id, to_id)
+                if from_id in plan.copied or to_id in plan.copied:
+                    # The other folder's copy keeps the original.
+                    self._conn.execute(
+                        "INSERT INTO corrections (timestamp, action, rel_type, from_node_id, "
+                        "to_node_id, originating_rule_id) VALUES (?, ?, ?, ?, ?, ?)",
+                        (timestamp, action, rel_type, new_from, new_to, rule_id),
+                    )
+                elif (new_from, new_to) != (from_id, to_id):
+                    self._conn.execute(
+                        "UPDATE corrections SET from_node_id = ?, to_node_id = ? WHERE id = ?",
+                        (new_from, new_to, row_id),
+                    )
+            self._conn.execute(
+                "INSERT OR REPLACE INTO source_keys VALUES (?, ?, ?)",
+                (plan.source_type, canonical_path(plan.source_path), plan.source_key),
+            )
+            self._conn.execute("DELETE FROM id_splits")
 
     def assign(self, instance_id: str, source_type: str, source_path: str, key: str) -> None:
         path = canonical_path(source_path)
