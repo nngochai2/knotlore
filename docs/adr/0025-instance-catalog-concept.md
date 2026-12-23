@@ -28,7 +28,7 @@ Hash bookkeeping is per Instance. `doc_hashes` is keyed by `(instance_id, doc_id
 - Rows written before this change belong to no instance and are dropped, so each instance's next run re-ingests everything once.
 - There is still **no graph partitioning**. Obsidian and docx `doc_id`s are hashes of the source-relative path, so two folders with the same layout share ids, and therefore nodes (#105).
 
-## Amendment (2026-12-23, #105, proposed with [ADR-0044](0044-per-instance-source-keys.md))
+## Amendment (2026-12-23, #105, [ADR-0044](0044-per-instance-source-keys.md))
 An Obsidian or docx Instance stores a **source key** that is part of its documents' ids, so two folders with the same layout no longer share nodes. Identity is still source type + source path + sinks.
 
 - Ids now depend on the Instance. Nodes and edges are still not tagged with an `instance_id`, and the graph is not partitioned.

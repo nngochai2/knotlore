@@ -1,7 +1,7 @@
 # 0044 — Obsidian and docx ids include a per-Instance source key
 
 ## Status
-Proposed (2026-12-23). The direction was accepted on [#105](https://github.com/nngochai2/knotlore/issues/105); no code until this ADR is approved.
+Accepted (2026-12-23), on [#105](https://github.com/nngochai2/knotlore/issues/105).
 
 ## Context
 Obsidian and docx `doc_id`s are `sha1(relative path)`, and their node ids follow from them. Two folders with the same relative path, such as two vaults that both have `Project/README.md`, share nodes: a change in one overwrites the other's, and removing the file from one deletes the node while the other still has it and, its own copy unchanged, never writes it back.
