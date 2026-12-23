@@ -10,6 +10,7 @@ import {
   removeEdge,
   replaceEdge,
   selectNode,
+  sourceDocName,
   typeColors,
   upsertEdge,
   type GraphEdge,
@@ -137,6 +138,28 @@ describe("relationshipTypes", () => {
   it("lists kg-schema's types from the API's own schema", () => {
     expect(relationshipTypes).toContain("DEPENDS_ON");
     expect(relationshipTypes).toContain("CHANGES");
+  });
+});
+
+describe("sourceDocName", () => {
+  const edge = { ...node("e"), from_id: "a", to_id: "b" } as unknown as GraphEdge;
+  const named = (source_doc: string | null, source_label: string | null) =>
+    sourceDocName({ ...edge, source_doc, source_label });
+
+  it("names the source document by its label", () => {
+    expect(named("7047ac7c6991f752", "Projects/API Gateway.md")).toBe("Projects/API Gateway.md");
+  });
+
+  it("falls back to the id when no label was recorded", () => {
+    expect(named("7047ac7c6991f752", null)).toBe("7047ac7c6991f752");
+  });
+
+  it("drops the separator from a work item with an empty title", () => {
+    expect(named("7047ac7c6991f752", "Work item 42: ")).toBe("Work item 42");
+  });
+
+  it("is null for an edge with no source document", () => {
+    expect(named(null, null)).toBeNull();
   });
 });
 

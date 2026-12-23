@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   graphErrorMessage,
   relationshipTypes,
+  sourceDocName,
   type GraphEdge,
   type GraphNode,
   type RelationshipType,
@@ -142,7 +143,7 @@ export function EdgePanel({
     ["To", to],
     ["origin", edge.origin],
     ["rule_id", edge.rule_id ?? "—"],
-    ["source_doc", edge.source_doc ?? "—"],
+    ["source_doc", sourceDocName(edge) ?? "—"],
   ];
 
   return (

@@ -13,7 +13,7 @@ export const STATUS_STYLES: Record<JobStatus, string> = {
 
 /** A job result's document, by path or work item. Older results have no
  * label, and a work item with no title ends in the separator. */
-export function docLabel(doc: DocStatus): string {
+export function docLabel(doc: Pick<DocStatus, "doc_id" | "label">): string {
   return doc.label?.replace(/: $/, "") || doc.doc_id;
 }
 

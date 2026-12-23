@@ -3,6 +3,7 @@
  * Every edge in a view has both its nodes in it: Cytoscape rejects any other. */
 import openapi from "../../openapi.json";
 import { ApiError, apiErrorMessage, type Schemas } from "@/api/http";
+import { docLabel } from "@/lib/job-status";
 
 export type GraphNode = Schemas["GraphNodeOut"];
 export type GraphEdge = Schemas["GraphRelationshipOut"];
@@ -19,6 +20,12 @@ function byId<T extends { id: string }>(current: T[], next: T[]): T[] {
   const merged = new Map(current.map((item) => [item.id, item]));
   for (const item of next) merged.set(item.id, item);
   return [...merged.values()];
+}
+
+/** An edge's source document as the panel names it, or null for one that
+ * came from no document. */
+export function sourceDocName({ source_doc, source_label }: GraphEdge): string | null {
+  return source_doc === null ? null : docLabel({ doc_id: source_doc, label: source_label });
 }
 
 export function mergeSubgraph(view: GraphView, subgraph: { nodes: GraphNode[]; relationships: GraphEdge[] }): GraphView {
