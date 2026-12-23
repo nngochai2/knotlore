@@ -61,11 +61,11 @@ CONFIG_FROM_DICT: dict[str, Callable[[dict[str, Any]], Any]] = {
     "azure_devops": azure_devops_config_from_dict,
 }
 
-# One entry per sink_type; chroma registers here once its ticket lands.
 # The sources whose `source_path` is a folder. It can be changed when the
 # folder moves (#125); an Azure DevOps path is the project URL, which ids include.
 FOLDER_SOURCES: frozenset[str] = frozenset({"obsidian", "docx"})
 
+# One entry per sink_type; chroma registers here once its ticket lands.
 SINKS: dict[str, Callable[[], SinkAdapter]] = {
     "neo4j": Neo4jSink,
     "dryrun": DryRunSink,

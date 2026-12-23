@@ -5,6 +5,7 @@ through `app.main.create_app`."""
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -212,3 +213,25 @@ def test_an_unknown_instance_is_not_found(tmp_path: Path) -> None:
         resp = client.patch("/api/instances/nope", json={"source_path": "/new"})
 
     assert resp.status_code == 404
+
+
+def test_a_job_that_cannot_be_marked_running_fails_and_does_not_block(tmp_path: Path) -> None:
+    """For example, the database is locked when the job starts."""
+    app = _App(tmp_path, sources={"obsidian": (lambda config: ControllableSource([]), lambda path: None)})
+    with app.client() as client:
+        instance_id = _create(client, "/old")
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(JobStore, "mark_running", _locked)
+            job_id = _start(client, instance_id)
+            deadline = time.monotonic() + 5
+            while client.get(f"/api/jobs/{job_id}").json()["status"] != "failed":
+                assert time.monotonic() < deadline, client.get(f"/api/jobs/{job_id}").json()
+                time.sleep(0.02)
+
+        resp = client.patch(f"/api/instances/{instance_id}", json={"source_path": "/new"})
+
+        assert resp.status_code == 200
+
+
+def _locked(*args: object) -> None:
+    raise sqlite3.OperationalError("database is locked")

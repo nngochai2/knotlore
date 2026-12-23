@@ -143,8 +143,8 @@ class JobRunner:
         config_path: str,
         cancel_event: threading.Event,
     ) -> None:
-        self.store.mark_running(job_id, now_iso())
         try:
+            self.store.mark_running(job_id, now_iso())
             adapter_cls, config_loader = self.sources[source_type]
             config = config_loader(config_path)
             source: SourceAdapter = adapter_cls(config)
