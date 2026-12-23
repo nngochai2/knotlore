@@ -25,3 +25,6 @@ A link whose own line names no keyword may take one from the structure above it.
 - **Parent bullets** type everything indented further than themselves; a tab counts as 4 columns. Siblings and anything after the list are not typed.
 - **Headings** type the list items and link-only lines beneath them, up to a heading of the same or a higher level, or the first prose paragraph. A subheading with no keyword of its own inherits. A code fence counts as prose; blank lines don't end anything.
 - The fixture vault's output is unchanged by this.
+
+## Amendment (2026-12-23, #105, proposed with [ADR-0044](0044-per-instance-source-keys.md))
+Parity compares ids produced with an **empty source key**, which keeps NAA's `sha1(relative path)`. An Instance's ids differ from NAA's by design.
