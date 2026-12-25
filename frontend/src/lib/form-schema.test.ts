@@ -79,3 +79,49 @@ describe("dropEmptyLists (#89)", () => {
     expect(dropEmptyLists(required, { codes: [] })).toEqual({ codes: [] });
   });
 });
+
+describe("a value typed where an environment variable name belongs (#144)", () => {
+  const MESSAGE = "Enter the name of an environment variable (letters, digits and _), not the username itself.";
+  const envName = { type: "string", pattern: "^[A-Za-z_][A-Za-z0-9_]*$", "x-pattern-message": MESSAGE };
+  const adoSchema = {
+    type: "object",
+    properties: {
+      name: { type: "string", pattern: "^[a-z]+$" },
+      auth: {
+        oneOf: [
+          { type: "object", required: ["pat_env"], additionalProperties: false, properties: { pat_env: envName } },
+          {
+            type: "object",
+            required: ["username_env", "password_env"],
+            additionalProperties: false,
+            properties: { username_env: envName, password_env: envName },
+          },
+        ],
+      },
+    },
+  };
+
+  it("says it must be a variable name, in the schema's own words, not the regex", () => {
+    const errors = configErrors(adoSchema, { auth: { username_env: "DOMAIN\\jane", password_env: "ADO_PASSWORD" } });
+
+    expect(errors.map((e) => e.message)).toContain(MESSAGE);
+    expect(errors.some((e) => e.message.includes("must match pattern"))).toBe(false);
+  });
+
+  it("drops the oneOf noise that comes with it", () => {
+    const errors = configErrors(adoSchema, { auth: { username_env: "DOMAIN\\jane", password_env: "ADO_PASSWORD" } });
+
+    expect(errors.map((e) => e.message)).toEqual([MESSAGE]);
+    expect(errors[0]!.path).toBe("/auth/username_env");
+  });
+
+  it("accepts a real variable name", () => {
+    expect(configErrors(adoSchema, { auth: { username_env: "ADO_USERNAME", password_env: "ADO_PASSWORD" } })).toEqual([]);
+  });
+
+  it("leaves a pattern without a message alone", () => {
+    const errors = configErrors(adoSchema, { name: "NOPE" });
+
+    expect(errors[0]!.message).toMatch(/pattern/);
+  });
+});

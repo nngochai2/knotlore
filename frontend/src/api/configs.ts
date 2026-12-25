@@ -17,6 +17,12 @@ export function getConfig(configId: string) {
   return unwrap(api.GET("/api/configs/{config_id}", { params: { path: { config_id: configId } } }));
 }
 
+/** Which environment variables the saved config names are set on the
+ * server: names and yes/no, never values (#144). */
+export function getCredentialStatus(configId: string) {
+  return unwrap(api.GET("/api/configs/{config_id}/credentials", { params: { path: { config_id: configId } } }));
+}
+
 export function updateConfig(configId: string, data: ConfigData) {
   return unwrap(api.PUT("/api/configs/{config_id}", { params: { path: { config_id: configId } }, body: { data } }));
 }

@@ -18,6 +18,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import {
   configErrorMessage,
   getConfig,
+  getCredentialStatus,
   listConfigs,
   listSamples,
   previewConfig,
@@ -169,6 +170,13 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
     if (sample === null && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
   }, [sample, samples]);
 
+  // Only an Azure DevOps config names variables; re-checked after each save.
+  const credentialsQuery = useQuery({
+    queryKey: ["configs", saved.id, "credentials"],
+    queryFn: () => getCredentialStatus(saved.id),
+    enabled: saved.source_type === "azure_devops",
+  });
+
   const previewMutation = useMutation({
     mutationFn: () => previewConfig(saved.id, sample!, draft),
     onSuccess: (result) => {
@@ -182,6 +190,7 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
     mutationFn: () => updateConfig(saved.id, draft),
     onSuccess: (detail) => {
       queryClient.setQueryData(["configs", saved.id], detail);
+      queryClient.invalidateQueries({ queryKey: ["configs", saved.id, "credentials"] });
       queryClient.invalidateQueries({ queryKey: ["configs"], exact: true });
       toast({ title: "Saved", description: `${detail.title} was written to disk.` });
     },
@@ -401,7 +410,14 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto px-4 py-3">
-                <RuleForm key={openEntry.key} entry={openEntry} data={draft} onChange={setDraft} />
+                <RuleForm
+                  key={openEntry.key}
+                  entry={openEntry}
+                  data={draft}
+                  onChange={setDraft}
+                  credentials={credentialsQuery.data?.variables}
+                  savedData={saved.data}
+                />
               </div>
             </aside>
           )}

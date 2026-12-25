@@ -42,3 +42,6 @@ Resolved in a `/grilling` session on 2026-11-27.
 - A changed work item re-ingests its linked changesets too. Work items have few changesets each, so this is cheap.
 - The quickstart sample is an Instance whose `source_path` is `fixture:<dir>`.
 - Pure branch/merge TFVC changes are not recorded as `CHANGES` edges, because one branch operation can list thousands of files.
+
+## Amendment (#144): reporting whether a variable is set
+The decision stands: credentials live only in environment variables. The Rules form now says so, and a value typed where a name belongs gets an error that doesn't repeat it. The API adds one read-only endpoint, `GET /configs/{id}/credentials`, which returns for each variable the *saved* config names its field, its name and `is_set` (set and not empty, as the client requires). It never returns a value, accepts no names of its own so the server's environment can't be probed, and a 401 from the server names the variables, not their contents.
