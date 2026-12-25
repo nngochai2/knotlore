@@ -181,10 +181,10 @@ def test_the_credentials_endpoint_is_read_only_and_takes_no_names(tmp_path: Path
     assert [v["name"] for v in probed.json()["variables"]] == ["ADO_USERNAME", "ADO_PASSWORD"]
 
 
-def test_the_openapi_schema_has_no_field_that_could_hold_a_value() -> None:
+def test_the_openapi_schema_has_no_field_that_could_hold_a_value(tmp_path: Path) -> None:
     from app.main import create_app
 
-    schema = create_app(db_path=":memory:", configs_dir="/nonexistent-knotlore-test").openapi()
+    schema = create_app(db_path=":memory:", configs_dir=str(tmp_path)).openapi()
     variable = schema["components"]["schemas"]["CredentialVariableOut"]
 
     assert sorted(variable["properties"]) == ["field", "is_set", "name"]
