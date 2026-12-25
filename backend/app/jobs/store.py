@@ -1204,5 +1204,5 @@ class JobStore:
             error=error,
             created_at=created_at,
             updated_at=updated_at,
-            error_code=error_code,  # type: ignore[arg-type]
+            error_code=error_code,
         )
