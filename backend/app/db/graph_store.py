@@ -58,6 +58,12 @@ class Subgraph:
     truncated: bool
 
 
+@dataclass(frozen=True)
+class Overview(Subgraph):
+    # How many nodes the whole graph has, so a cut overview can say so.
+    total_nodes: int
+
+
 class GraphStore(Protocol):
     def node_exists(self, node_id: str) -> bool: ...
 
@@ -65,6 +71,11 @@ class GraphStore(Protocol):
         """The nodes within `depth` hops of `center_id`, at most `limit` of
         them, and every edge among them; `None` for an unknown center.
         A non-empty `types` limits the neighbours to those entity types."""
+        ...
+
+    def overview(self, limit: int) -> Overview:
+        """The `limit` nodes with the most relationships, and every edge
+        among them (#142). Ties go to the lower id, so it's repeatable."""
         ...
 
     def search(self, query: str, limit: int) -> list[GraphNode]: ...
@@ -135,6 +146,20 @@ def _relationship(record: Any) -> GraphRelationship:
     )
 
 
+def _among(session: Any, ids: list[str]) -> tuple[tuple[GraphNode, ...], tuple[GraphRelationship, ...]]:
+    """The nodes with these ids, and every edge between two of them."""
+    nodes = tuple(
+        _node(record) for record in session.run(f"MATCH (n) WHERE n.id IN $ids {_NODE_RETURN}", ids=ids)
+    )
+    relationships = tuple(
+        _relationship(record)
+        for record in session.run(
+            f"MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids {_RELATIONSHIP_RETURN}", ids=ids
+        )
+    )
+    return nodes, relationships
+
+
 @contextmanager
 def _session() -> Iterator[Any]:
     try:
@@ -179,18 +204,23 @@ class Neo4jGraphStore:
                 ids += frontier
                 if truncated or not frontier:
                     break
-            nodes = tuple(
-                _node(record)
-                for record in session.run(f"MATCH (n) WHERE n.id IN $ids {_NODE_RETURN}", ids=ids)
-            )
-            relationships = tuple(
-                _relationship(record)
-                for record in session.run(
-                    f"MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids {_RELATIONSHIP_RETURN}",
-                    ids=ids,
-                )
-            )
+            nodes, relationships = _among(session, ids)
         return Subgraph(nodes=nodes, relationships=relationships, truncated=truncated)
+
+    def overview(self, limit: int) -> Overview:
+        with _session() as session:
+            total = session.run("MATCH (n) WHERE n.id IS NOT NULL RETURN count(n) AS total").single()["total"]
+            ids = [
+                record["id"]
+                for record in session.run(
+                    "MATCH (n) WHERE n.id IS NOT NULL "
+                    "WITH n, COUNT { (n)--() } AS degree ORDER BY degree DESC, n.id LIMIT $limit "
+                    "RETURN n.id AS id",
+                    limit=limit,
+                )
+            ]
+            nodes, relationships = _among(session, ids)
+        return Overview(nodes=nodes, relationships=relationships, truncated=total > len(ids), total_nodes=total)
 
     def search(self, query: str, limit: int) -> list[GraphNode]:
         """Nodes whose name or requirement ID contains `query`, or whose work

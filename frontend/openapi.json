@@ -941,6 +941,40 @@
         "title": "OutcomeCountsOut",
         "type": "object"
       },
+      "OverviewOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "relationships": {
+            "items": {
+              "$ref": "#/components/schemas/GraphRelationshipOut"
+            },
+            "title": "Relationships",
+            "type": "array"
+          },
+          "total_nodes": {
+            "title": "Total Nodes",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodes",
+          "relationships",
+          "truncated",
+          "total_nodes"
+        ],
+        "title": "OverviewOut",
+        "type": "object"
+      },
       "PluginDetailOut": {
         "properties": {
           "connect_headers": {
@@ -1852,6 +1886,59 @@
         "summary": "List Samples",
         "tags": [
           "configs"
+        ]
+      }
+    },
+    "/api/graph/overview": {
+      "get": {
+        "description": "The most-connected nodes and every edge among them (#142).",
+        "operationId": "overview_api_graph_overview_get",
+        "parameters": [
+          {
+            "description": "At most this many nodes; the server's cap if larger",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "At most this many nodes; the server's cap if larger",
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "graph"
         ]
       }
     },
