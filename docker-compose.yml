@@ -46,6 +46,7 @@ services:
       # it (ADR-0039).
       KNOTLORE_PLUGIN_KNOWLEDGE_URL: http://knowledge-mcp:8765
       KNOTLORE_SEED_SAMPLE: "1"
+      KNOTLORE_GRAPH_OVERVIEW_NODES: ${KNOTLORE_GRAPH_OVERVIEW_NODES:-500}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
     volumes:

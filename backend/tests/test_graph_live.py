@@ -285,3 +285,100 @@ def test_a_flag_set_before_the_fix_clears_when_an_endpoint_is_rewritten(project:
     project.reingest_the_gateway_note()
 
     assert project.orphaned("API Gateway") == []
+
+
+# --- the overview (#142) ----------------------------------------------------------
+
+
+@pytest.fixture
+def bare(tmp_path: Path) -> Iterator[TestClient]:
+    """The API over an empty graph, with an overview cap of 3 nodes."""
+    app = create_app(
+        db_path=str(tmp_path / "db.sqlite3"),
+        configs_dir=str(tmp_path / "configs"),
+        env={"KNOTLORE_PLUGIN_DIRS": "", "KNOTLORE_GRAPH_OVERVIEW_NODES": "3"},
+    )
+    with TestClient(app) as client:
+        yield client
+
+
+def _seed_by_degree() -> None:
+    """`hub` has 4 relationships, `mid` 3, `low` 2, and the three leaves 1."""
+    with get_driver().session() as session:
+        session.run(
+            "CREATE (hub:NOTE {id: 'hub', name: 'Hub', origin: 'extracted', source_doc: 'doc-hub'}), "
+            "(mid:NOTE {id: 'mid', name: 'Mid'}), (low:TASK {id: 'low', name: 'Low'}), "
+            "(l1:NOTE {id: 'l1', name: 'L1'}), (l2:NOTE {id: 'l2', name: 'L2'}), "
+            "(l3:NOTE {id: 'l3', name: 'L3'}), "
+            "(hub)-[:LINKS_TO {origin: 'explicit', source_doc: 'doc-hub'}]->(mid), "
+            "(hub)-[:LINKS_TO {origin: 'explicit'}]->(low), "
+            "(hub)-[:LINKS_TO {origin: 'explicit'}]->(l1), "
+            "(l2)-[:LINKS_TO {origin: 'curated'}]->(hub), "
+            "(mid)-[:LINKS_TO {origin: 'explicit'}]->(low), "
+            "(mid)-[:LINKS_TO {origin: 'explicit'}]->(l3)"
+        ).consume()
+
+
+def test_the_overview_of_an_empty_graph_is_empty(bare: TestClient) -> None:
+    body = bare.get("/api/graph/overview").json()
+
+    assert body == {"nodes": [], "relationships": [], "truncated": False, "total_nodes": 0}
+
+
+def test_the_overview_keeps_the_most_connected_nodes_and_says_it_was_cut(bare: TestClient) -> None:
+    _seed_by_degree()
+
+    body = bare.get("/api/graph/overview", params={"limit": 2}).json()
+
+    assert sorted(n["id"] for n in body["nodes"]) == ["hub", "mid"]
+    assert body["truncated"] is True
+    assert body["total_nodes"] == 6
+    # Only the relationships between the nodes it kept.
+    assert [(r["from_id"], r["to_id"]) for r in body["relationships"]] == [("hub", "mid")]
+
+
+def test_the_overview_stops_at_the_configured_cap(bare: TestClient) -> None:
+    _seed_by_degree()
+
+    default = bare.get("/api/graph/overview").json()
+    asked_for_more = bare.get("/api/graph/overview", params={"limit": 50}).json()
+
+    for body in (default, asked_for_more):
+        assert sorted(n["id"] for n in body["nodes"]) == ["hub", "low", "mid"]
+        assert body["truncated"] is True
+        assert len(body["relationships"]) == 3
+
+
+def test_an_overview_that_fits_is_not_truncated(bare: TestClient) -> None:
+    _seed_by_degree()
+    with get_driver().session() as session:
+        session.run("MATCH (n) WHERE n.id IN ['l1', 'l2', 'l3'] DETACH DELETE n").consume()
+
+    body = bare.get("/api/graph/overview").json()
+
+    assert body["truncated"] is False
+    assert body["total_nodes"] == 3
+    assert len(body["nodes"]) == 3
+
+
+def test_the_overview_carries_provenance(bare: TestClient) -> None:
+    _seed_by_degree()
+
+    body = bare.get("/api/graph/overview", params={"limit": 2}).json()
+
+    hub = next(n for n in body["nodes"] if n["id"] == "hub")
+    assert (hub["type"], hub["name"], hub["origin"], hub["source_doc"]) == ("NOTE", "Hub", "extracted", "doc-hub")
+    edge = body["relationships"][0]
+    assert (edge["type"], edge["origin"], edge["source_doc"]) == ("LINKS_TO", "explicit", "doc-hub")
+    assert edge["id"] and "source_label" in edge
+
+
+def test_the_overview_of_the_sample_vault_holds_all_of_it(project: Project) -> None:
+    body = project.client.get("/api/graph/overview").json()
+    with get_driver().session() as session:
+        nodes = session.run("MATCH (n) WHERE n.id IS NOT NULL RETURN count(n) AS c").single()["c"]
+        edges = session.run("MATCH ()-[r]->() RETURN count(r) AS c").single()["c"]
+
+    assert body["truncated"] is False
+    assert len(body["nodes"]) == body["total_nodes"] == nodes
+    assert len(body["relationships"]) == edges

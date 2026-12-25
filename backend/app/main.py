@@ -27,7 +27,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from app.api.configs import create_configs_router
-from app.api.graph import create_graph_router
+from app.api.graph import OVERVIEW_CAP, create_graph_router
 from app.api.instances import create_instances_router
 from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
@@ -67,6 +67,19 @@ def plugin_dirs_from_env(env: Mapping[str, str]) -> list[Path]:
     return [Path(p) for p in raw.split(os.pathsep) if p.strip()]
 
 
+def overview_cap_from_env(env: Mapping[str, str]) -> int:
+    """`KNOTLORE_GRAPH_OVERVIEW_NODES`: how many nodes the Graph page's
+    overview draws at most (#142), 500 by default."""
+    raw = env.get("KNOTLORE_GRAPH_OVERVIEW_NODES") or str(OVERVIEW_CAP)
+    try:
+        cap = int(raw)
+    except ValueError:
+        cap = 0
+    if cap < 1:
+        raise ValueError(f"KNOTLORE_GRAPH_OVERVIEW_NODES must be a whole number above 0, not {raw!r}")
+    return cap
+
+
 def create_app(
     db_path: str = DEFAULT_DB_PATH,
     configs_dir: str = DEFAULT_CONFIGS_DIR,
@@ -97,6 +110,7 @@ def create_app(
     (`KNOTLORE_SEED_SAMPLE=1`) seeds the sample project from `sample_dir`
     (`KNOTLORE_SAMPLE_DIR`) on a first start with no Instances."""
     env = os.environ if env is None else env
+    overview_cap = overview_cap_from_env(env)
     static_dir = static_dir if static_dir is not None else env.get("KNOTLORE_STATIC_DIR") or None
     if seed_sample is None:
         seed_sample = env.get("KNOTLORE_SEED_SAMPLE") == "1"
@@ -150,7 +164,9 @@ def create_app(
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
     app.include_router(
-        create_graph_router(graph_store or Neo4jGraphStore(), CorrectionStore(conn), HashStore(conn)),
+        create_graph_router(
+            graph_store or Neo4jGraphStore(), CorrectionStore(conn), HashStore(conn), overview_cap=overview_cap
+        ),
         prefix=API_PREFIX,
     )
     if static_dir:

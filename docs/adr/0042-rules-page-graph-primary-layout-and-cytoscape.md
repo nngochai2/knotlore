@@ -50,3 +50,7 @@ Resolved in a `/grilling` session on 2026-12-06.
 
 ## Amendment (2026-12-06)
 - **Leaving with unsaved edits now asks first**, wherever the navigation comes from: a top-nav link, the config picker, or back/forward. The Rules page uses React Router's `useBlocker` with the shared confirm dialog (ADR-0016), so `App.tsx` moved from `BrowserRouter` to a data router (`createBrowserRouter`, the top nav as a layout route; ADR-0013 amended). Closing the tab still gets the browser's own prompt.
+
+## Amendment (2026-12-25)
+- **The Graph page (#13) opens on an overview, not an empty canvas** (#142). `GET /graph/overview` returns the most-connected nodes up to `KNOTLORE_GRAPH_OVERVIEW_NODES` (default 500), and the page says when it is cut. Search still opens a node's neighbourhood, and "Show overview" returns.
+- **The force layout is cheaper on a big view.** `cose` runs on the main thread and its cost grows with the square of the node count, so `layoutPreview` cuts its passes from 1000 past 100 nodes (floor 60). At 500 nodes this took the page from about 7s to about 1.8s to draw in headless Chromium; the Rules preview, usually a few dozen nodes, is unchanged.

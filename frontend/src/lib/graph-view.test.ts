@@ -6,6 +6,7 @@ import {
   fitInside,
   graphErrorMessage,
   mergeSubgraph,
+  overviewNotice,
   placeNewNodes,
   relationshipTypes,
   removeEdge,
@@ -277,5 +278,16 @@ describe("sameViewport", () => {
     expect(sameViewport(viewport, { zoom: 1.5, pan: { x: 40, y: -20 } })).toBe(false);
     expect(sameViewport(viewport, { zoom: 1.5, pan: { x: 10, y: 0 } })).toBe(false);
     expect(sameViewport(viewport, { zoom: 1.6, pan: { x: 10, y: -20 } })).toBe(false);
+  });
+});
+
+describe("overviewNotice", () => {
+  it("says how many of the nodes a cut overview shows", () => {
+    expect(overviewNotice(500, 1234)).toBe("Showing the 500 most-connected of 1,234 nodes. Search to find others.");
+  });
+
+  it("has no notice when the overview holds the whole graph", () => {
+    expect(overviewNotice(40, 40)).toBeNull();
+    expect(overviewNotice(0, 0)).toBeNull();
   });
 });

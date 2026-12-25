@@ -2,6 +2,7 @@
 corrections it writes.
 
     GET    /graph/subgraph            ?center_id&depth&types -> {nodes, relationships, truncated}
+    GET    /graph/overview            ?limit= -> {nodes, relationships, truncated, total_nodes}
     GET    /graph/search              ?q=&limit= -> {nodes}
     POST   /graph/relationships       {from_id, to_id, type} -> {relationship, created}
     PUT    /graph/relationships/{id}  {type} -> relationship
@@ -34,6 +35,8 @@ from app.jobs.store import CorrectionStore, HashStore, now_iso
 _kg_schema = importlib.import_module("kg-schema")
 
 NODE_CAP = 300
+# The overview's default and largest size (#142); KNOTLORE_GRAPH_OVERVIEW_NODES.
+OVERVIEW_CAP = 500
 MAX_DEPTH = 5
 
 # The type is checked in the handler; the enum here types the generated client.
@@ -70,6 +73,11 @@ class SubgraphOut(ResponseModel):
     truncated: bool
 
 
+class OverviewOut(SubgraphOut):
+    # The whole graph's node count: more than len(nodes) when truncated.
+    total_nodes: int
+
+
 class SearchOut(ResponseModel):
     nodes: list[GraphNodeOut]
 
@@ -104,7 +112,11 @@ def _check_type(rel_type: str) -> None:
 
 
 def create_graph_router(
-    store: GraphStore, corrections: CorrectionStore, hashes: HashStore, node_cap: int = NODE_CAP
+    store: GraphStore,
+    corrections: CorrectionStore,
+    hashes: HashStore,
+    node_cap: int = NODE_CAP,
+    overview_cap: int = OVERVIEW_CAP,
 ) -> APIRouter:
     router = APIRouter(prefix="/graph", tags=["graph"])
 
@@ -144,6 +156,22 @@ def create_graph_router(
             nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
             relationships=relationships_out(found.relationships),
             truncated=found.truncated,
+        )
+
+    @router.get("/overview", response_model=OverviewOut)
+    def overview(
+        limit: Annotated[
+            int | None, Query(ge=1, description="At most this many nodes; the server's cap if larger")
+        ] = None,
+    ) -> OverviewOut:
+        """The most-connected nodes and every edge among them (#142)."""
+        with _graph_errors():
+            found = store.overview(min(limit or overview_cap, overview_cap))
+        return OverviewOut(
+            nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
+            relationships=relationships_out(found.relationships),
+            truncated=found.truncated,
+            total_nodes=found.total_nodes,
         )
 
     @router.get("/search", response_model=SearchOut)

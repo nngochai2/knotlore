@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.db.graph_store import GraphNode, GraphRelationship, GraphUnavailableError, Subgraph
+from app.db.graph_store import GraphNode, GraphRelationship, GraphUnavailableError, Overview, Subgraph
 from app.jobs.store import HashStore, connect
 from app.main import create_app
 
@@ -27,6 +27,7 @@ class FakeGraphStore:
         self.edges = {EDGE.id: EDGE}
         # What the corrections table held when each graph write happened.
         self.logged_at_write: list[list[tuple[str, str, str | None]]] = []
+        self.overview_limits: list[int] = []
 
     def _record_write(self) -> None:
         self.logged_at_write.append(corrections(self.db_path))
@@ -42,6 +43,10 @@ class FakeGraphStore:
             source_doc="doc", properties={},
         )
         return Subgraph(nodes=(node,), relationships=(), truncated=False)
+
+    def overview(self, limit: int) -> Overview:
+        self.overview_limits.append(limit)
+        return Overview(nodes=(), relationships=(), truncated=False, total_nodes=0)
 
     def search(self, query: str, limit: int) -> list[GraphNode]:
         return []
@@ -174,6 +179,55 @@ def test_a_subgraph_of_an_unknown_node_is_not_found(client: TestClient) -> None:
 )
 def test_bad_subgraph_parameters_are_rejected(client: TestClient, params: dict[str, object]) -> None:
     assert client.get("/api/graph/subgraph", params=params).status_code == 422
+
+
+def test_the_overview_is_capped_at_500_nodes_by_default(client: TestClient, graph: FakeGraphStore) -> None:
+    client.get("/api/graph/overview")
+    client.get("/api/graph/overview", params={"limit": 10_000})
+    client.get("/api/graph/overview", params={"limit": 7})
+
+    assert graph.overview_limits == [500, 500, 7]
+
+
+def test_the_overview_cap_comes_from_server_config(tmp_path: Path, graph: FakeGraphStore) -> None:
+    app = create_app(
+        db_path=graph.db_path,
+        configs_dir=str(tmp_path / "configs"),
+        graph_store=graph,
+        env={"KNOTLORE_PLUGIN_DIRS": "", "KNOTLORE_GRAPH_OVERVIEW_NODES": "40"},
+    )
+    with TestClient(app) as client:
+        client.get("/api/graph/overview")
+        client.get("/api/graph/overview", params={"limit": 41})
+        client.get("/api/graph/overview", params={"limit": 39})
+
+    assert graph.overview_limits == [40, 40, 39]
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "many"])
+def test_a_bad_overview_cap_stops_the_server_starting(tmp_path: Path, value: str) -> None:
+    with pytest.raises(ValueError, match="KNOTLORE_GRAPH_OVERVIEW_NODES"):
+        create_app(
+            db_path=":memory:",
+            configs_dir=str(tmp_path / "configs"),
+            env={"KNOTLORE_PLUGIN_DIRS": "", "KNOTLORE_GRAPH_OVERVIEW_NODES": value},
+        )
+
+
+def test_an_overview_limit_below_one_is_rejected(client: TestClient, graph: FakeGraphStore) -> None:
+    assert client.get("/api/graph/overview", params={"limit": 0}).status_code == 422
+    assert graph.overview_limits == []
+
+
+def test_an_unreachable_graph_has_no_overview(
+    client: TestClient, graph: FakeGraphStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def down(*args: object) -> None:
+        raise GraphUnavailableError("Neo4j is unreachable")
+
+    monkeypatch.setattr(graph, "overview", down)
+
+    assert client.get("/api/graph/overview").status_code == 503
 
 
 def test_an_unreachable_graph_is_reported_as_unavailable(
