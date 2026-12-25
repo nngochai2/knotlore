@@ -23,13 +23,22 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.db.neo4j_client import UNAVAILABLE_ERRORS, graph_address
-from app.jobs.store import CorrectionStore, HashStore, InstanceStore, SourceKeyStore, connect, now_iso
+from app.jobs.store import (
+    CorrectionStore,
+    HashStore,
+    InstanceStore,
+    SourceKeyStore,
+    SplitPlan,
+    connect,
+    now_iso,
+)
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
-from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.sinks.base import GRAPH_SINKS, SinkAdapter
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.source_keys import GraphLookupError, SplitPendingError
 from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
+from app.pipeline.sources.ids import canonical_path
 from app.split_ids import SplitError, apply_split, collisions, preview_split
 
 
@@ -74,14 +83,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _print_run_again(instances: InstanceStore, plan: SplitPlan) -> None:
+    # Also any Instance of the moving folder created while a split was unfinished.
+    moving = canonical_path(plan.source_path)
+    instance_ids = plan.reingest + [
+        i.id
+        for i in instances.list_instances()
+        if i.id not in plan.reingest
+        and i.source_type == plan.source_type
+        and canonical_path(i.source_path) == moving
+        and GRAPH_SINKS.intersection(i.sinks)
+    ]
+    print("Run each of these Instances again:")
+    for instance_id in instance_ids:
+        instance = instances.get_instance(instance_id)
+        if instance is None:
+            print(f"  {instance_id}  (deleted since)")
+        else:
+            print(f"  {instance_id}  {instance.name} ({instance.source_path})")
+
+
 def run_split_ids(args: argparse.Namespace) -> int:
     # `connect` would create a missing file, and report nothing to split in it.
     if not Path(args.db).is_file():
         print(f"No database at {args.db!r}", file=sys.stderr)
         return 1
-    keys = SourceKeyStore(connect(args.db))
+    conn = connect(args.db)
     try:
-        return _split_ids(args, keys, Neo4jSink())
+        return _split_ids(args, SourceKeyStore(conn), InstanceStore(conn), Neo4jSink())
     except SplitError as exc:
         print(exc, file=sys.stderr)
     except UNAVAILABLE_ERRORS as exc:
@@ -89,7 +118,9 @@ def run_split_ids(args: argparse.Namespace) -> int:
     return 1
 
 
-def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink) -> int:
+def _split_ids(
+    args: argparse.Namespace, keys: SourceKeyStore, instances: InstanceStore, graph: Neo4jSink
+) -> int:
     pending = keys.pending_split()
 
     if args.apply and keys.has_running_job():
@@ -109,6 +140,7 @@ def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink)
             return 1
         apply_split(keys, graph, pending)
         print("Finished the split.")
+        _print_run_again(instances, pending)
         return 0
 
     if args.instance is None:
@@ -147,7 +179,8 @@ def _split_ids(args: argparse.Namespace, keys: SourceKeyStore, graph: Neo4jSink)
         print("Nothing has been changed. Stop the server and add --apply to do it.")
         return 0
     apply_split(keys, graph, plan)
-    print("Done. Run each of these Instances again.")
+    print("Done.")
+    _print_run_again(instances, plan)
     return 0
 
 

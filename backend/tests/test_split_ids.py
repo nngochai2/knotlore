@@ -580,3 +580,54 @@ def test_recreating_an_incomplete_folder_does_not_get_round_it(
 
     assert "again" in capsys.readouterr().err
     assert (_graph(), _records(app)) == before
+
+
+# ── saying what to run again ────────────────────────────────────────────
+
+
+def _listed(app: _App, instance_id: str) -> str:
+    return f"{instance_id}  {instance_id} ({app.tmp_path / instance_id})"
+
+
+def test_after_apply_it_names_each_instance_to_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+
+    assert app.split("--instance", "two", "--apply") == 0
+
+    after = capsys.readouterr().out.split("Run each of these Instances again:")[1]
+    assert _listed(app, "one") in after and _listed(app, "two") in after
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_finishing_a_split_names_them_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], deleted: bool
+) -> None:
+    app = _colliding(tmp_path)
+    _stopped_part_way(app)
+    if deleted:
+        app.instances.delete_instance("two")
+    capsys.readouterr()
+
+    assert app.split("--apply") == 0
+
+    after = capsys.readouterr().out.split("Run each of these Instances again:")[1]
+    assert _listed(app, "one") in after
+    assert (_listed(app, "two") in after) is not deleted
+    assert ("two  (deleted since)" in after) is deleted
+
+
+def test_finishing_names_an_instance_recreated_meanwhile(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = _colliding(tmp_path)
+    _stopped_part_way(app)
+    app.instances.delete_instance("two")
+    app.instances.create_instance("again", "again", "obsidian", str(tmp_path / "two"), ["neo4j"], now_iso())
+    capsys.readouterr()
+
+    assert app.split("--apply") == 0
+
+    after = capsys.readouterr().out.split("Run each of these Instances again:")[1]
+    assert f"again  again ({tmp_path / 'two'})" in after

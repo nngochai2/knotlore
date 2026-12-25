@@ -41,3 +41,6 @@ An Obsidian or docx Instance stores a **source key** that is part of its documen
 
 - Ids now depend on the Instance. Nodes and edges are still not tagged with an `instance_id`, and the graph is not partitioned.
 - Deleting an instance still never touches the graph, but its key is remembered for `(source type, path)`, so recreating it gives the same ids.
+
+## Amendment (2026-12-25, #125)
+For folder sources (Obsidian, docx), the source path in an Instance's identity is the folder it names, not the text typed, so two spellings of one folder are one path (symlinks are not resolved, and cli.py matches a stored relative path only as typed). Instances already stored under two spellings are left as they are.

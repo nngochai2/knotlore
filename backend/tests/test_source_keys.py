@@ -321,7 +321,13 @@ def test_one_folder_spelled_two_ways_has_one_key(
     _vault(tmp_path / "v", NOTES)
     monkeypatch.chdir(tmp_path)
     app.add("relative", "v")
-    app.add("absolute", tmp_path / "v")
+    # A second spelling is refused now; earlier versions stored such pairs.
+    app.conn.execute(
+        "INSERT INTO instances (id, name, source_type, source_path, sinks, created_at, updated_at) "
+        "VALUES ('absolute', 'absolute', 'obsidian', ?, '[\"neo4j\"]', 't', 't')",
+        (str(tmp_path / "v"),),
+    )
+    app.conn.commit()
 
     app.run("relative")
     app.run("absolute")
