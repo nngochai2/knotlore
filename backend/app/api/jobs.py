@@ -1,6 +1,6 @@
 """The Jobs API router (spec §8): the FastAPI surface over `JobRunner`.
 
-    POST   /jobs              {instance_id, config_id} -> {job_id}
+    POST   /jobs              {instance_id, config_id, allow_empty_source?} -> {job_id}
     GET    /jobs               -> paginated job history; ?instance_id= filters to one instance
     GET    /jobs/{id}          -> status, progress %, per-doc results
     POST   /jobs/{id}/cancel
@@ -30,13 +30,16 @@ from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
 from app.configs.store import ConfigsStore, InvalidConfigIdError
 from app.jobs.runner import JobRunner
-from app.jobs.store import JobRow, JobStatusValue
+from app.jobs.store import JobErrorCode, JobRow, JobStatusValue
 from app.pipeline.types import DocOutcome
 
 
 class CreateJobRequest(BaseModel):
     instance_id: str
     config_id: str
+    # Run even if the source has no documents, removing every one the
+    # Instance recorded (#139). Without it such a run fails, removing nothing.
+    allow_empty_source: bool = False
 
 
 class CreateJobResponse(ResponseModel):
@@ -68,6 +71,8 @@ class JobOut(ResponseModel):
     doc_statuses: list[DocStatusOut]
     orphans: list[OrphanFlagOut]
     error: str | None
+    # Set for the failures the UI offers a way on from (#139).
+    error_code: JobErrorCode | None
     created_at: str
     updated_at: str
 
@@ -103,6 +108,7 @@ def _to_job_out(row: JobRow) -> JobOut:
         ],
         orphans=[OrphanFlagOut(edge_id=o.edge_id, reason=o.reason) for o in orphans],
         error=row.error,
+        error_code=row.error_code,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -132,6 +138,7 @@ def create_jobs_router(runner: JobRunner, configs: ConfigsStore) -> APIRouter:
             sink_types=instance.sinks,
             config_id=payload.config_id,
             config_path=str(config_path),
+            allow_empty_source=payload.allow_empty_source,
         )
         return CreateJobResponse(job_id=job_id)
 

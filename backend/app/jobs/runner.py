@@ -29,6 +29,7 @@ from app.jobs.store import (
     CorrectionStore,
     HashStore,
     InstanceStore,
+    JobErrorCode,
     JobStatusValue,
     JobStore,
     SourceKeyStore,
@@ -37,8 +38,9 @@ from app.jobs.store import (
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
-from app.pipeline.sources.base import SourceAdapter
+from app.pipeline.sources.base import EmptySourceError, SourceAdapter, SourceNotFoundError
 from app.pipeline.types import ExtractionVersion
+from app.runtime import DockerRuntime
 
 
 class JobRunner:
@@ -48,8 +50,12 @@ class JobRunner:
         sources: dict[str, tuple[type, Callable[[str], Any]]] = SOURCES,
         sinks: dict[str, Callable[[], SinkAdapter]] = SINKS,
         extraction_version: dict[str, Callable[[Any], ExtractionVersion | None]] = EXTRACTION_VERSION,
+        docker: DockerRuntime | None = None,
     ) -> None:
+        """`docker` is set when the backend runs in Docker, so a job whose
+        folder is missing or empty can say what the container sees (#139)."""
         self.store = JobStore(conn)
+        self.docker = docker
         # Same conn as `self.store`, exposed here so callers (the Jobs API,
         # tests) that already hold a `JobRunner` don't need a second wiring
         # path to reach the instance catalog (ADR-0025).
@@ -80,6 +86,7 @@ class JobRunner:
         sink_types: list[str],
         config_id: str,
         config_path: str | None = None,
+        allow_empty_source: bool = False,
     ) -> str:
         """Create the job row and fire its run in the background. Returns
         immediately with the new `job_id` — callers observe progress via
@@ -94,7 +101,10 @@ class JobRunner:
         `config_path` is the file the source's loader reads; it defaults to
         `config_id` itself. The Jobs API resolves a config id to its file
         through `ConfigsStore` and passes both, so the job row keeps the
-        id the UI knows."""
+        id the UI knows.
+
+        `allow_empty_source` lets a run that finds no documents remove every
+        one the Instance has recorded (#139); without it, such a run fails."""
         job_id = uuid.uuid4().hex
         self.store.create_job(
             job_id, instance_id, source_type, source_path, sink_types, config_id, now_iso()
@@ -112,6 +122,7 @@ class JobRunner:
                 sink_types,
                 config_path or config_id,
                 cancel_event,
+                allow_empty_source,
             )
         )
         self._tasks[job_id] = task
@@ -144,6 +155,7 @@ class JobRunner:
         sink_types: list[str],
         config_path: str,
         cancel_event: threading.Event,
+        allow_empty_source: bool = False,
     ) -> None:
         try:
             self.store.mark_running(job_id, now_iso())
@@ -176,9 +188,22 @@ class JobRunner:
                 tombstones=self._corrections.tombstoned_edges,
                 instance_id=instance_id,
                 keys=self._keys,
+                allow_empty_source=allow_empty_source,
             )
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())
+        except (SourceNotFoundError, EmptySourceError) as exc:
+            # A way on for the UI: Change folder, or confirm the folder is empty.
+            code: JobErrorCode = "source_not_found" if isinstance(exc, SourceNotFoundError) else "empty_source"
+            message = str(exc)
+            if self.docker is not None:
+                hint = (
+                    self.docker.missing_folder_hint()
+                    if code == "source_not_found"
+                    else self.docker.empty_folder_hint()
+                )
+                message = f"{message} {hint}"
+            self.store.fail_job(job_id, message, now_iso(), error_code=code)
         except Exception as exc:
             # Anything raised outside Pipeline.run's own per-doc try/except
             # (unknown source_type/sink, an unreadable config file, ...) —

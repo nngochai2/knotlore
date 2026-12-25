@@ -28,7 +28,7 @@ from typing import Any, Callable
 from app.jobs.store import HashStore, SourceKeyStore
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.source_keys import source_key_for
-from app.pipeline.sources.base import KeyedSource, SourceAdapter
+from app.pipeline.sources.base import EmptySourceError, KeyedSource, SourceAdapter
 from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult, SourceDoc
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
@@ -63,6 +63,7 @@ class Pipeline:
         tombstones: Tombstones | None = None,
         instance_id: str | None = None,
         keys: SourceKeyStore | None = None,
+        allow_empty_source: bool = False,
     ) -> JobResult:
         """`instance_id` names the Instance whose hash rows this run reads and
         writes, and is required with a `store`: only that Instance's own
@@ -96,6 +97,11 @@ class Pipeline:
         document's content or the configured model/prompt_version changes
         again, forcing a retry instead of silently treating the degraded
         run as "successfully extracted at the current version" forever.
+
+        A run that discovers no documents where the Instance has some recorded
+        raises `EmptySourceError` and removes nothing, unless
+        `allow_empty_source` says the source really is empty now (ADR-0008,
+        #139): an empty folder can be a Docker mount whose host folder is gone.
         """
         if store is not None and instance_id is None:
             raise ValueError("a run with a store needs the instance_id its hash rows belong to")
@@ -115,6 +121,12 @@ class Pipeline:
         if store is not None and instance_id is not None:
             discovered_ids = {doc.doc_id for doc in docs}
             previously_seen = store.doc_ids_for_instance(instance_id)
+            if not docs and previously_seen and not allow_empty_source:
+                raise EmptySourceError(
+                    f"Found no documents in '{source_path}', but this instance has "
+                    f"{len(previously_seen)} recorded. Nothing was removed. If the source is "
+                    "really empty now, run it again and confirm that they should be removed."
+                )
             awaiting = store.doc_ids_awaiting_links(instance_id)
             for doc_id in sorted(previously_seen - discovered_ids):
                 if should_cancel is not None and should_cancel():

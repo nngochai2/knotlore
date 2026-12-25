@@ -50,3 +50,13 @@ class KeyedSource(SourceAdapter, Protocol):
 class SourceUnavailableError(Exception):
     """`discover` couldn't see everything it was asked to. It must not return a
     partial list: the pipeline treats a missing document as removed (#122)."""
+
+
+class SourceNotFoundError(SourceUnavailableError):
+    """The source folder itself doesn't exist."""
+
+
+class EmptySourceError(SourceUnavailableError):
+    """A run found no documents where its Instance has some recorded, and
+    wasn't told that's expected (#139). An empty folder can be a Docker mount
+    whose host folder is gone, so nothing is removed."""
