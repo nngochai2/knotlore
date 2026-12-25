@@ -1,99 +1,66 @@
-import cytoscape from "cytoscape";
-import { describe, expect, it } from "vitest";
+/** Dark mode (#140): Cytoscape draws on a canvas, so it can't follow the
+ * theme variables by itself when the device changes scheme. */
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { edgeNameShown, graphStyle, syncEdgeNames } from "@/lib/graph-style";
+import { graphStyle, onColorSchemeChange } from "@/lib/graph-style";
 
-function drawn() {
-  const cy = cytoscape({
-    headless: true,
-    styleEnabled: true,
-    elements: [
-      { group: "nodes", data: { id: "a" } },
-      { group: "nodes", data: { id: "b" } },
-      { group: "nodes", data: { id: "c" } },
-      { group: "nodes", data: { id: "d" } },
-      { group: "edges", data: { id: "ab", source: "a", target: "b", label: "LINKS_TO" } },
-      { group: "edges", data: { id: "bc", source: "b", target: "c", label: "LINKS_TO" } },
-      { group: "edges", data: { id: "cd", source: "c", target: "d", label: "LINKS_TO" } },
-    ],
-    style: graphStyle(() => "#000"),
-  });
-  const labelOf = (id: string): string => cy.getElementById(id).style("label") as string;
-  return { cy, labelOf };
+type Listener = () => void;
+
+function fakeMatchMedia() {
+  const listeners = new Set<Listener>();
+  const query = {
+    addEventListener: (_: "change", listener: Listener) => listeners.add(listener),
+    removeEventListener: (_: "change", listener: Listener) => listeners.delete(listener),
+  };
+  const matchMedia = vi.fn((_: string) => query);
+  vi.stubGlobal("matchMedia", matchMedia);
+  return { matchMedia, listeners, flip: () => listeners.forEach((listener) => listener()) };
 }
 
-describe("edgeNameShown", () => {
-  it("shows every name while names are on", () => {
-    expect(edgeNameShown({ showNames: true, chosen: false })).toBe(true);
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("onColorSchemeChange", () => {
+  it("calls back when the device switches between light and dark", () => {
+    const media = fakeMatchMedia();
+    const redraw = vi.fn();
+    onColorSchemeChange(redraw);
+    expect(media.matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
+    media.flip();
+    expect(redraw).toHaveBeenCalledOnce();
   });
 
-  it("hides a name while names are off", () => {
-    expect(edgeNameShown({ showNames: false, chosen: false })).toBe(false);
+  it("stops listening once cleaned up", () => {
+    const media = fakeMatchMedia();
+    const redraw = vi.fn();
+    const stop = onColorSchemeChange(redraw);
+    stop();
+    media.flip();
+    expect(redraw).not.toHaveBeenCalled();
+    expect(media.listeners.size).toBe(0);
   });
 
-  it("still shows the name of a chosen edge while names are off", () => {
-    expect(edgeNameShown({ showNames: false, chosen: true })).toBe(true);
+  it("does nothing where matchMedia is missing", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    expect(() => onColorSchemeChange(vi.fn())()).not.toThrow();
   });
 });
 
-describe("syncEdgeNames", () => {
-  it("shows every edge's name when names are on", () => {
-    const { cy, labelOf } = drawn();
-
-    syncEdgeNames(cy, true);
-
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["LINKS_TO", "LINKS_TO", "LINKS_TO"]);
-  });
-
-  it("hides every edge's name when names are off, and leaves node names", () => {
-    const { cy, labelOf } = drawn();
-    cy.getElementById("a").data("label", "Alpha");
-
-    syncEdgeNames(cy, false);
-
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["", "", ""]);
-    expect(labelOf("a")).toBe("Alpha");
-  });
-
-  it("shows the selected edge's name while names are off", () => {
-    const { cy, labelOf } = drawn();
-    cy.getElementById("bc").addClass("chosen");
-
-    syncEdgeNames(cy, false);
-
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["", "LINKS_TO", ""]);
-  });
-
-  it("shows the names of the edges of a selected node while names are off", () => {
-    const { cy, labelOf } = drawn();
-    cy.getElementById("b").addClass("chosen");
-
-    syncEdgeNames(cy, false);
-
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["LINKS_TO", "LINKS_TO", ""]);
-  });
-
-  it("follows a selection that changes, and a toggle back on", () => {
-    const { cy, labelOf } = drawn();
-    syncEdgeNames(cy, false);
-    cy.getElementById("d").addClass("chosen");
-    syncEdgeNames(cy, false);
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["", "", "LINKS_TO"]);
-
-    cy.getElementById("d").removeClass("chosen");
-    syncEdgeNames(cy, false);
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["", "", ""]);
-
-    syncEdgeNames(cy, true);
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["LINKS_TO", "LINKS_TO", "LINKS_TO"]);
-  });
-
-  it("treats Cytoscape's own selection, as the Rules preview uses, as chosen", () => {
-    const { cy, labelOf } = drawn();
-    cy.getElementById("ab").select();
-
-    syncEdgeNames(cy, false);
-
-    expect(["ab", "bc", "cd"].map((id) => labelOf(id))).toEqual(["LINKS_TO", "", ""]);
+describe("graphStyle", () => {
+  it("takes every colour from the theme, none fixed", () => {
+    const names: string[] = [];
+    const style = graphStyle((name) => {
+      names.push(name);
+      return `theme(${name})`;
+    });
+    const colours = style.flatMap((block) =>
+      Object.entries(("style" in block ? block.style : {}) as Record<string, unknown>)
+        .filter(([key]) => key === "color" || key.endsWith("-color"))
+        .map(([, value]) => value),
+    );
+    expect(colours.length).toBeGreaterThan(0);
+    for (const colour of colours) expect(colour).toMatch(/^theme\(--[\w-]+\)$/);
+    expect(names).toEqual(expect.arrayContaining(["--ink", "--ink-muted", "--surface"]));
   });
 });
