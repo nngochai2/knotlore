@@ -1,0 +1,4 @@
+# Your folders for the Docker quickstart (KNOTLORE_SOURCES, #139): the
+# backend sees this folder read-only at /sources. Nothing in it is committed.
+*
+!.gitignore

@@ -192,6 +192,11 @@
       },
       "CreateJobRequest": {
         "properties": {
+          "allow_empty_source": {
+            "default": false,
+            "title": "Allow Empty Source",
+            "type": "boolean"
+          },
           "config_id": {
             "title": "Config Id",
             "type": "string"
@@ -426,6 +431,55 @@
           "label"
         ],
         "title": "DocStatusOut",
+        "type": "object"
+      },
+      "DockerOut": {
+        "properties": {
+          "sample_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Path"
+          },
+          "sources_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources Host"
+          },
+          "sources_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources Path"
+          },
+          "sources_setting": {
+            "title": "Sources Setting",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sources_path",
+          "sources_host",
+          "sources_setting",
+          "sample_path"
+        ],
+        "title": "DockerOut",
         "type": "object"
       },
       "EntityOut": {
@@ -849,6 +903,21 @@
             ],
             "title": "Error"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "source_not_found",
+                  "empty_source"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -911,6 +980,7 @@
           "doc_statuses",
           "orphans",
           "error",
+          "error_code",
           "created_at",
           "updated_at"
         ],
@@ -1520,6 +1590,25 @@
           "type"
         ],
         "title": "RetypeRelationshipRequest",
+        "type": "object"
+      },
+      "RuntimeOut": {
+        "properties": {
+          "docker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DockerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "docker"
+        ],
+        "title": "RuntimeOut",
         "type": "object"
       },
       "SamplesOut": {
@@ -2955,6 +3044,27 @@
         "summary": "Stop Plugin",
         "tags": [
           "plugins"
+        ]
+      }
+    },
+    "/api/runtime": {
+      "get": {
+        "operationId": "runtime_api_runtime_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Runtime",
+        "tags": [
+          "runtime"
         ]
       }
     }

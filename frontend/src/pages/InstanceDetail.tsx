@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
 import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
@@ -37,7 +37,9 @@ export function InstanceDetail() {
 
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
-  const [folderOpen, setFolderOpen] = React.useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A failed run's "Change folder" links here with ?change_folder=1 (#139).
+  const [folderOpen, setFolderOpen] = React.useState(() => searchParams.get("change_folder") === "1");
 
   const instanceQuery = useQuery({
     queryKey: ["instance", instanceId],
@@ -192,7 +194,15 @@ export function InstanceDetail() {
         )}
       </div>
 
-      {folderOpen && <ChangeFolderDialog instance={instance} onClose={() => setFolderOpen(false)} />}
+      {folderOpen && hasFolderPath(instance.source_type) && (
+        <ChangeFolderDialog
+          instance={instance}
+          onClose={() => {
+            setFolderOpen(false);
+            if (searchParams.has("change_folder")) setSearchParams({}, { replace: true });
+          }}
+        />
+      )}
 
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent>

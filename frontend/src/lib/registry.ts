@@ -1,3 +1,5 @@
+import type { DockerRuntime } from "@/api/runtime";
+
 /** Source/sink display labels, shared by Ingest and Instances — mirrors
  * the backend's registered source_types (app/pipeline/registry.py's
  * SOURCES) and sink_types (SINKS, minus the test-only "dryrun"). Only
@@ -33,13 +35,36 @@ export function sourceLabel(sourceType: string): string {
   return SOURCE_TYPES.find((s) => s.value === sourceType)?.label ?? sourceType;
 }
 
-export function sourcePathPlaceholder(sourceType: string): string {
+/** Where the Docker backend can read folders (GET /runtime, #139), or null
+ * outside Docker. */
+type Docker = Pick<DockerRuntime, "sources_path" | "sources_host" | "sources_setting" | "sample_path"> | null;
+
+/** Mirrors the backend's FOLDER_SOURCES (app/pipeline/registry.py). */
+const FOLDER_PLACEHOLDERS: Record<string, string> = { docx: "my-specs", obsidian: "my-vault" };
+const SAMPLE_FOLDERS: Record<string, string> = { docx: "sample_specs", obsidian: "vault" };
+
+export function sourcePathPlaceholder(sourceType: string, docker: Docker = null): string {
+  const folder = FOLDER_PLACEHOLDERS[sourceType];
+  if (docker?.sources_path && folder) return `${docker.sources_path}/${folder}`;
   return SOURCE_TYPES.find((s) => s.value === sourceType)?.pathPlaceholder ?? "/path/to/vault-or-folder";
 }
 
 /** The line under the Path field (#77): the backend reads the path, not the
- * browser, so it names the machine the path is resolved on. */
-export function sourcePathHint(sourceType: string): string {
+ * browser, so it names the machine the path is resolved on. In Docker it
+ * says where on the host to put a folder and how to enter it (#139). */
+export function sourcePathHint(sourceType: string, docker: Docker = null): string {
+  const sample = SAMPLE_FOLDERS[sourceType];
+  if (docker && sample) {
+    const sampleAt = docker.sample_path ? ` The sample is at ${docker.sample_path}/${sample}.` : "";
+    if (!docker.sources_path) {
+      return `Knotlore runs in Docker and sees only its own volumes: mount the folder into the backend container.${sampleAt}`;
+    }
+    const host = docker.sources_host ? ` (now ${docker.sources_host})` : "";
+    return (
+      `Knotlore runs in Docker: put the folder under ${docker.sources_setting} on the host${host} ` +
+      `and enter it as ${docker.sources_path}/<name>.${sampleAt}`
+    );
+  }
   const example = SOURCE_TYPES.find((s) => s.value === sourceType)?.pathExample;
   return ["Resolved on the machine running Knotlore.", example].filter(Boolean).join(" ");
 }
