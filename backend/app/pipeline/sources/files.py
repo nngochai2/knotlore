@@ -13,11 +13,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
-from app.pipeline.sources.base import SourceUnavailableError
+from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
+
+
+def _message(path: object, reason: str) -> str:
+    return f"Can't read the source folder: '{path}' {reason}. Nothing was removed."
 
 
 def _unavailable(path: object, reason: str) -> SourceUnavailableError:
-    return SourceUnavailableError(f"Can't read the source folder: '{path}' {reason}. Nothing was removed.")
+    return SourceUnavailableError(_message(path, reason))
 
 
 def find_files(
@@ -33,6 +37,8 @@ def find_files(
 
     try:
         mode = base.stat().st_mode
+    except FileNotFoundError as error:
+        raise SourceNotFoundError(_message(error.filename, f"({error.strerror})")) from error
     except OSError as error:
         fail(error)
     if not stat.S_ISDIR(mode):

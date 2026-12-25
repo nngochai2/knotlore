@@ -3,6 +3,7 @@ import pytest
 
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
+from app.pipeline.sources.base import EmptySourceError
 from app.pipeline.types import (
     DeleteReport,
     ExtractionResult,
@@ -285,6 +286,26 @@ def test_run_with_a_store_needs_the_instance_its_hash_rows_belong_to(store):
         )
 
 
+def test_a_run_that_finds_no_documents_removes_none_unless_told(store):
+    """An empty folder can be a Docker mount whose host folder is gone (#139)."""
+    store.set_hash("fake", "gone", "old-hash", "t0")
+    sink = RecordingSink()
+
+    with pytest.raises(EmptySourceError, match="Nothing was removed"):
+        Pipeline().run(
+            source=ScriptedSource([]),
+            source_path="./vault",
+            sinks=[sink],
+            config=None,
+            progress=lambda doc_id, fraction: None,
+            store=store,
+            instance_id="fake",
+        )
+
+    assert sink.deletes == []
+    assert store.get_hash("fake", "gone") == "old-hash"
+
+
 def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as_removed(store):
     store.set_hash("fake", "gone", "old-hash", "t0")
     source = ScriptedSource([])  # "gone" is no longer discovered
@@ -298,6 +319,7 @@ def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as
         progress=lambda doc_id, fraction: None,
         store=store,
         instance_id="fake",
+        allow_empty_source=True,  # every document is gone (#139)
     )
 
     assert [s.outcome for s in result.doc_statuses] == ["removed"]
@@ -318,6 +340,7 @@ def test_run_with_a_store_removal_cleanup_runs_against_every_sink(store):
         progress=lambda doc_id, fraction: None,
         store=store,
         instance_id="fake",
+        allow_empty_source=True,  # every document is gone (#139)
     )
 
     assert sink1.deletes == ["gone"]
@@ -377,6 +400,7 @@ def test_run_with_a_store_collects_orphan_flags_raised_by_doc_removal(store):
         progress=lambda doc_id, fraction: None,
         store=store,
         instance_id="fake",
+        allow_empty_source=True,  # every document is gone (#139)
     )
 
     assert result.orphans == [orphan]
@@ -716,6 +740,7 @@ def test_run_with_a_store_honors_should_cancel_before_removal_cleanup(store):
         progress=lambda doc_id, fraction: None,
         store=store,
         instance_id="fake",
+        allow_empty_source=True,  # every document is gone (#139)
         should_cancel=lambda: True,
     )
 
@@ -779,6 +804,7 @@ def _run(docs: list[SourceDoc], store: HashStore) -> list[tuple[str, str, str | 
         progress=lambda doc_id, fraction: None,
         store=store,
         instance_id="fake",
+        allow_empty_source=not docs,  # every document is gone (#139)
     )
     return [(s.doc_id, s.outcome, s.label) for s in result.doc_statuses]
 

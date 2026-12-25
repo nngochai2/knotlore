@@ -10,8 +10,15 @@ export type JobListResponse = Schemas["JobListResponse"];
 
 const byId = (jobId: string) => ({ params: { path: { job_id: jobId } } });
 
-export function createJob(payload: Schemas["CreateJobRequest"]) {
-  return unwrap(api.POST("/api/jobs", { body: payload }));
+type CreateJobRequest = Schemas["CreateJobRequest"];
+
+/** `allow_empty_source` defaults to false on the server (#139), and the
+ * generated type makes a defaulted field required, so it's optional here. */
+export function createJob({
+  allow_empty_source = false,
+  ...payload
+}: Omit<CreateJobRequest, "allow_empty_source"> & Partial<Pick<CreateJobRequest, "allow_empty_source">>) {
+  return unwrap(api.POST("/api/jobs", { body: { ...payload, allow_empty_source } }));
 }
 
 export function getJob(jobId: string) {

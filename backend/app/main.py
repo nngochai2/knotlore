@@ -32,6 +32,7 @@ from app.api.instances import create_instances_router
 from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
 from app.api.preview import create_preview_router
+from app.api.runtime import create_runtime_router
 from app.configs.store import ConfigsStore
 from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
@@ -44,6 +45,7 @@ from app.plugins.store import PluginStore
 from app.plugins.supervisor import HealthProber, Launcher, SubprocessLauncher, Supervisor
 from app.pipeline.registry import SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+from app.runtime import docker_runtime
 from app.sample import DEFAULT_SAMPLE_ROOT
 from app.sample import seed_sample as seed_sample_project
 
@@ -116,7 +118,8 @@ def create_app(
         seed_sample = env.get("KNOTLORE_SEED_SAMPLE") == "1"
     sample_root = Path(sample_dir or env.get("KNOTLORE_SAMPLE_DIR") or DEFAULT_SAMPLE_ROOT)
     conn = connect(db_path)
-    runner = JobRunner(conn, sources=sources, sinks=sinks)
+    docker = docker_runtime(env)
+    runner = JobRunner(conn, sources=sources, sinks=sinks, docker=docker)
     configs_store = ConfigsStore(configs_dir)
 
     manifests, manifest_errors = discover_manifests(
@@ -156,6 +159,7 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(create_runtime_router(docker), prefix=API_PREFIX)
     app.include_router(create_jobs_router(runner, configs_store), prefix=API_PREFIX)
     app.include_router(create_instances_router(runner), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)

@@ -1,5 +1,5 @@
 import type { Instance } from "@/api/instances";
-import type { DocStatus, JobStatus } from "@/api/jobs";
+import type { DocStatus, Job, JobStatus } from "@/api/jobs";
 
 /** Shared pill styling for a job's status, used by the Instances list
  * (its last run's status) and an instance's job-history table. */
@@ -61,4 +61,13 @@ export function jobBadge(status: JobStatus, outcomes: OutcomeCounts | null = nul
   if (tone === "failed") return { text: "all failed", style: STATUS_STYLES.failed };
   if (tone === "partial") return { text: "some failed", style: "bg-[var(--warn-soft)] text-[var(--warn)]" };
   return { text: status, style: STATUS_STYLES[status] };
+}
+
+/** What a failed job's page offers next (#139): Change folder when the folder
+ * wasn't found, or a confirmed run when it was found empty. */
+export function failedJobWayOn(job: Pick<Job, "status" | "error_code">): "change_folder" | "confirm_empty" | null {
+  if (job.status !== "failed") return null;
+  if (job.error_code === "source_not_found") return "change_folder";
+  if (job.error_code === "empty_source") return "confirm_empty";
+  return null;
 }

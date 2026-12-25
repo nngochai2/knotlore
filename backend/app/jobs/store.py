@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     progress REAL NOT NULL DEFAULT 0.0,
     result TEXT,
     error TEXT,
+    error_code TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -131,7 +132,28 @@ def connect(db_path: str) -> sqlite3.Connection:
     _drop_hashes_without_instance(conn)
     conn.executescript(_SCHEMA)
     _add_source_keys(conn)
+    _add_job_error_codes(conn)
     return conn
+
+
+def _add_job_error_codes(conn: sqlite3.Connection) -> None:
+    """Upgrades a database from before `jobs.error_code` (#139). Earlier
+    failures have none."""
+
+    def has_column() -> bool:
+        return any(row[1] == "error_code" for row in conn.execute("PRAGMA table_info(jobs)"))
+
+    if has_column():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # `cli.py` may have upgraded it while this waited for the database.
+        if not has_column():
+            conn.execute("ALTER TABLE jobs ADD COLUMN error_code TEXT")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def _add_source_keys(conn: sqlite3.Connection) -> None:
@@ -480,11 +502,7 @@ class InstanceStore:
         with _LOCK:
             twin = self._at_same_folder(source_type, source_path, sinks_json, resolve_stored=resolve_stored)
             if twin is not None:
-                raise DuplicateInstanceError(
-                    f"An instance for {source_type!r} at {source_path!r} with "
-                    f"sinks {sorted(sinks)!r} already exists",
-                    twin,
-                )
+                raise self._duplicate(source_type, source_path, sinks, twin)
             try:
                 with self._conn:
                     self._conn.execute(
@@ -499,12 +517,26 @@ class InstanceStore:
                         "SELECT id FROM instances WHERE source_type = ? AND source_path = ? AND sinks = ?",
                         (source_type, source_path, sinks_json),
                     ).fetchone()
-                    raise DuplicateInstanceError(
-                        f"An instance for {source_type!r} at {source_path!r} with "
-                        f"sinks {sorted(sinks)!r} already exists",
-                        existing[0] if existing else None,
+                    raise self._duplicate(
+                        source_type, source_path, sinks, existing[0] if existing else None
                     ) from exc
                 raise
+
+    def _duplicate(
+        self, source_type: str, source_path: str, sinks: list[str], twin: str | None
+    ) -> DuplicateInstanceError:
+        """Names the Instance that has the folder, and how to point it at another
+        one, since a failed first run leaves it behind (#139). Called with the
+        lock held."""
+        message = f"An instance for {source_type!r} at {source_path!r} with sinks {sorted(sinks)!r} already exists"
+        row = (
+            self._conn.execute("SELECT name FROM instances WHERE id = ?", (twin,)).fetchone()
+            if twin is not None
+            else None
+        )
+        if row is not None:
+            message += f": {row[0]!r}. Run it, or use Change folder on it to point it at another folder"
+        return DuplicateInstanceError(message, twin)
 
     def _at_same_folder(
         self,
@@ -951,6 +983,9 @@ class SourceKeyStore:
 
 
 JobStatusValue = Literal["pending", "running", "completed", "failed", "cancelled"]
+# Why a failed job failed, where the UI offers a way on (#139): the source
+# folder doesn't exist, or it has no documents where the Instance has some.
+JobErrorCode = Literal["source_not_found", "empty_source"]
 
 
 @dataclass(frozen=True)
@@ -971,6 +1006,7 @@ class JobRow:
     error: str | None
     created_at: str
     updated_at: str
+    error_code: JobErrorCode | None = None
 
 
 def _serialize_result(result: JobResult) -> str:
@@ -1072,15 +1108,17 @@ class JobStore:
                 (status, _serialize_result(result), updated_at, job_id),
             )
 
-    def fail_job(self, job_id: str, error: str, updated_at: str) -> None:
+    def fail_job(
+        self, job_id: str, error: str, updated_at: str, error_code: JobErrorCode | None = None
+    ) -> None:
         """Terminal write for a run that raised outside `Pipeline.run`'s own
         per-doc error handling (e.g. an unresolvable source/sink/config) —
         distinct from a per-doc "failed" `DocStatus`, which is a normal
         outcome captured in `result` via `complete_job` instead."""
         with _LOCK, self._conn:
             self._conn.execute(
-                "UPDATE jobs SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
-                (error, updated_at, job_id),
+                "UPDATE jobs SET status = 'failed', error = ?, error_code = ?, updated_at = ? WHERE id = ?",
+                (error, error_code, updated_at, job_id),
             )
 
     def fail_unfinished_jobs(self, error: str, updated_at: str) -> None:
@@ -1098,7 +1136,7 @@ class JobStore:
         with _LOCK:
             row = self._conn.execute(
                 "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
-                "progress, result, error, created_at, updated_at FROM jobs WHERE id = ?",
+                "progress, result, error, created_at, updated_at, error_code FROM jobs WHERE id = ?",
                 (job_id,),
             ).fetchone()
         return self._row_to_job(row) if row is not None else None
@@ -1117,7 +1155,7 @@ class JobStore:
             total = self._conn.execute(f"SELECT COUNT(*) FROM jobs{where}", params).fetchone()[0]
             rows = self._conn.execute(
                 "SELECT id, instance_id, source_type, source_path, sinks, config_id, status, "
-                f"progress, result, error, created_at, updated_at FROM jobs{where} "
+                f"progress, result, error, created_at, updated_at, error_code FROM jobs{where} "
                 "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
                 (*params, limit, offset),
             ).fetchall()
@@ -1138,6 +1176,7 @@ class JobStore:
             error,
             created_at,
             updated_at,
+            error_code,
         ) = row
         assert isinstance(job_id, str)
         assert isinstance(instance_id, str)
@@ -1151,6 +1190,7 @@ class JobStore:
         assert error is None or isinstance(error, str)
         assert isinstance(created_at, str)
         assert isinstance(updated_at, str)
+        assert error_code is None or error_code in ("source_not_found", "empty_source")
         return JobRow(
             id=job_id,
             instance_id=instance_id,
@@ -1164,4 +1204,5 @@ class JobStore:
             error=error,
             created_at=created_at,
             updated_at=updated_at,
+            error_code=error_code,
         )

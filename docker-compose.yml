@@ -8,6 +8,10 @@
 # NO AUTHENTICATION: run it only on a trusted network (ADR-0032). Every port
 # is published on the host's loopback unless KNOTLORE_BIND says otherwise.
 # Change NEO4J_PASSWORD before setting KNOTLORE_BIND=0.0.0.0.
+#
+# YOUR FOLDERS: the backend sees one host folder, KNOTLORE_SOURCES (default
+# ./sources), read-only at /sources. Put a vault or a folder of .docx specs
+# under it and enter it in the UI as /sources/<name> (#139, ADR-0008).
 
 name: knotlore
 
@@ -54,8 +58,13 @@ services:
       KNOTLORE_GRAPH_OVERVIEW_NODES: ${KNOTLORE_GRAPH_OVERVIEW_NODES:-500}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      # Where the UI and error messages say to put folders (app/runtime.py).
+      KNOTLORE_SOURCES_DIR: /sources
+      KNOTLORE_SOURCES_HOST: ${KNOTLORE_SOURCES:-./sources}
     volumes:
       - knotlore-data:/data
+      # Docker creates the host folder if it's missing.
+      - ${KNOTLORE_SOURCES:-./sources}:/sources:ro
     depends_on:
       neo4j:
         condition: service_healthy

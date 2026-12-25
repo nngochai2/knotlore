@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { completedSummary, docLabel, jobBadge, outcomeCounts, STATUS_STYLES } from "@/lib/job-status";
+import { completedSummary, docLabel, failedJobWayOn, jobBadge, outcomeCounts, STATUS_STYLES } from "@/lib/job-status";
 
 const doc = {
   doc_id: "7047ac7c6991f752",
@@ -97,5 +97,20 @@ describe("jobBadge", () => {
     for (const status of ["pending", "running", "failed", "cancelled"] as const) {
       expect(jobBadge(status, counts({ failed: 1 }))).toEqual({ text: status, style: STATUS_STYLES[status] });
     }
+  });
+});
+
+describe("failedJobWayOn (#139)", () => {
+  it("offers Change folder when the folder wasn't found", () => {
+    expect(failedJobWayOn({ status: "failed", error_code: "source_not_found" })).toBe("change_folder");
+  });
+
+  it("offers to confirm an empty folder", () => {
+    expect(failedJobWayOn({ status: "failed", error_code: "empty_source" })).toBe("confirm_empty");
+  });
+
+  it("offers nothing for any other job", () => {
+    expect(failedJobWayOn({ status: "failed", error_code: null })).toBeNull();
+    expect(failedJobWayOn({ status: "completed", error_code: null })).toBeNull();
   });
 });

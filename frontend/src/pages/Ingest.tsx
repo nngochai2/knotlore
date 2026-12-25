@@ -5,6 +5,7 @@ import { ApiError } from "@/api/http";
 import { createInstance, duplicateInstanceId, listInstances, type Instance } from "@/api/instances";
 import { cancelJob, createJob, getJob, type DocOutcome, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
+import { runtimeQuery } from "@/api/runtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +14,8 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
-import { completedSummary, docLabel, outcomeCounts } from "@/lib/job-status";
+import { completedSummary, docLabel, failedJobWayOn, outcomeCounts } from "@/lib/job-status";
+import { hasFolderPath } from "@/lib/folder-change";
 import {
   configTitle,
   SINK_OPTIONS,
@@ -116,6 +118,7 @@ export function Ingest() {
 
   const instancesQuery = useQuery({ queryKey: ["instances"], queryFn: listInstances });
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
+  const docker = useQuery(runtimeQuery).data?.docker ?? null;
 
   const selectedInstance: Instance | undefined = instancesQuery.data?.instances.find(
     (i) => i.id === selectedInstanceId,
@@ -239,6 +242,29 @@ export function Ingest() {
     seededInstanceId.current = instanceId;
     setMode("existing");
     setSelectedInstanceId(instanceId);
+  }
+
+  // A run that found its folder empty, run again once the user confirms the
+  // folder really is empty now (#139, ADR-0008).
+  const emptyRunMutation = useMutation({
+    mutationFn: (failed: Job) =>
+      createJob({ instance_id: failed.instance_id, config_id: failed.config_id, allow_empty_source: true }),
+    onSuccess: (data) => {
+      setJobId(data.job_id);
+      queryClient.invalidateQueries({ queryKey: ["instances"] });
+    },
+    onError: () => toast({ variant: "destructive", title: "Run failed", description: "Failed to start the job." }),
+  });
+
+  async function runEmpty(failed: Job) {
+    const confirmed = await confirm({
+      title: "Remove every document from this instance?",
+      description:
+        "The folder was found empty, so the run will remove everything this instance recorded from the graph. " +
+        "Do this only if the folder really is empty now: in Docker, an empty folder can mean the host folder isn't mounted.",
+      confirmLabel: "Remove and run",
+    });
+    if (confirmed) emptyRunMutation.mutate(failed);
   }
 
   const cancelMutation = useMutation({
@@ -409,11 +435,11 @@ export function Ingest() {
                     value={draft.sourcePath}
                     onChange={(e) => setDraft((prev) => ({ ...prev, sourcePath: e.target.value }))}
                     disabled={identityLocked}
-                    placeholder={sourcePathPlaceholder(draft.sourceType)}
+                    placeholder={sourcePathPlaceholder(draft.sourceType, docker)}
                     aria-describedby="source-path-hint"
                   />
                   <p id="source-path-hint" className="mt-1 text-xs text-[var(--ink-muted)]">
-                    {sourcePathHint(draft.sourceType)}
+                    {sourcePathHint(draft.sourceType, docker)}
                   </p>
                 </div>
                 <div>
@@ -457,7 +483,8 @@ export function Ingest() {
                     <p>
                       This source and destination already belong to{" "}
                       {duplicateInstance.name ? <strong>{duplicateInstance.name}</strong> : "an existing instance"}.
-                      Run that instance instead, or change the path.
+                      Run that instance instead, or change the path. If its folder was wrong, use{" "}
+                      <strong>Change folder</strong> on it.
                     </p>
                     <div className="mt-2.5 flex gap-2.5">
                       <Button size="sm" onClick={() => switchToDuplicate(duplicateInstance.id)}>
@@ -470,6 +497,14 @@ export function Ingest() {
                       >
                         Open it
                       </Link>
+                      {hasFolderPath(draft.sourceType) && (
+                        <Link
+                          to={`/instances/${duplicateInstance.id}?change_folder=1`}
+                          className="inline-flex h-8 items-center rounded-md border border-[var(--control-border)] bg-[var(--surface)] px-3 text-xs font-medium hover:bg-[var(--hover)]"
+                        >
+                          Change folder
+                        </Link>
+                      )}
                     </div>
                   </div>
                 )}
@@ -526,7 +561,25 @@ export function Ingest() {
           </div>
 
           {job.status === "failed" && job.error && (
-            <p className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">{job.error}</p>
+            <div role="alert" className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">
+              <p>{job.error}</p>
+              {failedJobWayOn(job) === "change_folder" && (
+                <Link to={`/instances/${job.instance_id}?change_folder=1`} className="mt-1.5 inline-block underline">
+                  Change folder
+                </Link>
+              )}
+              {failedJobWayOn(job) === "confirm_empty" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  disabled={emptyRunMutation.isPending}
+                  onClick={() => void runEmpty(job)}
+                >
+                  The folder is empty: remove its documents
+                </Button>
+              )}
+            </div>
           )}
 
           {job.doc_statuses.length > 0 && (

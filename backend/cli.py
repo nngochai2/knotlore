@@ -37,7 +37,7 @@ from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
 from app.pipeline.sinks.base import GRAPH_SINKS, SinkAdapter
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.source_keys import GraphLookupError, SplitPendingError
-from app.pipeline.sources.base import SourceAdapter, SourceUnavailableError
+from app.pipeline.sources.base import EmptySourceError, SourceAdapter, SourceUnavailableError
 from app.pipeline.sources.ids import canonical_path
 from app.split_ids import SplitError, apply_split, collisions, preview_split
 
@@ -59,6 +59,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "incremental re-ingestion: unchanged docs are skipped, changed "
             "docs are cleaned up before rewriting, and docs removed from "
             "the source are cleaned up too. Omit for a one-shot full ingest."
+        ),
+    )
+    ingest.add_argument(
+        "--allow-empty-source",
+        action="store_true",
+        help=(
+            "With --db, remove every recorded document when the source has "
+            "none. Without it such a run fails and removes nothing (#139)."
         ),
     )
 
@@ -218,7 +226,11 @@ def run_ingest(
             tombstones=CorrectionStore(conn).tombstoned_edges if conn else None,
             instance_id=instance_id,
             keys=SourceKeyStore(conn) if conn else None,
+            allow_empty_source=args.allow_empty_source,
         )
+    except EmptySourceError as exc:
+        print(f"{exc} With cli.py: add --allow-empty-source.", file=sys.stderr)
+        return 1
     except (SourceUnavailableError, GraphLookupError, SplitPendingError) as exc:
         print(exc, file=sys.stderr)
         return 1
