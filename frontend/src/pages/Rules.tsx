@@ -9,7 +9,12 @@
  *
  * Edits stay in page state until Save writes the whole config. Preview
  * sends the unsaved edits, so the graph shows what the form says, not
- * what's on disk. */
+ * what's on disk.
+ *
+ * The config last open, and each config's sample, preview, open form and
+ * table drawer, are page state (#141, ADR-0045): moving to another tab and
+ * back restores them. Unsaved edits aren't kept: leaving with them asks
+ * first, and leaving discards them. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +40,7 @@ import { InspectPanel, TableDrawer } from "@/components/preview-panels";
 import { RuleForm } from "@/components/rule-form";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { configErrors } from "@/lib/form-schema";
 import { toPreviewGraph, type PreviewResult } from "@/lib/preview-graph";
@@ -49,7 +55,7 @@ import {
   type RailEntry,
 } from "@/lib/rule-rail";
 import { sampleFileExtension, sourceLabel } from "@/lib/registry";
-import { rulesPageState } from "@/lib/rules-page";
+import { leavingLosesEdits, openingConfigId, rulesPageState } from "@/lib/rules-page";
 import { cn, plural } from "@/lib/utils";
 
 export function Rules() {
@@ -58,17 +64,23 @@ export function Rules() {
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
   const configs = configsQuery.data?.configs ?? [];
 
-  // /rules opens the first config.
-  const firstConfigId = configs[0]?.id;
+  // /rules opens the config the user last had open, or the first.
+  const [lastConfigId, setLastConfigId] = usePageState<string | undefined>("rules.configId", undefined);
+  const openingId = openingConfigId(configs, lastConfigId);
   useEffect(() => {
-    if (configId === undefined && firstConfigId) navigate(`/rules/${firstConfigId}`, { replace: true });
-  }, [configId, firstConfigId, navigate]);
+    if (configId === undefined && openingId) navigate(`/rules/${openingId}`, { replace: true });
+  }, [configId, openingId, navigate]);
 
   const detailQuery = useQuery({
     queryKey: ["configs", configId],
     queryFn: () => getConfig(configId!),
     enabled: configId !== undefined,
   });
+
+  const loadedId = detailQuery.data?.id;
+  useEffect(() => {
+    if (loadedId !== undefined) setLastConfigId(loadedId);
+  }, [loadedId, setLastConfigId]);
 
   const state = rulesPageState(
     { isError: configsQuery.isError, isSuccess: configsQuery.isSuccess, count: configs.length },
@@ -124,12 +136,22 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
   const schema = saved.json_schema as JsonSchema;
 
   const [draft, setDraft] = useState<ConfigData>(saved.data);
-  const [openKey, setOpenKey] = useState<string | null>(null);
-  const [sample, setSample] = useState<Sample | null>(null);
+  // Page state, per config (#141). The draft above isn't: see the header.
+  const scope = `rules:${saved.id}`;
+  const [openKey, setOpenKey] = usePageState<string | null>(`${scope}.openKey`, null);
+  const [sample, setSample] = usePageState<Sample | null>(`${scope}.sample`, null);
   const [selection, setSelection] = useState<GraphSelection>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [showNames, setShowNames] = useState(true);
-  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [drawerOpen, setDrawerOpen] = usePageState(`${scope}.drawerOpen`, false);
+  const [showNames, setShowNames] = usePageState("rules.showNames", true);
+  // A preview with the config data it was made from. Coming back, it shows
+  // only if that is the saved config: a preview of edits that were discarded
+  // on leaving, or of a config changed since, would show what isn't there.
+  const [previewed, setPreviewed] = usePageState<{ result: PreviewResult; data: ConfigData } | null>(
+    `${scope}.preview`,
+    null,
+    { keep: (stored) => stored === null || sameConfig(stored.data, saved.data) },
+  );
+  const preview = previewed?.result ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
 
   const dirty = !sameConfig(draft, saved.data);
@@ -151,8 +173,8 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname,
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    leavingLosesEdits(dirty, currentLocation.pathname, nextLocation.pathname),
   );
   useEffect(() => {
     if (blocker.state !== "blocked") return;
@@ -165,10 +187,13 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
 
   const samplesQuery = useQuery({ queryKey: ["configs", saved.id, "samples"], queryFn: () => listSamples(saved.id) });
   const samples = samplesQuery.data;
-  // Default to the first fixture, so Preview works straight away.
+  // Default to the first fixture, so Preview works straight away; the same
+  // when a kept fixture is no longer in the list.
+  const sampleGone =
+    sample !== null && "fixtureId" in sample && samples !== undefined && !samples.fixtures.includes(sample.fixtureId);
   useEffect(() => {
-    if (sample === null && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
-  }, [sample, samples]);
+    if ((sample === null || sampleGone) && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
+  }, [sample, sampleGone, samples, setSample]);
 
   // Only an Azure DevOps config names variables; re-checked after each save.
   const credentialsQuery = useQuery({
@@ -178,9 +203,9 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
   });
 
   const previewMutation = useMutation({
-    mutationFn: () => previewConfig(saved.id, sample!, draft),
-    onSuccess: (result) => {
-      setPreview(result);
+    mutationFn: (data: ConfigData) => previewConfig(saved.id, sample!, data),
+    onSuccess: (result, data) => {
+      setPreviewed({ result, data });
       setSelection(null);
     },
     onError: (error) => toast({ variant: "destructive", title: "Preview failed", description: configErrorMessage(error) }),
@@ -277,7 +302,7 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
             size="sm"
             variant="outline"
             disabled={sample === null || previewMutation.isPending}
-            onClick={() => previewMutation.mutate()}
+            onClick={() => previewMutation.mutate(draft)}
           >
             {previewMutation.isPending ? "Previewing…" : "Preview"}
           </Button>

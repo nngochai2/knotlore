@@ -36,3 +36,20 @@ export function listJobs(params: { instanceId?: string; limit?: number; offset?:
 export function cancelJob(jobId: string) {
   return unwrap(api.POST("/api/jobs/{job_id}/cancel", byId(jobId)));
 }
+
+const FINAL_STATUSES = new Set<JobStatus>(["completed", "failed", "cancelled"]);
+
+/** Watching a job (ADR-0015): polls every second until it reaches a final
+ * status. With TanStack's defaults the query fetches again whenever a page
+ * starts watching it, so coming back to a job that finished meanwhile shows
+ * its final status (#141). */
+export function jobQueryOptions(jobId: string, fetchJob: (jobId: string) => Promise<Job> = getJob) {
+  return {
+    queryKey: ["job", jobId],
+    queryFn: () => fetchJob(jobId),
+    refetchInterval: (query: { state: { data?: Job } }) => {
+      const job = query.state.data;
+      return job && FINAL_STATUSES.has(job.status) ? false : 1000;
+    },
+  };
+}

@@ -5,6 +5,7 @@ import { listConfigs } from "@/api/configs";
 import { configTitle, displaySourcePath, sinkLabel, sourceLabel } from "@/lib/registry";
 import { StatusBadge } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
+import { useRestoredScroll } from "@/hooks/use-page-state";
 
 /** One column template for the header and every row, so they line up: each is
  * its own grid, so no track may size to its content. */
@@ -15,6 +16,9 @@ export function Instances() {
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
 
   const instances = instancesQuery.data?.instances ?? [];
+  // The list has no filters or panels; its scroll position is its page
+  // state (#141).
+  useRestoredScroll("instances", instancesQuery.data !== undefined);
   const configs = configsQuery.data?.configs ?? [];
 
   return (

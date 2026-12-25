@@ -8,6 +8,7 @@ import { searchNodes } from "@/api/graph";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { usePageState } from "@/hooks/use-page-state";
 import {
   graphErrorMessage,
   relationshipTypes,
@@ -21,8 +22,9 @@ import { cn } from "@/lib/utils";
 const CARD = "rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-lg";
 
 export function SearchCard({ onPick }: { onPick: (node: GraphNode) => void }) {
-  const [text, setText] = useState("");
-  const [term, setTerm] = useState("");
+  // Page state (#141): the search is still there when the user comes back.
+  const [text, setText] = usePageState("graph.search", "");
+  const [term, setTerm] = useState(() => text.trim());
   const [open, setOpen] = useState(false);
 
   useEffect(() => {

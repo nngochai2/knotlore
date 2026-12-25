@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/confirm-dialog";
+import { usePageState, useRestoredScroll } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import {
   KIND_LABELS,
@@ -57,7 +58,11 @@ export function Plugins() {
   const [credentialsFor, setCredentialsFor] = React.useState<Plugin | null>(null);
   const [connectFor, setConnectFor] = React.useState<Plugin | null>(null);
   const [registering, setRegistering] = React.useState(false);
-  const [expanded, setExpanded] = React.useState<string | null>(null);
+  // Page state (#141): which plugin's output is open, and the scroll
+  // position, are still there when the user comes back. Dialogs aren't: they
+  // are modal, so the user closes them before leaving.
+  const [expanded, setExpanded] = usePageState<string | null>("plugins.expanded", null);
+  useRestoredScroll("plugins", pluginsQuery.data !== undefined);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["plugins"] });
 

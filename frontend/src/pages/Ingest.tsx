@@ -1,9 +1,9 @@
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
 import { createInstance, duplicateInstanceId, listInstances, type Instance } from "@/api/instances";
-import { cancelJob, createJob, getJob, type DocOutcome, type Job } from "@/api/jobs";
+import { cancelJob, createJob, jobQueryOptions, type DocOutcome, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
 import { runtimeQuery } from "@/api/runtime";
 import { Button } from "@/components/ui/button";
@@ -11,11 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useConfirm } from "@/components/confirm-dialog";
+import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
 import { completedSummary, docLabel, failedJobWayOn, outcomeCounts } from "@/lib/job-status";
 import { hasFolderPath } from "@/lib/folder-change";
+import { pageState } from "@/lib/page-state";
 import {
   configTitle,
   SINK_OPTIONS,
@@ -25,6 +27,9 @@ import {
   sourcePathHint,
   sourcePathPlaceholder,
 } from "@/lib/registry";
+
+/** The query parameters a link opens the wizard with. */
+const LINK_PARAMS = ["instance_id", "source_type", "source_path", "sinks"];
 
 const STEPS = ["Source", "Destination", "Path & config", "Review & run"] as const;
 const NEW_INSTANCE = "__new__";
@@ -87,33 +92,43 @@ function instanceIdentity(draft: Draft): string {
 
 export function Ingest() {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+
+  // The wizard and the job being watched are page state (#141, ADR-0045):
+  // moving to another tab and back restores them. A link that opens the
+  // wizard with parameters ("Run again") is a new start, so it drops what
+  // the user left; going back to that same history entry doesn't.
+  if (LINK_PARAMS.some((param) => searchParams.has(param))) pageState.claim("ingest", location.key);
 
   // "Run again" from an instance's detail page (ADR-0026) links here with
   // ?instance_id= — everything else about that instance (source/path/sinks,
   // its last config) comes from the same existing-instance pre-fill below,
   // not duplicated into its own set of query params.
   const prefilledInstanceId = searchParams.get("instance_id");
-  const [wizardStep, setWizardStep] = React.useState(() => openingStep(prefilledInstanceId));
+  const [wizardStep, setWizardStep] = usePageState("ingest.step", () => openingStep(prefilledInstanceId));
   // "Run again" (#77) until its instance has loaded or the user picks another.
-  const openingRunAgain = React.useRef(prefilledInstanceId !== null);
-  const [mode, setMode] = React.useState<"existing" | "new">(prefilledInstanceId ? "existing" : "new");
+  const openingRunAgain = usePageRef("ingest.openingRunAgain", prefilledInstanceId !== null);
+  const [mode, setMode] = usePageState<"existing" | "new">("ingest.mode", prefilledInstanceId ? "existing" : "new");
   const isExisting = mode === "existing";
-  const [selectedInstanceId, setSelectedInstanceId] = React.useState<string>(prefilledInstanceId ?? "");
-  const [draft, setDraft] = React.useState<Draft>({
+  const [selectedInstanceId, setSelectedInstanceId] = usePageState<string>("ingest.instanceId", prefilledInstanceId ?? "");
+  const [draft, setDraft] = usePageState<Draft>("ingest.draft", () => ({
     name: "",
     sourceType: searchParams.get("source_type") ?? "",
     sourcePath: searchParams.get("source_path") ?? "",
     sinks: searchParams.get("sinks")?.split(",").filter(Boolean) ?? defaultSinks(SINK_OPTIONS),
-  });
-  const [configId, setConfigId] = React.useState("");
-  const [jobId, setJobId] = React.useState<string | null>(null);
+  }));
+  const [configId, setConfigId] = usePageState("ingest.configId", "");
+  const [jobId, setJobId] = usePageState<string | null>("ingest.jobId", null);
   // A "new instance" run whose source and sinks already belong to an
   // instance (409, #75): that instance's id, and the identity it was for,
   // so the message disappears as soon as the user changes source, path or
   // sinks.
-  const [duplicate, setDuplicate] = React.useState<{ instanceId: string; identity: string } | null>(null);
+  const [duplicate, setDuplicate] = usePageState<{ instanceId: string; identity: string } | null>(
+    "ingest.duplicate",
+    null,
+  );
   const identity = instanceIdentity(draft);
 
   const instancesQuery = useQuery({ queryKey: ["instances"], queryFn: listInstances });
@@ -144,7 +159,9 @@ export function Ingest() {
   // Seeding happens once per selection, not on every refetch of the
   // instances list: a run elsewhere changes that instance's last_* fields,
   // and re-seeding then would silently discard a config the user just picked.
-  const seededInstanceId = React.useRef<string | null>(null);
+  // Kept with the page state, so coming back doesn't seed again over a
+  // config the user picked.
+  const seededInstanceId = usePageRef<string | null>("ingest.seededInstanceId", null);
   React.useEffect(() => {
     if (!isExisting) {
       seededInstanceId.current = null;
@@ -159,7 +176,7 @@ export function Ingest() {
       sinks: selectedInstance.sinks,
     }));
     setConfigId(selectedInstance.last_config_id ?? "");
-  }, [isExisting, selectedInstance]);
+  }, [isExisting, selectedInstance, seededInstanceId, setDraft, setConfigId]);
 
   const { data: instancesData, isFetching: instancesFetching } = instancesQuery;
   React.useEffect(() => {
@@ -167,25 +184,22 @@ export function Ingest() {
     if (!openingRunAgain.current || !instancesData || (!selectedInstance && instancesFetching)) return;
     openingRunAgain.current = false;
     setWizardStep(runAgainStep(selectedInstance));
-  }, [instancesData, instancesFetching, selectedInstance]);
+  }, [instancesData, instancesFetching, selectedInstance, openingRunAgain, setWizardStep]);
 
-  const jobQuery = useQuery({
-    queryKey: ["job", jobId],
-    queryFn: () => getJob(jobId!),
-    enabled: !!jobId,
-    refetchInterval: (query) => {
-      const job = query.state.data as Job | undefined;
-      return job && TERMINAL_STATUSES.has(job.status) ? false : 1000;
-    },
-  });
+  const jobQuery = useQuery({ ...jobQueryOptions(jobId ?? ""), enabled: !!jobId });
   const job = jobQuery.data;
+  // Coming back to a job, the cache holds its last poll from before the user
+  // left: until a fresh one lands, a job that hadn't finished then may have
+  // since (#141).
+  const checkingJob = !!job && !TERMINAL_STATUSES.has(job.status) && !jobQuery.isFetchedAfterMount;
   const summary = job?.status === "completed" ? completedSummary(outcomeCounts(job.doc_statuses)) : null;
 
   // Toast once per job the moment polling observes it land in a terminal,
   // unsuccessful state — the inline banner below covers the same case for
   // anyone still looking at the page, this covers the "walked away" case
   // ADR-0016 has in mind for "job failed" feedback.
-  const lastToastedStatus = React.useRef<Job["status"] | undefined>(undefined);
+  // Kept with the page state, so coming back doesn't toast the same news again.
+  const lastToastedStatus = usePageRef<Job["status"] | undefined>("ingest.lastToastedStatus", undefined);
   React.useEffect(() => {
     if (!job || job.status === lastToastedStatus.current) return;
     lastToastedStatus.current = job.status;
@@ -194,7 +208,7 @@ export function Ingest() {
     } else if (job.status === "cancelled") {
       toast({ title: "Job cancelled" });
     }
-  }, [job]);
+  }, [job, lastToastedStatus]);
 
   const runMutation = useMutation({
     mutationFn: async () => {
@@ -543,10 +557,12 @@ export function Ingest() {
                   </>
                 )}
               </span>
+            ) : checkingJob ? (
+              <span className="text-sm font-medium text-[var(--ink-muted)]">Checking status…</span>
             ) : (
               <span className="text-sm font-medium capitalize">{job.status}</span>
             )}
-            {(job.status === "pending" || job.status === "running") && (
+            {(job.status === "pending" || job.status === "running") && !checkingJob && (
               <Button variant="outline" size="sm" onClick={handleCancel}>
                 Cancel job
               </Button>
