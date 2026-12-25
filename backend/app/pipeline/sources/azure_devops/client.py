@@ -33,11 +33,26 @@ class AzureDevOpsError(RuntimeError):
     """A request to the server failed (network, auth or HTTP status)."""
 
 
+def env_is_set(name: str) -> bool:
+    """Whether the variable is set and not empty, which is what `_env` needs.
+    The only thing anything outside this module may learn about it."""
+    return bool(os.environ.get(name))
+
+
 def _env(name: str) -> str:
-    value = os.environ.get(name)
-    if not value:
+    if not env_is_set(name):
         raise AzureDevOpsError(f"environment variable {name} is not set")
-    return value
+    return os.environ[name]
+
+
+def _credential_variables(config: AzureDevOpsConfig) -> str:
+    """The names (never the values) of the variables the config reads."""
+    auth = config.auth
+    if isinstance(auth, PatAuth):
+        return auth.pat_env
+    if isinstance(auth, PasswordAuth):
+        return f"{auth.username_env} / {auth.password_env}"
+    return ""
 
 
 def _auth(config: AzureDevOpsConfig) -> httpx.Auth | None:
@@ -93,6 +108,14 @@ class AzureDevOpsClient:
         try:
             response = self._http.request(method, url, params=params, **kwargs)
             response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 401 and self._config.auth is not None:
+                raise AzureDevOpsError(
+                    f"{method} {url} failed: the server rejected the credentials in "
+                    f"{_credential_variables(self._config)} (HTTP 401). Check the values in the "
+                    "backend's environment; an NTLM username is DOMAIN\\user or user@domain."
+                ) from exc
+            raise AzureDevOpsError(f"{method} {url} failed: {exc}") from exc
         except httpx.HTTPError as exc:
             raise AzureDevOpsError(f"{method} {url} failed: {exc}") from exc
         return response

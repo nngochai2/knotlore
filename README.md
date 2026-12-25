@@ -125,6 +125,36 @@ uv run --locked python cli.py split-ids --db ./knotlore.sqlite3 --instance <id> 
 
 Run the checks with `uv run --locked` in front of `mypy app cli.py` and `pytest` in `backend/`, `mypy` and `pytest` in `knowledge-mcp/`, and `mypy` and `pytest` in each `plugins/<id>/`. Tests that need a live Neo4j skip unless `NEO4J_TEST_URI` points at a throwaway one; [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
+## Azure DevOps credentials
+
+The Azure DevOps source config never holds a username, password or token ([ADR-0037](docs/adr/0037-azure-devops-adapter-revision-hashes-config-secrets-reference-rebuild.md)). Its **Authentication** settings take the *names* of environment variables on the backend, such as `ADO_USERNAME` and `ADO_PASSWORD`, and the values live in the backend's environment. Typing the username itself into the form gives an error that says so. The Rules page shows, under each name, whether that variable is set on the server (never its value), once the config is saved.
+
+```yaml
+auth:
+  username_env: ADO_USERNAME
+  password_env: ADO_PASSWORD
+  scheme: ntlm        # or basic; for a personal access token use `pat_env: ADO_PAT` instead
+```
+
+- **NTLM username:** write it as `DOMAIN\user` or `user@domain`. `DOMAIN/user`, with a forward slash, is not understood by NTLM.
+- **Quote the value in `.env`.** A backslash in an unquoted value is dropped when the file is sourced with `set -a; . ./.env`, so `DOMAIN\jane` becomes `DOMAINjane`. Single quotes keep every character as written.
+
+Running locally, in `backend/.env` (then `set -a; . ./.env; set +a` before starting the backend, as above):
+
+```bash
+ADO_USERNAME='DOMAIN\jane'
+ADO_PASSWORD='the-password'
+```
+
+In Docker, put the same lines in `backend.env` next to `docker-compose.yml` (git-ignored; the compose file reads it if it exists), then `docker compose up -d backend` to apply it:
+
+```bash
+ADO_USERNAME='DOMAIN\jane'
+ADO_PASSWORD='the-password'
+```
+
+If the server answers 401, the job fails with "the server rejected the credentials in ADO_USERNAME / ADO_PASSWORD", naming the variables and never their values. The **MCP / Plugins** page's Azure DevOps plugin is separate: its form takes the real values, which it stores outside the repository ([ADR-0039](docs/adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md)).
+
 ## Documentation
 
 - [`docs/knotlore-spec.md`](docs/knotlore-spec.md): the full specification, including behavioural invariants, the API surface and build phases.

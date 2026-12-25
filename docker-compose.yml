@@ -40,6 +40,11 @@ services:
       dockerfile: backend/Dockerfile
     ports:
       - "${KNOTLORE_BIND:-127.0.0.1}:8000:8000" # API + UI
+    # Source credentials, such as an Azure DevOps username and password
+    # (ADR-0037): create backend.env next to this file; see the README.
+    env_file:
+      - path: backend.env
+        required: false
     environment:
       <<: *neo4j-env
       # The core plugin is its own service: the backend only health-checks
