@@ -283,11 +283,18 @@ describe("sameViewport", () => {
 
 describe("overviewNotice", () => {
   it("says how many of the nodes a cut overview shows", () => {
-    expect(overviewNotice(500, 1234)).toBe("Showing the 500 most-connected of 1,234 nodes. Search to find others.");
+    expect(overviewNotice(500, 500, 1234)).toBe("Showing the 500 most-connected of 1,234 nodes. Search to find others.");
   });
 
-  it("has no notice when the overview holds the whole graph", () => {
-    expect(overviewNotice(40, 40)).toBeNull();
-    expect(overviewNotice(0, 0)).toBeNull();
+  it("counts the nodes drawn after an expansion, not the ones first loaded", () => {
+    expect(overviewNotice(512, 500, 1234)).toBe(
+      "Showing 512 of 1,234 nodes: the 500 most-connected, and what you expanded. Search to find others.",
+    );
+  });
+
+  it("has no notice when the view holds the whole graph", () => {
+    expect(overviewNotice(40, 40, 40)).toBeNull();
+    expect(overviewNotice(0, 0, 0)).toBeNull();
+    expect(overviewNotice(1234, 500, 1234)).toBeNull();
   });
 });

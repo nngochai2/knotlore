@@ -55,9 +55,28 @@ export function graphStyle(color: (name: string) => string): cytoscape.Styleshee
       },
     },
     { selector: "edge.dashed", style: { "line-style": "dashed" } },
+    { selector: "edge.nameless", style: { label: "" } },
     ...(["gray", "blue", "red"] as const).map((name) => ({
       selector: `edge.${name}`,
       style: { "line-color": edgeColor[name], "target-arrow-color": edgeColor[name] },
     })),
   ];
+}
+
+/** Whether an edge's relationship name is drawn (#143): always while names are
+ * on, and while they're off only for an edge being worked on. */
+export function edgeNameShown({ showNames, chosen }: { showNames: boolean; chosen: boolean }): boolean {
+  return showNames || chosen;
+}
+
+/** Applies the names toggle. An edge counts as chosen when it, or a node at
+ * either end, has the `chosen` class (the Graph page) or is selected (the
+ * Rules preview). Call it again after a selection changes. */
+export function syncEdgeNames(cy: cytoscape.Core, showNames: boolean): void {
+  cy.batch(() => {
+    cy.edges().forEach((edge) => {
+      const chosen = edge.is(".chosen, :selected") || edge.connectedNodes().some((n) => n.is(".chosen, :selected"));
+      edge.toggleClass("nameless", !edgeNameShown({ showNames, chosen }));
+    });
+  });
 }

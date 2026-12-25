@@ -29,6 +29,7 @@ import {
 } from "@/api/configs";
 import { apiErrorMessage } from "@/api/http";
 import { useConfirm } from "@/components/confirm-dialog";
+import { EdgeNamesToggle } from "@/components/graph-panels";
 import { PreviewGraphCanvas, type GraphSelection } from "@/components/preview-graph-canvas";
 import { InspectPanel, TableDrawer } from "@/components/preview-panels";
 import { RuleForm } from "@/components/rule-form";
@@ -127,6 +128,7 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
   const [sample, setSample] = useState<Sample | null>(null);
   const [selection, setSelection] = useState<GraphSelection>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showNames, setShowNames] = useState(true);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -360,7 +362,12 @@ function RulesEditor({ saved, configs }: { saved: ConfigDetail; configs: { id: s
           <div className={cn("h-full", openEntry && "pl-[440px]", preview && "pb-[33px]")}>
             {graph ? (
               graph.nodes.length > 0 ? (
-                <PreviewGraphCanvas graph={graph} onSelect={setSelection} />
+                <>
+                  <PreviewGraphCanvas graph={graph} showNames={showNames} onSelect={setSelection} />
+                  <div className="absolute top-3 right-3 z-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] shadow-lg">
+                    <EdgeNamesToggle checked={showNames} onChange={setShowNames} />
+                  </div>
+                </>
               ) : (
                 <Centered>This sample produced no entities with this config.</Centered>
               )

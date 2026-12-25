@@ -14,6 +14,7 @@ import { GraphCanvas } from "@/components/graph-canvas";
 import { EdgePanel, Legend, SearchCard, SelectionBar } from "@/components/graph-panels";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { createGraphLoader } from "@/lib/graph-load";
 import {
   graphErrorMessage,
   mergeSubgraph,
@@ -32,6 +33,7 @@ export function Graph() {
   const confirm = useConfirm();
   const [view, setView] = useState<GraphView | null>(null);
   const [truncated, setTruncated] = useState(false);
+  const [showNames, setShowNames] = useState(true);
   // Set while the view is the overview: how many of the graph's nodes it drew.
   const [overview, setOverview] = useState<{ shown: number; total: number } | null>(null);
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
@@ -49,27 +51,22 @@ export function Graph() {
   const failed = (title: string) => (error: unknown) =>
     toast({ variant: "destructive", title, description: graphErrorMessage(error) });
 
-  // A node id opens its neighbourhood; null opens the overview.
-  const load = useMutation({
-    mutationFn: async (nodeId: string | null) => {
-      if (nodeId !== null) return { ...(await getSubgraph(nodeId)), total: null };
-      const found = await getOverview();
-      return { ...found, total: found.total_nodes };
-    },
-  });
-  function open(nodeId: string | null) {
-    // A per-call callback runs only for the latest request.
-    load.mutate(nodeId, {
-      onSuccess: (subgraph) => {
+  const [loader] = useState(() =>
+    createGraphLoader({
+      fetchOverview: getOverview,
+      fetchSubgraph: getSubgraph,
+      onLoaded: (loaded) => {
         currentKey.current += 1;
         setCanvasKey(currentKey.current);
-        setView({ nodes: subgraph.nodes, edges: subgraph.relationships });
-        setTruncated(subgraph.truncated);
-        setOverview(subgraph.total === null ? null : { shown: subgraph.nodes.length, total: subgraph.total });
+        setView({ nodes: loaded.nodes, edges: loaded.relationships });
+        setTruncated(loaded.truncated);
+        setOverview(loaded.total === null ? null : { shown: loaded.nodes.length, total: loaded.total });
         clearSelection();
       },
-    });
-  }
+    }),
+  );
+  const load = useMutation(loader.options);
+  const open = (nodeId: string | null) => load.mutate(loader.request(nodeId));
   // The page opens on the overview.
   const opened = useRef(false);
   useEffect(() => {
@@ -140,6 +137,7 @@ export function Graph() {
           view={view}
           selectedNodes={selectedNodes}
           selectedEdge={selectedEdge}
+          showNames={showNames}
           onTapNode={(id, additive) => {
             setSelectedEdge(null);
             setSelectedNodes((current) => selectNode(current, id, additive));
@@ -169,7 +167,7 @@ export function Graph() {
         <div role="alert" className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="pointer-events-auto rounded-lg border border-[var(--fail)] bg-[var(--surface)] p-4 text-sm">
             <p>{graphErrorMessage(load.error)}</p>
-            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables)}>
+            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables.nodeId)}>
               Retry
             </Button>
           </div>
@@ -184,19 +182,19 @@ export function Graph() {
 
       {view && view.nodes.length === 0 && !load.isPending && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--ink-muted)]">
-          {overview ? "The graph is empty. Ingest a vault to fill it." : "Nothing to draw here. Search for a node."}
+          {overview ? "The graph is empty. Ingest a source to fill it." : "Nothing to draw here. Search for a node."}
         </p>
       )}
 
-      {(overview ? overviewNotice(overview.shown, overview.total) : truncated) && (
+      {(overview ? overviewNotice(view?.nodes.length ?? 0, overview.shown, overview.total) : truncated) && (
         <p className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-[var(--warn-soft)] px-3 py-1.5 text-xs text-[var(--warn)]">
           {overview
-            ? overviewNotice(overview.shown, overview.total)
+            ? overviewNotice(view?.nodes.length ?? 0, overview.shown, overview.total)
             : "Too many neighbours to draw them all: showing only some."}
         </p>
       )}
 
-      {view && view.nodes.length > 0 && <Legend colors={typeColors(view.nodes)} />}
+      {view && view.nodes.length > 0 && <Legend colors={typeColors(view.nodes)} showNames={showNames} onShowNames={setShowNames} />}
 
       <SelectionBar
         key={selectedNodes.join()}

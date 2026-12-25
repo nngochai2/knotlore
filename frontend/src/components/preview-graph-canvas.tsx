@@ -6,7 +6,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
-import { graphStyle, onColorSchemeChange, themeColors } from "@/lib/graph-style";
+import { graphStyle, onColorSchemeChange, syncEdgeNames, themeColors } from "@/lib/graph-style";
 import { edgeStyle, type PreviewEdge, type PreviewGraph, type PreviewNode } from "@/lib/preview-graph";
 import { fitPreview, layoutPreview } from "@/lib/preview-layout";
 
@@ -14,9 +14,12 @@ export type GraphSelection = { kind: "node"; node: PreviewNode } | { kind: "edge
 
 export function PreviewGraphCanvas({
   graph,
+  showNames,
   onSelect,
 }: {
   graph: PreviewGraph;
+  /** Draw every edge's relationship name; off, only the selected ones (#143). */
+  showNames: boolean;
   onSelect: (selection: GraphSelection) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -24,6 +27,8 @@ export function PreviewGraphCanvas({
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
+  const showNamesRef = useRef(showNames);
+  const graphRef = useRef<cytoscape.Core | null>(null);
 
   useEffect(() => {
     const element = container.current;
@@ -74,6 +79,10 @@ export function PreviewGraphCanvas({
       maxZoom: 3,
     });
 
+    graphRef.current = cy;
+    syncEdgeNames(cy, showNamesRef.current);
+    cy.on("select unselect", () => syncEdgeNames(cy, showNamesRef.current));
+
     let size = "";
     const draw = () => {
       cy.resize();
@@ -105,8 +114,14 @@ export function PreviewGraphCanvas({
       observer.disconnect();
       stopWatching();
       cy.destroy();
+      graphRef.current = null;
     };
   }, [graph]);
+
+  useEffect(() => {
+    showNamesRef.current = showNames;
+    if (graphRef.current) syncEdgeNames(graphRef.current, showNames);
+  }, [showNames]);
 
   return <div ref={container} className="h-full w-full" data-testid="preview-graph" />;
 }
