@@ -27,3 +27,11 @@ So when a run records a document its Instance had no hash row for, it then re-re
 - **Retry without a schema change.** A new document's hash row is recorded at once, marked inside `content_hash` as awaiting links until the pass finishes. A cancelled or failed pass is picked up by the next run, and a cancelled run keeps the documents it wrote.
 - **No repair of existing graphs.** Links lost before this change stay lost until their target is new to the Instance again. Deleting the Instance and ingesting again restores them.
 - **Duplicate titles.** If a new document takes over a title, an unchanged one keeps its old link and gains one to the new document until it is next rewritten. Accepted.
+
+## Amendment (2026-12-25, #139)
+A run that discovers **no** documents where its Instance has some recorded fails before removing anything (`EmptySourceError`), like a missing folder (#122). In Docker an empty folder is often a host folder that isn't mounted, and removing every document then would empty the Instance's part of the graph.
+
+- **Explicit override.** If the folder really is empty now, the run says so: `allow_empty_source` on `POST /jobs` (the Ingest page asks for confirmation after such a failure) or `--allow-empty-source` on `cli.py ingest --db`. Its documents are then removed as above.
+- **Only all-or-nothing.** A run that finds some documents removes the missing ones as before; there is no threshold.
+- An Instance with nothing recorded runs against an empty folder as usual.
+- The failed job carries `error_code: empty_source` (or `source_not_found` for a missing folder), so the UI can offer the way on without parsing the message.

@@ -34,11 +34,14 @@ The first start builds the images, starts Neo4j, the backend (API and UI) and th
 
 To check the whole path from the command line, run `uv run scripts/quickstart_check.py`.
 
+**Your own folders.** The backend container can't see your disk, only one folder of it: `KNOTLORE_SOURCES` (default `./sources`, next to `docker-compose.yml`), mounted read-only at `/sources`. Put a vault or a folder of `.docx` specs under it and enter it on the Ingest page as `/sources/<name>`, for example `./sources/MyVault` as `/sources/MyVault`. To use a folder elsewhere, point `KNOTLORE_SOURCES` at its parent (`KNOTLORE_SOURCES=/home/you/Notes`, or `C:\Users\you\Notes` on Windows) and run `docker compose up -d` to recreate the backend. If a run finds no documents in a folder whose instance has some, it fails and removes nothing, since an empty folder is often one that isn't mounted; if the folder really is empty now, confirm it on the Ingest page (or pass `--allow-empty-source` to `cli.py ingest`).
+
 **Settings** (shell or a `.env` file next to `docker-compose.yml`):
 
 | Variable | Default | |
 |---|---|---|
 | `KNOTLORE_BIND` | `127.0.0.1` | Host address every port is published on. `0.0.0.0` exposes the stack to your network; see the security model below. |
+| `KNOTLORE_SOURCES` | `./sources` | The host folder the backend sees, read-only, at `/sources`. Enter folders under it as `/sources/<name>`. |
 | `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
 
 **Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.

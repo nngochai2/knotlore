@@ -60,3 +60,6 @@ A `quickstart` CI job, run on every PR and every push to `main`, times `docker c
 - CI gets slower by one cold image build per run, which is the price of enforcing the release criterion rather than asserting it.
 - A host that's slower than a GitHub runner may need longer than 5 minutes on its first run. The CI number is the reference.
 - Running with `KNOTLORE_BIND=0.0.0.0` and the default Neo4j password exposes a database anyone on the network can log in to. The README warns about this next to the setting.
+
+## Amendment (2026-12-25, #139)
+The backend also mounts one host folder, `${KNOTLORE_SOURCES:-./sources}`, read-only at `/sources`, so users can ingest their own folders. `./sources` is committed empty (its `.gitignore` ignores everything else), so the quickstart and its CI job need no change. The compose file passes `KNOTLORE_SOURCES_DIR` and `KNOTLORE_SOURCES_HOST` to the backend, which reports them at `GET /api/runtime` and names them in missing-folder and empty-folder errors.
