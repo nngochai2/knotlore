@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
-import { graphStyle, themeColors } from "@/lib/graph-style";
+import { graphStyle, onColorSchemeChange, themeColors } from "@/lib/graph-style";
 import {
   bringIntoView,
   fitInside,
@@ -54,26 +54,28 @@ export function GraphCanvas({
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    const color = themeColors(element);
+    const style = (color: (name: string) => string): cytoscape.StylesheetJsonBlock[] => [
+      ...graphStyle(color),
+      { selector: "node[color]", style: { "background-color": "data(color)", "border-color": "data(color)" } },
+      {
+        selector: ".chosen",
+        style: {
+          "overlay-color": color("--accent"),
+          "overlay-opacity": 0.25,
+          "overlay-padding": 6,
+          "min-zoomed-font-size": 0,
+        },
+      },
+    ];
     const cy = cytoscape({
       container: element,
       boxSelectionEnabled: false,
       autounselectify: true,
       maxZoom: 3,
-      style: [
-        ...graphStyle(color),
-        { selector: "node[color]", style: { "background-color": "data(color)", "border-color": "data(color)" } },
-        {
-          selector: ".chosen",
-          style: {
-            "overlay-color": color("--accent"),
-            "overlay-opacity": 0.25,
-            "overlay-padding": 6,
-            "min-zoomed-font-size": 0,
-          },
-        },
-      ],
+      style: style(themeColors(element)),
     });
+    // Recolour in place when the device changes scheme (#140).
+    const stopWatching = onColorSchemeChange(() => cy.style(style(themeColors(element))));
     graph.current = cy;
 
     cy.on("tap", "node", (event) => {
@@ -86,6 +88,7 @@ export function GraphCanvas({
     });
 
     return () => {
+      stopWatching();
       cy.destroy();
       graph.current = null;
     };
