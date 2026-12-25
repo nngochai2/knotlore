@@ -252,7 +252,30 @@ const EDGE_KEY = [
   ["orphaned", "border-solid border-[var(--fail)]"],
 ] as const;
 
-export function Legend({ colors }: { colors: Map<string, string> }) {
+/** Shows or hides the relationship names on the edges (#143). */
+export function EdgeNamesToggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-1.5">
+      <input
+        type="checkbox"
+        className="accent-[var(--accent)]"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      Relationship names
+    </label>
+  );
+}
+
+export function Legend({
+  colors,
+  showNames,
+  onShowNames,
+}: {
+  colors: Map<string, string>;
+  showNames: boolean;
+  onShowNames: (show: boolean) => void;
+}) {
   return (
     <div aria-label="Legend" role="group" className={cn(CARD, "absolute bottom-3 left-3 z-10 px-3 py-2 text-[11px]")}>
       <ul className="max-h-48 overflow-y-auto">
@@ -271,6 +294,9 @@ export function Legend({ colors }: { colors: Map<string, string> }) {
           </li>
         ))}
       </ul>
+      <div className="mt-1.5 border-t border-[var(--border)] pt-1.5">
+        <EdgeNamesToggle checked={showNames} onChange={onShowNames} />
+      </div>
     </div>
   );
 }

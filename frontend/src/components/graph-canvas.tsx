@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
-import { graphStyle, themeColors } from "@/lib/graph-style";
+import { graphStyle, syncEdgeNames, themeColors } from "@/lib/graph-style";
 import {
   bringIntoView,
   fitInside,
@@ -32,6 +32,7 @@ export function GraphCanvas({
   view,
   selectedNodes,
   selectedEdge,
+  showNames,
   onTapNode,
   onTapEdge,
   onTapBackground,
@@ -39,6 +40,8 @@ export function GraphCanvas({
   view: GraphView;
   selectedNodes: string[];
   selectedEdge: string | null;
+  /** Draw every edge's relationship name; off, only the chosen ones (#143). */
+  showNames: boolean;
   /** `additive` is a Ctrl/Cmd (or Shift) click. */
   onTapNode: (id: string, additive: boolean) => void;
   onTapEdge: (id: string) => void;
@@ -137,7 +140,8 @@ export function GraphCanvas({
     for (const id of [...selectedNodes, ...(selectedEdge ? [selectedEdge] : [])]) {
       cy.getElementById(id).addClass("chosen");
     }
-  }, [view, selectedNodes, selectedEdge]);
+    syncEdgeNames(cy, showNames);
+  }, [view, selectedNodes, selectedEdge, showNames]);
 
   // The edge panel opens over the canvas, so move the view if it would cover
   // either end of the edge (#118). Closing it puts the view back, unless the

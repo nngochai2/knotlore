@@ -32,11 +32,14 @@ export function mergeSubgraph(view: GraphView, subgraph: { nodes: GraphNode[]; r
   return { nodes: byId(view.nodes, subgraph.nodes), edges: byId(view.edges, subgraph.relationships) };
 }
 
-/** The notice over a cut overview (#142), or null when it holds the whole
- * graph. */
-export function overviewNotice(shown: number, total: number): string | null {
+/** The notice over a cut overview (#142), or null when the view holds the
+ * whole graph. `shown` is the nodes drawn now; `kept` is how many the overview
+ * first drew, so expanded nodes are counted but named as such. */
+export function overviewNotice(shown: number, kept: number, total: number): string | null {
   if (shown >= total) return null;
-  return `Showing the ${shown.toLocaleString("en-US")} most-connected of ${total.toLocaleString("en-US")} nodes. Search to find others.`;
+  const count = (n: number) => n.toLocaleString("en-US");
+  if (shown <= kept) return `Showing the ${count(shown)} most-connected of ${count(total)} nodes. Search to find others.`;
+  return `Showing ${count(shown)} of ${count(total)} nodes: the ${count(kept)} most-connected, and what you expanded. Search to find others.`;
 }
 
 export function upsertEdge(view: GraphView, edge: GraphEdge): GraphView {

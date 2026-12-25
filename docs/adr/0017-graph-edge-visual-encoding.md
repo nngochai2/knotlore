@@ -20,3 +20,8 @@ Rejected alternative: giving each origin its own distinct hue (gray/amber/blue +
 
 ## Amendment (2026-12-25)
 - Spec §9 no longer starts the Graph page from a search: it opens on the overview, the most-connected nodes up to a server cap (#142). The edge encoding above is unchanged and applies to the overview as to a search result. How the edge *labels* read on a busy view is #143.
+
+## Amendment (2026-12-25, #143)
+- **Relationship names can be turned off.** On a busy view the type labels on edges overlap, so the Graph page's legend and the Rules preview each get a "Relationship names" checkbox (default on). Off hides the label on every edge; node labels stay.
+- **The edge being worked on keeps its name.** While names are off, a selected edge, and the edges of a selected node, still show theirs. The edge panel is unchanged.
+- It is a style-layer switch: an `edge.nameless` class in `graphStyle`, set by `syncEdgeNames` in `frontend/src/lib/graph-style.ts`. Colours and line styles above are unchanged, so labels keep the theme's text colour in light and dark mode. The setting is page state, kept until a reload (#141).
