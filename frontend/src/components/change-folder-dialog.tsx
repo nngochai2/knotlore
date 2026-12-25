@@ -2,9 +2,10 @@
  * each opening starts from the instance's current path. */
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { changeSourcePath, type Instance } from "@/api/instances";
+import { runtimeQuery } from "@/api/runtime";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,7 @@ export function ChangeFolderDialog({ instance, onClose }: { instance: Instance; 
   const [typed, setTyped] = React.useState(instance.source_path);
   const [problem, setProblem] = React.useState<FolderChangeProblem | null>(null);
   const path = newFolderPath(typed, instance.source_path);
+  const docker = useQuery(runtimeQuery).data?.docker ?? null;
 
   const change = useMutation({
     mutationFn: (next: string) => changeSourcePath(instance.id, next),
@@ -58,7 +60,7 @@ export function ChangeFolderDialog({ instance, onClose }: { instance: Instance; 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Change folder</DialogTitle>
-          <DialogDescription>{sourcePathHint(instance.source_type)}</DialogDescription>
+          <DialogDescription>{sourcePathHint(instance.source_type, docker)}</DialogDescription>
         </DialogHeader>
         <form
           id="change-folder"
@@ -71,7 +73,7 @@ export function ChangeFolderDialog({ instance, onClose }: { instance: Instance; 
             autoFocus
             aria-label="Folder path"
             className="font-mono"
-            placeholder={sourcePathPlaceholder(instance.source_type)}
+            placeholder={sourcePathPlaceholder(instance.source_type, docker)}
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
