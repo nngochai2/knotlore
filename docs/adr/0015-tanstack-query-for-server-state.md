@@ -14,3 +14,4 @@ Use TanStack Query (`@tanstack/react-query`) for all server-state reads and writ
 - One shared `QueryClientProvider` at the app root (`frontend/src/App.tsx`).
 - Loading/error states across all pages follow TanStack Query's `isLoading`/`isError` conventions rather than each page inventing its own state shape.
 - Adds one dependency (`@tanstack/react-query`) beyond the spec's fixed frontend stack (§3) — justified by removing a whole class of polling bugs and keeping the 4 independently-built tickets consistent.
+- Client UI state that should survive moving between pages (what the user chose or typed) goes in the page-state store instead, not in the query cache ([ADR-0045](0045-page-state-store-for-client-ui-state.md), #141).

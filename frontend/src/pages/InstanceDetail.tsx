@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
 import { hasFolderPath } from "@/lib/folder-change";
+import { useRestoredScroll } from "@/hooks/use-page-state";
 
 const JOB_HISTORY_LIMIT = 50;
 
@@ -54,6 +55,9 @@ export function InstanceDetail() {
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
 
   const instance = instanceQuery.data;
+  // Each Instance keeps its own scroll position (#141); its dialogs are modal,
+  // so the user closes them before leaving. Hooks above the early returns.
+  useRestoredScroll(`instance:${instanceId}`, instance !== undefined && !jobsQuery.isPending);
 
   const renameMutation = useMutation({
     mutationFn: (name: string) => renameInstance(instanceId, name),

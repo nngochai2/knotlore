@@ -16,3 +16,16 @@ export function rulesPageState(
   if (!detail.hasData) return "loading";
   return "ready";
 }
+
+/** Whether leaving for `to` would lose unsaved edits, so the page asks first
+ * (ADR-0042). Edits are never kept for a later visit (#141): leaving means
+ * discarding them. */
+export function leavingLosesEdits(dirty: boolean, from: string, to: string): boolean {
+  return dirty && from !== to;
+}
+
+/** The config `/rules` opens: the one the user last had open in this tab
+ * (#141), if it still exists, else the first. */
+export function openingConfigId(configs: { id: string }[], last: string | undefined): string | undefined {
+  return configs.find((c) => c.id === last)?.id ?? configs[0]?.id;
+}

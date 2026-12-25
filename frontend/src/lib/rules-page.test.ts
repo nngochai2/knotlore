@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { rulesPageState } from "@/lib/rules-page";
+import { leavingLosesEdits, openingConfigId, rulesPageState } from "@/lib/rules-page";
 
 const configsOk = { isError: false, isSuccess: true, count: 2 };
 const detailOk = { isError: false, hasData: true };
@@ -39,5 +39,32 @@ describe("rulesPageState", () => {
 
   it("is ready once the selected config has loaded", () => {
     expect(rulesPageState(configsOk, detailOk)).toBe("ready");
+  });
+});
+
+describe("leavingLosesEdits (ADR-0042's unsaved-changes guard, kept by #141)", () => {
+  it("asks before leaving this config with unsaved edits", () => {
+    expect(leavingLosesEdits(true, "/rules/a", "/graph")).toBe(true);
+    expect(leavingLosesEdits(true, "/rules/a", "/rules/b")).toBe(true);
+    expect(leavingLosesEdits(true, "/rules/a", "/rules")).toBe(true);
+  });
+
+  it("lets the user go without asking when nothing is unsaved or the path stays", () => {
+    expect(leavingLosesEdits(false, "/rules/a", "/graph")).toBe(false);
+    expect(leavingLosesEdits(true, "/rules/a", "/rules/a")).toBe(false);
+  });
+});
+
+describe("openingConfigId (#141)", () => {
+  const configs = [{ id: "a" }, { id: "b" }];
+
+  it("reopens the config the user last had open", () => {
+    expect(openingConfigId(configs, "b")).toBe("b");
+  });
+
+  it("opens the first config when there is none, or the last one is gone", () => {
+    expect(openingConfigId(configs, undefined)).toBe("a");
+    expect(openingConfigId(configs, "deleted")).toBe("a");
+    expect(openingConfigId([], "b")).toBeUndefined();
   });
 });

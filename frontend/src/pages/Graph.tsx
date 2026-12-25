@@ -4,8 +4,10 @@
  * neighbourhood, and "Show overview" returns. Expand a node, and create,
  * retype or delete relationships. Nodes are never created or edited.
  *
- * The canvas fills the page under the nav, with everything else over it. */
-import { useEffect, useRef, useState } from "react";
+ * The canvas fills the page under the nav, with everything else over it.
+ * The view, selection, search and toggles are page state (#141, ADR-0045):
+ * moving to another tab and back restores them, and a reload starts over. */
+import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { createRelationship, deleteRelationship, getOverview, getSubgraph, retypeRelationship } from "@/api/graph";
@@ -13,8 +15,10 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { GraphCanvas } from "@/components/graph-canvas";
 import { EdgePanel, Legend, SearchCard, SelectionBar } from "@/components/graph-panels";
 import { Button } from "@/components/ui/button";
+import { usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { createGraphLoader } from "@/lib/graph-load";
+import { pageState } from "@/lib/page-state";
 import {
   graphErrorMessage,
   mergeSubgraph,
@@ -31,17 +35,19 @@ import {
 
 export function Graph() {
   const confirm = useConfirm();
-  const [view, setView] = useState<GraphView | null>(null);
-  const [truncated, setTruncated] = useState(false);
-  const [showNames, setShowNames] = useState(true);
+  const [view, setView] = usePageState<GraphView | null>("graph.view", null);
+  const [truncated, setTruncated] = usePageState("graph.truncated", false);
+  const [showNames, setShowNames] = usePageState("graph.showNames", true);
   // Set while the view is the overview: how many of the graph's nodes it drew.
-  const [overview, setOverview] = useState<{ shown: number; total: number } | null>(null);
-  const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
-  const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
-  // Counts searches opened, so a canvas is laid out afresh for each and a
-  // late expansion of an earlier one is dropped.
-  const [canvasKey, setCanvasKey] = useState(0);
-  const currentKey = useRef(0);
+  const [overview, setOverview] = usePageState<{ shown: number; total: number } | null>("graph.overview", null);
+  const [selectedNodes, setSelectedNodes] = usePageState<string[]>("graph.selectedNodes", []);
+  const [selectedEdge, setSelectedEdge] = usePageState<string | null>("graph.selectedEdge", null);
+  // Counts views opened, so a canvas is laid out afresh for each and a late
+  // expansion of an earlier one is dropped. Read from the store, not from a
+  // render, so an answer that lands while the page is away compares against
+  // the view it will come back to.
+  const [canvasKey, setCanvasKey] = usePageState("graph.canvasKey", 0);
+  const currentKey = () => pageState.get<number>("graph.canvasKey");
 
   const clearSelection = () => {
     setSelectedNodes([]);
@@ -51,13 +57,15 @@ export function Graph() {
   const failed = (title: string) => (error: unknown) =>
     toast({ variant: "destructive", title, description: graphErrorMessage(error) });
 
-  const [loader] = useState(() =>
+  // Kept with the page state, so a load still running when the user left
+  // is dropped if they open another view after coming back (its setters
+  // write to the store, whichever visit made them).
+  const [loader] = usePageState("graph.loader", () =>
     createGraphLoader({
       fetchOverview: getOverview,
       fetchSubgraph: getSubgraph,
       onLoaded: (loaded) => {
-        currentKey.current += 1;
-        setCanvasKey(currentKey.current);
+        setCanvasKey((key) => key + 1);
         setView({ nodes: loaded.nodes, edges: loaded.relationships });
         setTruncated(loaded.truncated);
         setOverview(loaded.total === null ? null : { shown: loaded.nodes.length, total: loaded.total });
@@ -67,8 +75,8 @@ export function Graph() {
   );
   const load = useMutation(loader.options);
   const open = (nodeId: string | null) => load.mutate(loader.request(nodeId));
-  // The page opens on the overview.
-  const opened = useRef(false);
+  // The page opens on the overview, unless the user is coming back to a view.
+  const opened = useRef(view !== null);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
@@ -78,7 +86,7 @@ export function Graph() {
   const expand = useMutation({
     mutationFn: ({ nodeId }: { nodeId: string; key: number }) => getSubgraph(nodeId),
     onSuccess: (subgraph, { key }) => {
-      if (key !== currentKey.current) return;
+      if (key !== currentKey()) return;
       setView((current) => current && mergeSubgraph(current, subgraph));
       setTruncated((current) => current || subgraph.truncated);
     },

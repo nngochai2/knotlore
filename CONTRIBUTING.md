@@ -34,7 +34,7 @@ uv run --locked pytest
 # Frontend
 cd frontend
 npm install
-npm run typecheck && npm run lint && npm test && npm run build   # tests: Vitest, for src/lib logic
+npm run typecheck && npm run lint && npm test && npm run build   # tests: Vitest, for src/lib logic and pages rendered to HTML
 ```
 
 The backend's dependency versions come from `backend/uv.lock`, not the ranges in `pyproject.toml`: FastAPI and Pydantic releases change the exported OpenAPI schema. **After changing a dependency** in `backend/pyproject.toml` or `knowledge-mcp/pyproject.toml`, run `uv lock` in that folder and commit its `uv.lock`. CI and the Docker images install with `--locked`, so they fail if the lock is stale.
