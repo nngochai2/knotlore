@@ -18,10 +18,44 @@ export function formSchema(schema: JsonSchema): JsonSchema {
 
 export type ConfigError = ErrorLocation & { message: string };
 
+type RawError = { keyword?: string; name?: string; schemaPath?: string; message?: string };
+
+/** The schema's own message for a failed `pattern` (`x-pattern-message`),
+ * found by following the error's `schemaPath`. It lets a field say what the
+ * value should be, without showing the regex (#144). */
+function patternMessage(schema: JsonSchema, schemaPath: string | undefined): string | undefined {
+  if (!schemaPath) return undefined;
+  let node: unknown = schema;
+  for (const segment of schemaPath.replace(/^#\//, "").split("/").slice(0, -1)) {
+    node = (node as Record<string, unknown> | undefined)?.[segment];
+  }
+  const message = (node as Record<string, unknown> | undefined)?.["x-pattern-message"];
+  return typeof message === "string" ? message : undefined;
+}
+
+/** Errors as the user should read them: a failed pattern says what the
+ * schema says, and the `oneOf` / `additionalProperties` errors that a branch
+ * mismatch adds alongside are dropped when a pattern error already explains
+ * it. Works on ajv's errors and RJSF's (`name` is its keyword). */
+export function improveErrors<T extends RawError>(schema: JsonSchema, errors: T[]): T[] {
+  const keyword = (e: RawError) => e.keyword ?? e.name;
+  const branch = (e: RawError) => /^(.*\/oneOf\/\d+)\//.exec(e.schemaPath ?? "")?.[1];
+  const explained = errors.filter((e) => keyword(e) === "pattern" && patternMessage(schema, e.schemaPath) !== undefined);
+  // The branch the user is filling in is the one a pattern error is in; what
+  // the other branches say about it is noise.
+  const branches = new Set(explained.map(branch));
+  return errors
+    .filter((e) => explained.length === 0 || (keyword(e) !== "oneOf" && (branch(e) === undefined || branches.has(branch(e)))))
+    .map((e) => {
+      const message = keyword(e) === "pattern" ? patternMessage(schema, e.schemaPath) : undefined;
+      return message === undefined ? e : { ...e, message };
+    });
+}
+
 /** Every way `data` fails `schema`, located for `entryKeysWithErrors`. */
 export function configErrors(schema: JsonSchema, data: ConfigData): ConfigError[] {
   const { errors } = validator.rawValidation(formSchema(schema) as RJSFSchema, data);
-  return (errors ?? []).map((error) => {
+  return improveErrors(schema, errors ?? []).map((error) => {
     const missing = error.keyword === "required" ? (error.params as { missingProperty?: string }).missingProperty : undefined;
     return {
       path: error.instancePath,

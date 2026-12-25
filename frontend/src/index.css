@@ -8,7 +8,9 @@
  * branch, variant B "Guided Wizard") so the real Ingest page matches what
  * was actually agreed on, not just its data flow. */
 :root {
-  color-scheme: light;
+  /* The app follows the device (#140): native controls (scrollbars, date
+   * and number inputs, autofill) take the scheme too. */
+  color-scheme: light dark;
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #eef0f3;
@@ -25,6 +27,14 @@
   --fail-soft: #fbe8e6;
   --warn: #9a6200;
   --warn-soft: #fdf1dc;
+  /* Form controls and solid buttons (components/ui). The light values are
+   * the Tailwind neutrals they used before, so light mode is unchanged. */
+  --control-border: #d4d4d4;
+  --control-strong: #a1a1a1;
+  --hover: #f5f5f5;
+  --primary: #171717;
+  --primary-hover: #404040;
+  --on-solid: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +55,12 @@
     --fail-soft: #3a2323;
     --warn: #e0a84a;
     --warn-soft: #3a2f1c;
+    --control-border: #454b5c;
+    --control-strong: #6b7280;
+    --hover: #2a2f3b;
+    --primary: #e7e9ee;
+    --primary-hover: #c4c8d2;
+    --on-solid: #14161c;
   }
 }
 

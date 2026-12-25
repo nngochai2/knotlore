@@ -26,9 +26,9 @@ const toastVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-neutral-200 bg-white text-neutral-900",
-        destructive: "border-red-300 bg-red-50 text-red-900",
-        success: "border-emerald-300 bg-emerald-50 text-emerald-900",
+        default: "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)]",
+        destructive: "border-[var(--fail)] bg-[var(--fail-soft)] text-[var(--ink)]",
+        success: "border-[var(--ok)] bg-[var(--ok-soft)] text-[var(--ink)]",
       },
     },
     defaultVariants: { variant: "default" },

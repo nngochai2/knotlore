@@ -44,12 +44,18 @@ services:
       dockerfile: backend/Dockerfile
     ports:
       - "${KNOTLORE_BIND:-127.0.0.1}:8000:8000" # API + UI
+    # Source credentials, such as an Azure DevOps username and password
+    # (ADR-0037): create backend.env next to this file; see the README.
+    env_file:
+      - path: backend.env
+        required: false
     environment:
       <<: *neo4j-env
       # The core plugin is its own service: the backend only health-checks
       # it (ADR-0039).
       KNOTLORE_PLUGIN_KNOWLEDGE_URL: http://knowledge-mcp:8765
       KNOTLORE_SEED_SAMPLE: "1"
+      KNOTLORE_GRAPH_OVERVIEW_NODES: ${KNOTLORE_GRAPH_OVERVIEW_NODES:-500}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
       # Where the UI and error messages say to put folders (app/runtime.py).

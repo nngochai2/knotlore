@@ -15,6 +15,21 @@ const MAX_ASPECT = 1.2;
 /** A one- or three-node preview would otherwise be blown up to fill. */
 const MAX_FIT_ZOOM = 1.5;
 
+/** The force layout runs on the main thread, and its cost grows with the node
+ * count squared; past this many nodes it gets fewer passes so a capped
+ * overview (#142) opens without freezing the page. */
+const FULL_LAYOUT_NODES = 100;
+const FULL_LAYOUT_ITERATIONS = 1000;
+const MIN_LARGE_ITERATIONS = 60;
+
+/** Force-layout passes for `count` nodes: all of them for a small graph, then
+ * fewer in proportion to the growth of the work. */
+export function layoutIterations(count: number): number {
+  if (count <= FULL_LAYOUT_NODES) return FULL_LAYOUT_ITERATIONS;
+  const share = (FULL_LAYOUT_NODES / count) ** 2;
+  return Math.max(MIN_LARGE_ITERATIONS, Math.round(FULL_LAYOUT_ITERATIONS * share));
+}
+
 export function layoutPreview(cy: cytoscape.Core, { width, height }: CanvasSize): void {
   const boundingBox = { x1: 0, y1: 0, w: width * SPREAD, h: Math.min(height, width * MAX_ASPECT) * SPREAD };
   if (cy.nodes().length <= 2) {
@@ -28,6 +43,7 @@ export function layoutPreview(cy: cytoscape.Core, { width, height }: CanvasSize)
     name: "cose",
     animate: false,
     randomize: false,
+    numIter: layoutIterations(cy.nodes().length),
     boundingBox,
     // Long, stiff edges leave room for the relationship type between nodes.
     nodeDimensionsIncludeLabels: true,

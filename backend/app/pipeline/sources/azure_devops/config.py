@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 import yaml
 from jsonschema import Draft202012Validator, ValidationError
+from jsonschema.exceptions import best_match
 
 from app.pipeline.sources.azure_devops.paths import CodeRoot, CodeRoots
 
@@ -35,7 +36,27 @@ DEFAULT_FIELDS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_ENV_NAME = {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+_ENV_NAME_PATTERN = "^[A-Za-z_][A-Za-z0-9_]*$"
+
+# What the form and the API say when a username, password or token is typed
+# where a variable name belongs (#144). It never repeats the typed value,
+# which may be a real secret. `x-pattern-message` is a display annotation the
+# Rules form reads for a failed `pattern` (frontend `form-schema.ts`).
+_ENV_NAME_MESSAGE = (
+    "Enter the name of an environment variable (letters, digits and _), such as ADO_USERNAME, "
+    "not the username, password or token itself. Put the value in the backend's environment (.env)."
+)
+
+
+def _env_name(title: str, description: str) -> dict[str, Any]:
+    return {
+        "title": title,
+        "description": description,
+        "type": "string",
+        "pattern": _ENV_NAME_PATTERN,
+        "x-pattern-message": _ENV_NAME_MESSAGE,
+    }
+
 
 AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59,14 +80,23 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
         },
         "auth": {
             "title": "Authentication",
-            "description": "Names of the environment variables holding credentials. Never the values.",
+            "description": (
+                "The names of environment variables on the server that hold the credentials, "
+                "never the credentials themselves (ADR-0037)."
+            ),
             "oneOf": [
                 {
                     "title": "Access token",
                     "type": "object",
                     "required": ["pat_env"],
                     "additionalProperties": False,
-                    "properties": {"pat_env": {"title": "Token environment variable", **_ENV_NAME}},
+                    "properties": {
+                        "pat_env": _env_name(
+                            "Token environment variable",
+                            "Name of the environment variable that holds the personal access token "
+                            "(e.g. ADO_PAT). Put the token itself in the backend's .env, not here.",
+                        )
+                    },
                 },
                 {
                     "title": "Username and password",
@@ -74,8 +104,17 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
                     "required": ["username_env", "password_env"],
                     "additionalProperties": False,
                     "properties": {
-                        "username_env": {"title": "Username environment variable", **_ENV_NAME},
-                        "password_env": {"title": "Password environment variable", **_ENV_NAME},
+                        "username_env": _env_name(
+                            "Username environment variable",
+                            "Name of the environment variable that holds the username (e.g. ADO_USERNAME). "
+                            "Put the username itself in the backend's .env, not here. "
+                            "For NTLM, write it as DOMAIN\\user or user@domain.",
+                        ),
+                        "password_env": _env_name(
+                            "Password environment variable",
+                            "Name of the environment variable that holds the password (e.g. ADO_PASSWORD). "
+                            "Put the password itself in the backend's .env, not here.",
+                        ),
                         "scheme": {"title": "Scheme", "enum": ["ntlm", "basic"], "default": "ntlm"},
                     },
                 },
@@ -161,8 +200,24 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
 }
 
 
+def _schema_error(raw: dict[str, Any]) -> ValidationError | None:
+    """The most relevant schema violation, if any. A failed variable-name
+    pattern gets its schema's own message, without the typed value."""
+    error: ValidationError | None = best_match(
+        Draft202012Validator(AZURE_DEVOPS_CONFIG_SCHEMA).iter_errors(raw)
+    )
+    if error is not None and error.validator == "pattern":
+        schema = error.schema
+        message = schema.get("x-pattern-message") if isinstance(schema, dict) else None
+        if isinstance(message, str):
+            error.message = message
+    return error
+
+
 def validate_azure_devops_config(raw: dict[str, Any]) -> None:
-    Draft202012Validator(AZURE_DEVOPS_CONFIG_SCHEMA).validate(raw)
+    error = _schema_error(raw)
+    if error is not None:
+        raise error
     roots = {r["name"] for r in raw["code_roots"]}
     diff_root = raw.get("diff_code_root")
     if diff_root is not None and diff_root not in roots:
@@ -250,3 +305,20 @@ def azure_devops_config_from_dict(raw: dict[str, Any]) -> AzureDevOpsConfig:
 def load_azure_devops_config(path: str) -> AzureDevOpsConfig:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     return azure_devops_config_from_dict(raw)
+
+
+def credential_variables(raw: dict[str, Any]) -> list[tuple[str, str]]:
+    """`(auth field, variable name)` for each environment variable a config
+    names, in the order the form shows them. Reads only the names; a value
+    that isn't a valid variable name is skipped, so nothing else in the
+    server's environment can be looked up through a config."""
+    auth = raw.get("auth")
+    if not isinstance(auth, dict):
+        return []
+    fields = ("pat_env",) if "pat_env" in auth else ("username_env", "password_env")
+    pattern = re.compile(_ENV_NAME_PATTERN)
+    return [
+        (field, auth[field])
+        for field in fields
+        if isinstance(auth.get(field), str) and pattern.fullmatch(auth[field])
+    ]

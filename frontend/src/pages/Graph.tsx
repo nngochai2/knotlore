@@ -1,13 +1,14 @@
-/** The Graph page (#13; spec §9, ADR-0017, ADR-0042): a loop for correcting
- * extraction errors, not a graph editor. Search for a node, see its
- * neighbourhood, expand it, and create, retype or delete relationships.
- * Nodes are never created or edited.
+/** The Graph page (#13, #142; spec §9, ADR-0017, ADR-0042): a loop for
+ * correcting extraction errors, not a graph editor. It opens on the overview,
+ * the most-connected nodes up to a server cap; search jumps to a node's
+ * neighbourhood, and "Show overview" returns. Expand a node, and create,
+ * retype or delete relationships. Nodes are never created or edited.
  *
  * The canvas fills the page under the nav, with everything else over it. */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
-import { createRelationship, deleteRelationship, getSubgraph, retypeRelationship } from "@/api/graph";
+import { createRelationship, deleteRelationship, getOverview, getSubgraph, retypeRelationship } from "@/api/graph";
 import { useConfirm } from "@/components/confirm-dialog";
 import { GraphCanvas } from "@/components/graph-canvas";
 import { EdgePanel, Legend, SearchCard, SelectionBar } from "@/components/graph-panels";
@@ -16,6 +17,7 @@ import { toast } from "@/hooks/use-toast";
 import {
   graphErrorMessage,
   mergeSubgraph,
+  overviewNotice,
   removeEdge,
   replaceEdge,
   selectNode,
@@ -30,6 +32,8 @@ export function Graph() {
   const confirm = useConfirm();
   const [view, setView] = useState<GraphView | null>(null);
   const [truncated, setTruncated] = useState(false);
+  // Set while the view is the overview: how many of the graph's nodes it drew.
+  const [overview, setOverview] = useState<{ shown: number; total: number } | null>(null);
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   // Counts searches opened, so a canvas is laid out afresh for each and a
@@ -45,19 +49,34 @@ export function Graph() {
   const failed = (title: string) => (error: unknown) =>
     toast({ variant: "destructive", title, description: graphErrorMessage(error) });
 
-  const load = useMutation({ mutationFn: getSubgraph });
-  function open(nodeId: string) {
-    // A per-call callback runs only for the latest search.
+  // A node id opens its neighbourhood; null opens the overview.
+  const load = useMutation({
+    mutationFn: async (nodeId: string | null) => {
+      if (nodeId !== null) return { ...(await getSubgraph(nodeId)), total: null };
+      const found = await getOverview();
+      return { ...found, total: found.total_nodes };
+    },
+  });
+  function open(nodeId: string | null) {
+    // A per-call callback runs only for the latest request.
     load.mutate(nodeId, {
       onSuccess: (subgraph) => {
         currentKey.current += 1;
         setCanvasKey(currentKey.current);
         setView({ nodes: subgraph.nodes, edges: subgraph.relationships });
         setTruncated(subgraph.truncated);
+        setOverview(subgraph.total === null ? null : { shown: subgraph.nodes.length, total: subgraph.total });
         clearSelection();
       },
     });
   }
+  // The page opens on the overview.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    open(null);
+  });
 
   const expand = useMutation({
     mutationFn: ({ nodeId }: { nodeId: string; key: number }) => getSubgraph(nodeId),
@@ -134,6 +153,17 @@ export function Graph() {
       )}
 
       <SearchCard onPick={(node) => open(node.id)} />
+      {!overview && view && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="absolute top-3 left-[21.5rem] z-20 bg-[var(--surface)]"
+          disabled={load.isPending}
+          onClick={() => open(null)}
+        >
+          Show overview
+        </Button>
+      )}
 
       {load.isError ? (
         <div role="alert" className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -147,18 +177,26 @@ export function Graph() {
       ) : (
         !view && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--ink-muted)]">
-            {load.isPending ? "Loading…" : "Search for a node to see what it's connected to."}
+            Loading…
           </p>
         )
       )}
 
-      {truncated && (
-        <p className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-[var(--warn-soft)] px-3 py-1.5 text-xs text-[var(--warn)]">
-          Too many neighbours to draw them all: showing only some.
+      {view && view.nodes.length === 0 && !load.isPending && (
+        <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--ink-muted)]">
+          {overview ? "The graph is empty. Ingest a vault to fill it." : "Nothing to draw here. Search for a node."}
         </p>
       )}
 
-      {view && <Legend colors={typeColors(view.nodes)} />}
+      {(overview ? overviewNotice(overview.shown, overview.total) : truncated) && (
+        <p className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-[var(--warn-soft)] px-3 py-1.5 text-xs text-[var(--warn)]">
+          {overview
+            ? overviewNotice(overview.shown, overview.total)
+            : "Too many neighbours to draw them all: showing only some."}
+        </p>
+      )}
+
+      {view && view.nodes.length > 0 && <Legend colors={typeColors(view.nodes)} />}
 
       <SelectionBar
         key={selectedNodes.join()}

@@ -32,6 +32,8 @@ from app.configs.store import (
     ConfigsStore,
     InvalidConfigIdError,
 )
+from app.pipeline.sources.azure_devops.client import env_is_set
+from app.pipeline.sources.azure_devops.config import credential_variables
 
 
 class ConfigSummaryOut(ResponseModel):
@@ -46,6 +48,18 @@ class ConfigDetailOut(ResponseModel):
     title: str
     data: dict[str, Any]
     json_schema: dict[str, Any]
+
+
+class CredentialVariableOut(ResponseModel):
+    """A variable a config names, and whether it is set: never its value."""
+
+    field: str
+    name: str
+    is_set: bool
+
+
+class CredentialsOut(ResponseModel):
+    variables: list[CredentialVariableOut]
 
 
 class ConfigListResponse(ResponseModel):
@@ -90,6 +104,24 @@ def create_configs_router(store: ConfigsStore) -> APIRouter:
         except ConfigNotFoundError as exc:
             raise HTTPException(404, "Config not found") from exc
         return _to_detail_out(detail)
+
+    @router.get("/{config_id}/credentials", response_model=CredentialsOut)
+    async def get_credentials(config_id: str) -> CredentialsOut:
+        """Whether each environment variable the saved config names is set
+        in the backend's environment (#144, ADR-0037). The value is never
+        read into the response, and the names come only from the config."""
+        try:
+            detail = store.get_config(config_id)
+        except ConfigNotFoundError as exc:
+            raise HTTPException(404, "Config not found") from exc
+        if detail.source_type != "azure_devops":
+            return CredentialsOut(variables=[])
+        return CredentialsOut(
+            variables=[
+                CredentialVariableOut(field=field, name=name, is_set=env_is_set(name))
+                for field, name in credential_variables(detail.data)
+            ]
+        )
 
     @router.post("", response_model=ConfigDetailOut, status_code=201)
     async def create_config(payload: CreateConfigRequest) -> ConfigDetailOut:

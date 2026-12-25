@@ -6,7 +6,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
-import { graphStyle, themeColors } from "@/lib/graph-style";
+import { graphStyle, onColorSchemeChange, themeColors } from "@/lib/graph-style";
 import { edgeStyle, type PreviewEdge, type PreviewGraph, type PreviewNode } from "@/lib/preview-graph";
 import { fitPreview, layoutPreview } from "@/lib/preview-layout";
 
@@ -28,7 +28,24 @@ export function PreviewGraphCanvas({
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    const color = themeColors(element);
+    const style = (color: (name: string) => string): cytoscape.StylesheetJsonBlock[] => [
+      ...graphStyle(color),
+      {
+        selector: "node.stub",
+        style: {
+          "background-color": color("--surface"),
+          "border-style": "dotted",
+          "border-color": color("--ink-faint"),
+          color: color("--ink-faint"),
+        },
+      },
+      // Clicking an edge still names it there.
+      { selector: "edge:selected", style: { "min-zoomed-font-size": 0 } },
+      {
+        selector: ":selected",
+        style: { "overlay-color": color("--accent"), "overlay-opacity": 0.15, "overlay-padding": 6 },
+      },
+    ];
 
     const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
     const edgesById = new Map(graph.edges.map((e) => [e.id, e]));
@@ -51,24 +68,7 @@ export function PreviewGraphCanvas({
           };
         }),
       ],
-      style: [
-        ...graphStyle(color),
-        {
-          selector: "node.stub",
-          style: {
-            "background-color": color("--surface"),
-            "border-style": "dotted",
-            "border-color": color("--ink-faint"),
-            color: color("--ink-faint"),
-          },
-        },
-        // Clicking an edge still names it there.
-        { selector: "edge:selected", style: { "min-zoomed-font-size": 0 } },
-        {
-          selector: ":selected",
-          style: { "overlay-color": color("--accent"), "overlay-opacity": 0.15, "overlay-padding": 6 },
-        },
-      ],
+      style: style(themeColors(element)),
       // Laid out below, once Cytoscape knows the canvas size.
       layout: { name: "preset" },
       maxZoom: 3,
@@ -86,6 +86,8 @@ export function PreviewGraphCanvas({
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(element);
+    // Recolour in place when the device changes scheme (#140).
+    const stopWatching = onColorSchemeChange(() => cy.style(style(themeColors(element))));
 
     cy.on("tap", "node", (event) => {
       const node = nodesById.get(event.target.id());
@@ -101,6 +103,7 @@ export function PreviewGraphCanvas({
 
     return () => {
       observer.disconnect();
+      stopWatching();
       cy.destroy();
     };
   }, [graph]);

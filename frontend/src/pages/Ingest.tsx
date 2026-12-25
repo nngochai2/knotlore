@@ -331,7 +331,7 @@ export function Ingest() {
                   <div
                     className={cn(
                       "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[11px]",
-                      done && "border-[var(--ok)] bg-[var(--ok)] text-white",
+                      done && "border-[var(--ok)] bg-[var(--ok)] text-[var(--on-solid)]",
                       current && !done && "border-[var(--accent)] text-[var(--accent)]",
                       !done && !current && "border-[var(--border)]",
                     )}
@@ -493,14 +493,14 @@ export function Ingest() {
                       {/* A real link (middle-click, new tab), styled like the outline button. */}
                       <Link
                         to={`/instances/${duplicateInstance.id}`}
-                        className="inline-flex h-8 items-center rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium hover:bg-neutral-50"
+                        className="inline-flex h-8 items-center rounded-md border border-[var(--control-border)] bg-[var(--surface)] px-3 text-xs font-medium hover:bg-[var(--hover)]"
                       >
                         Open it
                       </Link>
                       {hasFolderPath(draft.sourceType) && (
                         <Link
                           to={`/instances/${duplicateInstance.id}?change_folder=1`}
-                          className="inline-flex h-8 items-center rounded-md border border-neutral-300 bg-white px-3 text-xs font-medium hover:bg-neutral-50"
+                          className="inline-flex h-8 items-center rounded-md border border-[var(--control-border)] bg-[var(--surface)] px-3 text-xs font-medium hover:bg-[var(--hover)]"
                         >
                           Change folder
                         </Link>
