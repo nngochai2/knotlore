@@ -1,7 +1,7 @@
 import cytoscape from "cytoscape";
 import { describe, expect, it } from "vitest";
 
-import { layoutPreview } from "@/lib/preview-layout";
+import { layoutIterations, layoutPreview } from "@/lib/preview-layout";
 
 /** The shape of the sample work item previews: a few hubs sharing leaves. */
 const EDGES = [
@@ -64,5 +64,18 @@ describe("layoutPreview", () => {
     const [a, b] = laidOut(900, 600, [["a", "b"]]);
     expect(a!.y).toBe(b!.y);
     expect(a!.x).not.toBe(b!.x);
+  });
+});
+
+describe("layoutIterations", () => {
+  it("runs the full force layout on a small graph", () => {
+    expect(layoutIterations(12)).toBe(1000);
+    expect(layoutIterations(100)).toBe(1000);
+  });
+
+  it("gives a large graph fewer passes, but never fewer than a floor", () => {
+    expect(layoutIterations(200)).toBe(250);
+    expect(layoutIterations(500)).toBe(60);
+    expect(layoutIterations(5000)).toBe(60);
   });
 });

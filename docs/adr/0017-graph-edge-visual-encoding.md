@@ -17,3 +17,6 @@ Rejected alternative: giving each origin its own distinct hue (gray/amber/blue +
 ## Consequences
 - Edge styling in #13 (Cytoscape.js since ADR-0042; `edgeStyle` in `frontend/src/lib/preview-graph.ts` already does this) must apply the orphaned-red override in code as a check that short-circuits before origin-based styling, not as a fourth parallel case.
 - Any future addition to the `origin` enum (spec §5 lists exactly `extracted`/`explicit`/`curated`, closed set) should revisit this ADR rather than silently reusing gray/blue.
+
+## Amendment (2026-12-25)
+- Spec §9 no longer starts the Graph page from a search: it opens on the overview, the most-connected nodes up to a server cap (#142). The edge encoding above is unchanged and applies to the overview as to a search result. How the edge *labels* read on a busy view is #143.
