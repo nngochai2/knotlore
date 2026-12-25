@@ -39,6 +39,7 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 | Variable | Default | |
 |---|---|---|
 | `KNOTLORE_BIND` | `127.0.0.1` | Host address every port is published on. `0.0.0.0` exposes the stack to your network; see the security model below. |
+| `KNOTLORE_GRAPH_OVERVIEW_NODES` | `500` | The most nodes the Graph page draws when it opens: the most-connected ones, with a notice when the graph has more. Search reaches the rest. |
 | `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
 
 **Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.

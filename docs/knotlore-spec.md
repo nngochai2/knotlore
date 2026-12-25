@@ -313,7 +313,8 @@ POST   /configs/{id}/preview      multipart {sample: fixture_id | uploaded file,
 GET    /configs/{id}/samples      → {source_type, fixtures, accepts_upload}
 
 GET    /graph/subgraph            ?center_id&depth&types[] → {nodes[], relationships[]} shaped for the graph canvas
-GET    /graph/search              ?q= → node hits (to find a center node for the canvas)
+GET    /graph/overview            ?limit= → {nodes[], relationships[], truncated, total_nodes}: the most-connected nodes (cap: KNOTLORE_GRAPH_OVERVIEW_NODES, default 500) and the edges among them (#142)
+GET    /graph/search              ?q= → node hits (to jump to a node's neighborhood on the canvas)
 POST   /graph/relationships       {from_id, to_id, type} → MERGE on (from_id, to_id, type):
                                     creates with origin=curated, or promotes an existing
                                     same-type edge to curated if one already exists (ADR-0011) (logs §6.4)
@@ -368,11 +369,12 @@ Instance picker first (ADR-0026): choose an existing instance (pre-fills source 
 Graph-primary (ADR-0024, amended by ADR-0042). A toolbar holds the config picker, the sample selector (a fixture from `GET /configs/{id}/samples`, or an upload for docx and Obsidian), "Preview" and "Save". A narrow left rail lists the config's parts: a docx rule file's file settings, then each category signal and named extraction; one entry per top-level setting for other configs. Clicking an entry opens its schema-generated form in a left slide-over over the graph; errors show inline and block Save, and a rule's `id` is read-only. The main area is a read-only Cytoscape.js graph of the preview's output, edges styled by origin per ADR-0017; endpoints the sample didn't produce show as stub nodes. Clicking a node or edge opens a panel with its properties. "View as table" opens a bottom drawer of the extracted entities and relationships with the `rule_id` that produced each. One "Preview" click updates both and previews the unsaved edits — no per-keystroke live update, no merge with existing Neo4j graph state. Save writes YAML.
 
 ### Graph *(after v0.1)*
-A Cytoscape.js canvas (ADR-0042) filling the page under the nav, with a search box over its top-left. Search box → pick a center node → the canvas draws `GET /graph/subgraph`.
+A Cytoscape.js canvas (ADR-0042) filling the page under the nav, with a search box over its top-left. The page opens on the overview: `GET /graph/overview` draws the most-connected nodes up to the server's cap (default 500), and a notice says "Showing the N most-connected of M nodes. Search to find others." when it left some out. Search box → pick a node → the canvas draws that node's `GET /graph/subgraph`; "Show overview" beside the search box returns to the overview (#142). An empty graph shows an empty state.
 - Click selects a node; Ctrl/Cmd-click selects more than one.
 - With exactly two nodes selected in order: "Create relationship" → type dropdown (kg-schema's types, from the generated API schema) → `POST /graph/relationships`; the canvas updates without a refetch.
 - Select an edge: a side panel shows `origin`, `rule_id` and `source_doc` (as the document's `source_label` where one is recorded), with Retype and Delete actions, each reflected at once. Delete asks first (ADR-0016).
 - Edges are styled per ADR-0017, `orphaned: true` in the warning color. Node colors and the legend follow the entity types on the canvas.
+- Expand, create, retype and delete work the same on the overview as on a search result.
 - Expanding a node merges its neighbors into the view (a second `subgraph` call centered on it) without moving what's drawn.
 
 No node creation, no node property editing, no bulk operations in v1. Requirement ↔ issue links are a property joined at query time (§5), so the canvas doesn't draw them until it gains display-only derived edges, and they can't be curated (ADR-0036).

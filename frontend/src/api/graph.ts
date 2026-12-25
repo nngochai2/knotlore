@@ -12,6 +12,11 @@ export function getSubgraph(centerId: string) {
   return unwrap(api.GET("/api/graph/subgraph", { params: { query: { center_id: centerId } } }));
 }
 
+/** The most-connected nodes, capped by the server (#142). */
+export function getOverview() {
+  return unwrap(api.GET("/api/graph/overview", {}));
+}
+
 export function createRelationship(fromId: string, toId: string, type: RelationshipType) {
   return unwrap(api.POST("/api/graph/relationships", { body: { from_id: fromId, to_id: toId, type } }));
 }

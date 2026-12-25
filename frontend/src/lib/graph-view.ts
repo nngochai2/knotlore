@@ -32,6 +32,13 @@ export function mergeSubgraph(view: GraphView, subgraph: { nodes: GraphNode[]; r
   return { nodes: byId(view.nodes, subgraph.nodes), edges: byId(view.edges, subgraph.relationships) };
 }
 
+/** The notice over a cut overview (#142), or null when it holds the whole
+ * graph. */
+export function overviewNotice(shown: number, total: number): string | null {
+  if (shown >= total) return null;
+  return `Showing the ${shown.toLocaleString("en-US")} most-connected of ${total.toLocaleString("en-US")} nodes. Search to find others.`;
+}
+
 export function upsertEdge(view: GraphView, edge: GraphEdge): GraphView {
   const shown = new Set(view.nodes.map((n) => n.id));
   if (!shown.has(edge.from_id) || !shown.has(edge.to_id)) return view;
