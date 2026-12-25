@@ -40,6 +40,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/{config_id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Credentials
+         * @description Whether each environment variable the saved config names is set
+         *     in the backend's environment (#144, ADR-0037). The value is never
+         *     read into the response, and the names come only from the config.
+         */
+        get: operations["get_credentials_api_configs__config_id__credentials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/{config_id}/preview": {
         parameters: {
             query?: never;
@@ -453,6 +475,23 @@ export interface components {
              * @description never returned for a secret
              */
             value: string | null;
+        };
+        /**
+         * CredentialVariableOut
+         * @description A variable a config names, and whether it is set: never its value.
+         */
+        CredentialVariableOut: {
+            /** Field */
+            field: string;
+            /** Is Set */
+            is_set: boolean;
+            /** Name */
+            name: string;
+        };
+        /** CredentialsOut */
+        CredentialsOut: {
+            /** Variables */
+            variables: components["schemas"]["CredentialVariableOut"][];
         };
         /** CredentialsRequest */
         CredentialsRequest: {
@@ -998,6 +1037,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_credentials_api_configs__config_id__credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialsOut"];
                 };
             };
             /** @description Validation Error */

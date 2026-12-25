@@ -54,3 +54,4 @@ __pycache__/
 # plugin credential files and other runtime data (ADR-0039)
 /data/
 /backend/data/
+backend.env
