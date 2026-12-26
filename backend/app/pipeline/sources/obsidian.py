@@ -416,16 +416,19 @@ def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
     return created_at, status, tag_links, last_i + 1
 
 
-def _content_hash(raw: str) -> str:
-    """What a re-ingest compares to decide whether to skip a note.
+def _content_hashes(raw: str) -> tuple[str, str]:
+    """(what a re-ingest compares to decide whether to skip a note, what an
+    earlier release recorded for the same text where that differs, else "").
 
     Before #157 a `Tags:` line made every scanned line header. Those notes'
     text is unchanged, so their hash is salted to have them read again."""
     _frontmatter, lines = split_frontmatter(raw.splitlines())
     scanned = lines[:_HEADER_SCAN_LINES]
-    if any(map(_TAGS_START_RE.match, scanned)) and parse_header(lines)[3] < len(scanned):
-        raw += "\0header-157"
-    return hashlib.md5(raw.encode()).hexdigest()
+    _created, _status, _tag_links, body_start = parse_header(lines)
+    plain = hashlib.md5(raw.encode()).hexdigest()
+    if any(map(_TAGS_START_RE.match, scanned)) and body_start < len(scanned):
+        return hashlib.md5(f"{raw}\0header-157".encode()).hexdigest(), plain
+    return plain, ""
 
 
 def classify_note(
@@ -566,11 +569,12 @@ class ObsidianSourceAdapter:
             # path on Linux (or vice versa) must hash identically, or the
             # skip/re-ingest logic (spec §6) would treat every doc as new.
             doc_id = document_id(self.source_key, relative_path.as_posix())
+            former_hash = ""
             if top_folder == self.config.tags_folder:
                 content_hash = hashlib.md5(f.stem.encode()).hexdigest()
             else:
                 raw = f.read_text(encoding="utf-8", errors="replace")
-                content_hash = _content_hash(raw)
+                content_hash, former_hash = _content_hashes(raw)
 
             docs.append(
                 SourceDoc(
@@ -578,6 +582,7 @@ class ObsidianSourceAdapter:
                     path=str(f),
                     content_hash=content_hash,
                     label=relative_path.as_posix(),
+                    former_hash=former_hash,
                 )
             )
             title_to_id[f.stem.lower()] = doc_id

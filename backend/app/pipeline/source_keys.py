@@ -68,11 +68,12 @@ def _decide(
     documents = source.discover(source_path)
     canonical = canonical_path(source_path)
     default = default_source_key(canonical)
-    # By relative path: the id it would have under `key` -> its content hash.
-    def ids_under(key: str) -> dict[str, str]:
-        return {document_id(key, d.label): d.content_hash for d in documents}
+    # By relative path: the id it would have under `key` -> the hashes the
+    # graph may hold for it.
+    def ids_under(key: str) -> dict[str, set[str]]:
+        return {document_id(key, d.label): {d.content_hash, d.former_hash} - {""} for d in documents}
 
-    def in_graph(doc_ids: dict[str, str]) -> dict[str, set[str]]:
+    def in_graph(doc_ids: dict[str, set[str]]) -> dict[str, set[str]]:
         found: dict[str, set[str]] = {}
         for sink in sinks:
             lookup = getattr(sink, "content_hashes_by_doc", None)
@@ -99,7 +100,7 @@ def _decide(
     unkeyed = ids_under("")
     found = in_graph(unkeyed)
     unclaimed = set(found) - keys.claimed(found)
-    matching = [doc_id for doc_id in unclaimed if unkeyed[doc_id] in found[doc_id]]
+    matching = [doc_id for doc_id in unclaimed if unkeyed[doc_id] & found[doc_id]]
     if len(matching) * 2 > len(unclaimed):
         labels = {document_id("", d.label): d.label for d in documents}
         # Before the key is stored: should this stop here, rows without a key

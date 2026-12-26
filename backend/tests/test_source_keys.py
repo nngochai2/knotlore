@@ -6,6 +6,7 @@ from __future__ import annotations
 import shutil
 import sys
 import threading
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -277,6 +278,57 @@ def test_rule_3_leaves_content_another_instance_claims(app: _Knotlore, tmp_path:
     second, _ = app.run("new")
 
     assert app.keys.key("new") and not _ids(first) & _ids(second)
+
+
+# A note a release before #157 read differently: the link is below its `Tags:` line.
+TAGGED_NOTES = {"A.md": "Tags: [[t]]\n\nSee [[B]].", "B.md": "b"}
+
+
+def _as_recorded_before_157(app: _Knotlore, notes: dict[str, str]) -> None:
+    """Those releases recorded the md5 of each note's text, in the graph and in
+    the hash rows, and wrote no link from below the `Tags:` line."""
+    with get_driver().session() as session:
+        for name, text in notes.items():
+            old = hashlib.md5(text.encode()).hexdigest()
+            row = session.run(
+                "MATCH (n) WHERE n.name = $name SET n.content_hash = $old RETURN n.id AS id",
+                name=name.removesuffix(".md"),
+                old=old,
+            ).single()
+            assert row is not None
+            app.conn.execute("UPDATE doc_hashes SET content_hash = ? WHERE doc_id = ?", (old, row["id"]))
+        session.run("MATCH ()-[r]->() DELETE r").consume()
+    app.conn.commit()
+
+
+def test_the_next_run_reads_again_a_note_the_header_fix_reads_differently(
+    app: _Knotlore, tmp_path: Path
+) -> None:
+    app.add("i", _vault(tmp_path / "v", TAGGED_NOTES))
+    app.run("i")
+    links = _links()
+    _as_recorded_before_157(app, TAGGED_NOTES)
+
+    result, written = app.run("i")
+
+    assert written == 1 and _outcomes(result) == ["skipped", "updated"]
+    assert links and _links() == links
+
+
+def test_rule_3_adopts_content_recorded_before_the_header_fix(app: _Knotlore, tmp_path: Path) -> None:
+    folder = tmp_path / "v"
+    old_ids = _legacy_leftovers(app, folder, TAGGED_NOTES)
+    _as_recorded_before_157(app, TAGGED_NOTES)
+    # B changes, so only A can carry the match over half.
+    _vault(folder, {"B.md": "changed", "C.md": "c"})
+    app.add("i", folder)
+    with get_driver().session() as session:
+        session.run("MATCH (n {name: 'B'}) DETACH DELETE n").consume()
+
+    result, _ = app.run("i")
+
+    assert app.keys.key("i") == ""
+    assert old_ids <= _ids(result) | set(_nodes())
 
 
 def test_rule_4_a_path_reused_after_a_move_gets_another_key(app: _Knotlore, tmp_path: Path) -> None:
