@@ -1,0 +1,177 @@
+{
+  "source_type": "obsidian",
+  "draft": {
+    "include_folders": [
+      "Notes",
+      "Tags"
+    ],
+    "main_folder": "Notes",
+    "name": "Suggested rules",
+    "rel_keywords": {
+      "depends on": "DEPENDS_ON",
+      "implements": "IMPLEMENTS",
+      "related": "RELATES_TO",
+      "related to": "RELATES_TO",
+      "requires": "DEPENDS_ON",
+      "see also": "RELATES_TO",
+      "uses": "USES"
+    },
+    "subfolder_type_map": {
+      "architecture": "ARCHITECTURE",
+      "decisions": "DECISION",
+      "glossary": "BUSINESS_TERM",
+      "tasks": "TASK"
+    },
+    "tags_folder": "Tags",
+    "type_signals": {
+      "ARCHITECTURE": [
+        "api",
+        "database",
+        "service"
+      ],
+      "BUSINESS_TERM": [
+        "definition",
+        "glossary",
+        "term"
+      ],
+      "CONVENTION": [
+        "convention",
+        "guideline",
+        "pattern"
+      ],
+      "TASK": [
+        "bug",
+        "fix",
+        "ticket",
+        "todo"
+      ]
+    }
+  },
+  "suggestions": [
+    {
+      "id": "folder:architecture",
+      "label": "Architecture/ → ARCHITECTURE",
+      "evidence": "folder `Architecture/`: 2 notes → ARCHITECTURE",
+      "applied": true,
+      "path": [
+        "subfolder_type_map",
+        "architecture"
+      ],
+      "value": "ARCHITECTURE"
+    },
+    {
+      "id": "folder:decisions",
+      "label": "Decisions/ → DECISION",
+      "evidence": "folder `Decisions/`: 2 notes → DECISION",
+      "applied": true,
+      "path": [
+        "subfolder_type_map",
+        "decisions"
+      ],
+      "value": "DECISION"
+    },
+    {
+      "id": "folder:glossary",
+      "label": "Glossary/ → BUSINESS_TERM",
+      "evidence": "folder `Glossary/`: 1 note → BUSINESS_TERM",
+      "applied": true,
+      "path": [
+        "subfolder_type_map",
+        "glossary"
+      ],
+      "value": "BUSINESS_TERM"
+    },
+    {
+      "id": "folder:tasks",
+      "label": "Tasks/ → TASK",
+      "evidence": "folder `Tasks/`: 2 notes → TASK",
+      "applied": true,
+      "path": [
+        "subfolder_type_map",
+        "tasks"
+      ],
+      "value": "TASK"
+    },
+    {
+      "id": "heading:related",
+      "label": "## Related → RELATES_TO",
+      "evidence": "heading `## Related`: links under it in 3 of 8 notes (38%) → RELATES_TO",
+      "applied": true,
+      "path": [
+        "rel_keywords",
+        "related"
+      ],
+      "value": "RELATES_TO"
+    },
+    {
+      "id": "include_folders",
+      "label": "Folders to include: Notes, Tags",
+      "evidence": "the main folder and the tags folder",
+      "applied": true,
+      "path": [
+        "include_folders"
+      ],
+      "value": [
+        "Notes",
+        "Tags"
+      ]
+    },
+    {
+      "id": "keyword:builds on",
+      "label": "“builds on” → EXTENDS",
+      "evidence": "phrase `builds on` before links in 1 note → EXTENDS",
+      "applied": false,
+      "path": [
+        "rel_keywords",
+        "builds on"
+      ],
+      "value": "EXTENDS"
+    },
+    {
+      "id": "keyword:requires",
+      "label": "“requires” → DEPENDS_ON",
+      "evidence": "phrase `requires` before links in 3 notes → DEPENDS_ON",
+      "applied": true,
+      "path": [
+        "rel_keywords",
+        "requires"
+      ],
+      "value": "DEPENDS_ON"
+    },
+    {
+      "id": "main_folder",
+      "label": "Main folder: Notes",
+      "evidence": "folder `Notes/`: 8 of 8 notes with a `Status:`/`Tags:` header or properties",
+      "applied": true,
+      "path": [
+        "main_folder"
+      ],
+      "value": "Notes"
+    },
+    {
+      "id": "tags_folder",
+      "label": "Tags folder: Tags",
+      "evidence": "folder `Tags/`: 2 notes named on `Tags:` lines or in `tags` properties",
+      "applied": true,
+      "path": [
+        "tags_folder"
+      ],
+      "value": "Tags"
+    }
+  ],
+  "unmapped": [
+    {
+      "subject": "Java/",
+      "reason": "no_matching_type",
+      "evidence": "`Java/`: 1 note, no matching type"
+    },
+    {
+      "subject": "owner:",
+      "reason": "no_matching_type",
+      "evidence": "phrase `owner:` before links in 3 notes, no matching type"
+    }
+  ],
+  "sampled": false,
+  "scanned": 10,
+  "found": 10
+}

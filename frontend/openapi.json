@@ -64,6 +64,40 @@
         "title": "Body_preview_config_api_configs__config_id__preview_post",
         "type": "object"
       },
+      "Body_preview_new_config_api_configs_preview_post": {
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_type",
+          "data",
+          "source_path"
+        ],
+        "title": "Body_preview_new_config_api_configs_preview_post",
+        "type": "object"
+      },
       "ConfigDetailOut": {
         "properties": {
           "data": {
@@ -618,6 +652,29 @@
           "folder"
         ],
         "title": "ExtractionResultOut",
+        "type": "object"
+      },
+      "FindingOut": {
+        "properties": {
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "reason",
+          "evidence"
+        ],
+        "title": "FindingOut",
         "type": "object"
       },
       "FolderSummaryOut": {
@@ -1769,6 +1826,120 @@
         "title": "SubgraphOut",
         "type": "object"
       },
+      "SuggestOut": {
+        "properties": {
+          "draft": {
+            "additionalProperties": true,
+            "title": "Draft",
+            "type": "object"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "json_schema": {
+            "additionalProperties": true,
+            "title": "Json Schema",
+            "type": "object"
+          },
+          "sampled": {
+            "title": "Sampled",
+            "type": "boolean"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "unmapped": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "title": "Unmapped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source_type",
+          "draft",
+          "json_schema",
+          "suggestions",
+          "unmapped",
+          "sampled",
+          "scanned",
+          "found"
+        ],
+        "title": "SuggestOut",
+        "type": "object"
+      },
+      "SuggestRequest": {
+        "properties": {
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_type",
+          "source_path"
+        ],
+        "title": "SuggestRequest",
+        "type": "object"
+      },
+      "SuggestionOut": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "evidence",
+          "applied",
+          "path",
+          "value"
+        ],
+        "title": "SuggestionOut",
+        "type": "object"
+      },
       "UpdateConfigRequest": {
         "properties": {
           "data": {
@@ -1958,6 +2129,90 @@
           }
         },
         "summary": "Create Config",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/preview": {
+      "post": {
+        "description": "What an unsaved new config, such as a suggested draft (#153),\nreads in the user's folder. Nothing is written.",
+        "operationId": "preview_new_config_api_configs_preview_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_new_config_api_configs_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview New Config",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/suggest": {
+      "post": {
+        "description": "A draft config for the folder, with the evidence for each guess.\nRead-only: nothing is written anywhere.",
+        "operationId": "suggest_rules_api_configs_suggest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suggest Rules",
         "tags": [
           "configs"
         ]

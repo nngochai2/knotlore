@@ -43,6 +43,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview New Config
+         * @description What an unsaved new config, such as a suggested draft (#153),
+         *     reads in the user's folder. Nothing is written.
+         */
+        post: operations["preview_new_config_api_configs_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Rules
+         * @description A draft config for the folder, with the evidence for each guess.
+         *     Read-only: nothing is written anywhere.
+         */
+        post: operations["suggest_rules_api_configs_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/{config_id}": {
         parameters: {
             query?: never;
@@ -436,6 +478,17 @@ export interface components {
             /** Source Path */
             source_path?: string | null;
         };
+        /** Body_preview_new_config_api_configs_preview_post */
+        Body_preview_new_config_api_configs_preview_post: {
+            /** Data */
+            data: string;
+            /** Document */
+            document?: string | null;
+            /** Source Path */
+            source_path: string;
+            /** Source Type */
+            source_type: string;
+        };
         /** ConfigDetailOut */
         ConfigDetailOut: {
             /** Data */
@@ -636,6 +689,15 @@ export interface components {
             folder: components["schemas"]["FolderSummaryOut"] | null;
             /** Relationships */
             relationships: components["schemas"]["RelationshipOut"][];
+        };
+        /** FindingOut */
+        FindingOut: {
+            /** Evidence */
+            evidence: string;
+            /** Reason */
+            reason: string;
+            /** Subject */
+            subject: string;
         };
         /**
          * FolderSummaryOut
@@ -1013,6 +1075,51 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** SuggestOut */
+        SuggestOut: {
+            /** Draft */
+            draft: {
+                [key: string]: unknown;
+            };
+            /** Found */
+            found: number;
+            /** Json Schema */
+            json_schema: {
+                [key: string]: unknown;
+            };
+            /** Sampled */
+            sampled: boolean;
+            /** Scanned */
+            scanned: number;
+            /** Source Type */
+            source_type: string;
+            /** Suggestions */
+            suggestions: components["schemas"]["SuggestionOut"][];
+            /** Unmapped */
+            unmapped: components["schemas"]["FindingOut"][];
+        };
+        /** SuggestRequest */
+        SuggestRequest: {
+            /** Source Path */
+            source_path: string;
+            /** Source Type */
+            source_type: string;
+        };
+        /** SuggestionOut */
+        SuggestionOut: {
+            /** Applied */
+            applied: boolean;
+            /** Evidence */
+            evidence: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string[];
+            /** Value */
+            value: unknown;
+        };
         /** UpdateConfigRequest */
         UpdateConfigRequest: {
             /** Data */
@@ -1123,6 +1230,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_new_config_api_configs_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_preview_new_config_api_configs_preview_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractionResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_rules_api_configs_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestOut"];
                 };
             };
             /** @description Validation Error */

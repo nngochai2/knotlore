@@ -1,0 +1,75 @@
+{
+  "source_type": "docx",
+  "draft": {
+    "category_signals": [
+      {
+        "flags": "IGNORECASE",
+        "id": "cs-integration",
+        "name": "Integration",
+        "pattern": "\\bapi\\b|\\binterface\\b|\\bintegration\\b"
+      },
+      {
+        "flags": "IGNORECASE",
+        "id": "cs-reporting",
+        "name": "Reporting",
+        "pattern": "\\breport\\b|\\bdashboard\\b"
+      }
+    ],
+    "context": {
+      "include_non_br_tables": true,
+      "include_paragraphs": true
+    },
+    "id_flags": "IGNORECASE",
+    "id_format": "BR{:02d}",
+    "id_pattern": "^BR[-\\s]*(\\d+)$",
+    "name": "Suggested rules",
+    "named_extractions": [
+      {
+        "deduplicate": true,
+        "group": 1,
+        "id": "ne-quoted-terms",
+        "name": "terms",
+        "pattern": "\"([^\"]{3,60})\"",
+        "sort": true
+      }
+    ],
+    "node_label": "REQUIREMENT",
+    "title_from": "first_line"
+  },
+  "suggestions": [
+    {
+      "id": "id_format",
+      "label": "ID format: BR01",
+      "evidence": "table first column like `BR1`: 2 rows in 1 document",
+      "applied": true,
+      "path": [
+        "id_format"
+      ],
+      "value": "BR{:02d}"
+    },
+    {
+      "id": "id_pattern",
+      "label": "Requirement IDs: BR…",
+      "evidence": "table first column like `BR1`: 2 rows in 1 document",
+      "applied": true,
+      "path": [
+        "id_pattern"
+      ],
+      "value": "^BR[-\\s]*(\\d+)$"
+    },
+    {
+      "id": "title_from",
+      "label": "Title: first line of the text",
+      "evidence": "column `Description` after the ID: text in 2 of 2 rows → title from its first line",
+      "applied": true,
+      "path": [
+        "title_from"
+      ],
+      "value": "first_line"
+    }
+  ],
+  "unmapped": [],
+  "sampled": false,
+  "scanned": 1,
+  "found": 1
+}

@@ -20,6 +20,7 @@ import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
 import { completedSummary, docLabel, failedJobWayOn, outcomeCounts } from "@/lib/job-status";
 import { hasFolderPath } from "@/lib/folder-change";
 import { configStepReady, instanceNameFor, rulesSaved } from "@/lib/ingest-config";
+import type { SuggestedDraft } from "@/lib/suggest";
 import { pageState } from "@/lib/page-state";
 import {
   configTitle,
@@ -303,8 +304,14 @@ export function Ingest() {
   // editing, or null. Like any open dialog, not kept for a later visit
   // (ADR-0045); the wizard under it is.
   const [rulesPanelId, setRulesPanelId] = React.useState<string | null>(null);
+  // Or a draft suggested from the folder (#153), not saved until the panel's Save.
+  const [suggested, setSuggested] = React.useState<SuggestedDraft | null>(null);
+  const closePanel = () => {
+    setRulesPanelId(null);
+    setSuggested(null);
+  };
   const onRulesSaved = (detail: ConfigDetail) =>
-    void rulesSaved({ queryClient, selectConfig: setConfigId, closePanel: () => setRulesPanelId(null) }, detail.id);
+    void rulesSaved({ queryClient, selectConfig: setConfigId, closePanel }, detail.id);
 
   const stepValid = [
     draft.sourceType !== "",
@@ -478,6 +485,7 @@ export function Ingest() {
                     configId={configId}
                     onSelect={setConfigId}
                     onEditRules={setRulesPanelId}
+                    onSuggested={setSuggested}
                     instanceName={
                       isExisting
                         ? (selectedInstance?.name ?? instanceNameFor(draft))
@@ -560,11 +568,13 @@ export function Ingest() {
         </div>
       </div>
 
-      {rulesPanelId && (
+      {(rulesPanelId || suggested) && (
         <RulesPanel
-          configId={rulesPanelId}
+          key={suggested?.detail.id ?? rulesPanelId}
+          configId={rulesPanelId ?? undefined}
+          suggested={suggested ?? undefined}
           configs={configsQuery.data?.configs ?? []}
-          onClose={() => setRulesPanelId(null)}
+          onClose={closePanel}
           onSaved={onRulesSaved}
         />
       )}

@@ -1,6 +1,10 @@
 /** Step 3's config part (#152): the configs for this source as cards, a
  * preview of the selected one against the user's folder, and the way into
- * the Rules editor's side panel. See `lib/ingest-config.ts`. */
+ * the Rules editor's side panel. See `lib/ingest-config.ts`.
+ *
+ * For an Obsidian or Word folder it also suggests rules from the folder
+ * (#153): the main action when the source has no config, a secondary one
+ * beside the cards otherwise. See `lib/suggest.ts`. */
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -9,6 +13,7 @@ import {
   folderPreviewError,
   getConfigTemplate,
   previewFolder,
+  suggestConfig,
   type ConfigSummary,
 } from "@/api/configs";
 import { ApiError, apiErrorMessage } from "@/api/http";
@@ -27,6 +32,7 @@ import {
   startFromDefaultRules,
   type PickedDocument,
 } from "@/lib/ingest-config";
+import { canSuggest, suggestedDraft, type SuggestedDraft } from "@/lib/suggest";
 import { cn, plural } from "@/lib/utils";
 
 /** How long the path has to stay unchanged before it's previewed. */
@@ -42,6 +48,7 @@ export function ConfigStep({
   configId,
   onSelect,
   onEditRules,
+  onSuggested,
   instanceName,
   chosenStyle,
 }: {
@@ -55,6 +62,8 @@ export function ConfigStep({
   configId: string;
   onSelect: (id: string) => void;
   onEditRules: (id: string) => void;
+  /** Opens a draft suggested from the folder in the side panel. */
+  onSuggested: (draft: SuggestedDraft) => void;
   /** What a config made from the default rules is named after. */
   instanceName: string;
   chosenStyle: string;
@@ -82,6 +91,20 @@ export function ConfigStep({
       toast({ variant: "destructive", title: "Couldn't create the config", description: apiErrorMessage(error) }),
   });
 
+  const path = sourcePath.trim();
+  const suggest = useMutation({
+    mutationFn: () => suggestConfig(sourceType, path),
+    onSuccess: (result) =>
+      onSuggested(suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path })),
+    onError: (error) =>
+      toast({
+        variant: "destructive",
+        title: "Couldn't suggest rules",
+        description: folderPreviewError(error)?.message ?? apiErrorMessage(error),
+      }),
+  });
+  const suggestable = canSuggest(sourceType);
+
   if (!ready) {
     return (
       <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the configs for this source.</p>
@@ -94,11 +117,25 @@ export function ConfigStep({
       <div className="rounded-lg border border-dashed border-[var(--border)] p-4">
         <p className="text-sm text-[var(--ink)]">There are no configs for this source yet.</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Start from the default rules, then fit them to your folder in the editor that opens.
+          {suggestable
+            ? "Knotlore can read a sample of your folder and suggest rules, with what each one is based on. You review them before anything is saved."
+            : "Start from the default rules, then fit them to your folder in the editor that opens."}
         </p>
-        <Button className="mt-3" size="sm" disabled={defaultRules.isPending} onClick={() => defaultRules.mutate()}>
-          {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
-        </Button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {suggestable && (
+            <Button size="sm" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+              {suggest.isPending ? "Reading your folder…" : "Suggest rules from my folder"}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant={suggestable ? "outline" : "default"}
+            disabled={defaultRules.isPending}
+            onClick={() => defaultRules.mutate()}
+          >
+            {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -106,6 +143,13 @@ export function ConfigStep({
   const selected = cards.find((c) => c.id === configId) ?? null;
   return (
     <div className="space-y-4">
+      {suggestable && (
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+            {suggest.isPending ? "Reading your folder…" : "Suggest from this folder"}
+          </Button>
+        </div>
+      )}
       <div role="group" aria-label="Config" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
         {cards.map((card) => {
           const chosen = card.id === configId;

@@ -1,5 +1,6 @@
 /** Configs API (spec §7/§8): list, templates, create and folder preview for
- * Ingest (#152); get, update, samples and preview for the Rules page (#11). */
+ * Ingest (#152); get, update, samples and preview for the Rules page (#11);
+ * suggestions from a folder and their preview (#153). */
 import { api, apiErrorMessage, errorDetail, unwrap, type Schemas } from "@/api/http";
 import { plural } from "@/lib/utils";
 
@@ -8,6 +9,9 @@ export type ConfigDetail = Schemas["ConfigDetailOut"];
 export type Samples = Schemas["SamplesOut"];
 /** A config's contents: its parsed YAML. */
 export type ConfigData = ConfigDetail["data"];
+export type ConfigSuggestion = Schemas["SuggestOut"];
+export type Suggestion = Schemas["SuggestionOut"];
+export type Finding = Schemas["FindingOut"];
 
 export function listConfigs() {
   return unwrap(api.GET("/api/configs"));
@@ -77,6 +81,24 @@ export function previewFolder(configId: string, sourcePath: string, document: st
       bodySerializer: () => form,
     }),
   );
+}
+
+/** A draft config for the user's folder, with the evidence for each guess
+ * (#153). Read-only: nothing is saved until the draft is created. */
+export function suggestConfig(sourceType: string, sourcePath: string) {
+  return unwrap(api.POST("/api/configs/suggest", { body: { source_type: sourceType, source_path: sourcePath } }));
+}
+
+/** Previews an unsaved new config, such as a suggested draft, against the
+ * user's folder: `document`, or the first one there. Nothing is written. */
+export function previewNewConfig(sourceType: string, data: ConfigData, sourcePath: string, document: string | null) {
+  const form = new FormData();
+  form.append("source_type", sourceType);
+  form.append("data", JSON.stringify(data));
+  form.append("source_path", sourcePath);
+  if (document !== null) form.append("document", document);
+
+  return unwrap(api.POST("/api/configs/preview", { body: {} as never, bodySerializer: () => form }));
 }
 
 /** Why a folder couldn't be previewed: missing, empty or unreadable, as a
