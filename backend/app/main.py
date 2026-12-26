@@ -26,7 +26,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from app.api.configs import create_configs_router
+from app.api.configs import create_config_templates_router, create_configs_router
 from app.api.graph import OVERVIEW_CAP, create_graph_router
 from app.api.instances import create_instances_router
 from app.api.jobs import create_jobs_router
@@ -163,8 +163,10 @@ def create_app(
     app.include_router(create_jobs_router(runner, configs_store), prefix=API_PREFIX)
     app.include_router(create_instances_router(runner), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
+    app.include_router(create_config_templates_router(), prefix=API_PREFIX)
     app.include_router(
-        create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources), prefix=API_PREFIX
+        create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker),
+        prefix=API_PREFIX,
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)
     app.include_router(

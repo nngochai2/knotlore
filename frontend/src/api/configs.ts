@@ -1,5 +1,5 @@
-/** Configs API (spec §7/§8): list for Ingest; get, update, samples and
- * preview for the Rules page (#11). */
+/** Configs API (spec §7/§8): list, templates, create and folder preview for
+ * Ingest (#152); get, update, samples and preview for the Rules page (#11). */
 import { api, apiErrorMessage, errorDetail, unwrap, type Schemas } from "@/api/http";
 import { plural } from "@/lib/utils";
 
@@ -21,6 +21,17 @@ export function getConfig(configId: string) {
  * server: names and yes/no, never values (#144). */
 export function getCredentialStatus(configId: string) {
   return unwrap(api.GET("/api/configs/{config_id}/credentials", { params: { path: { config_id: configId } } }));
+}
+
+/** A source type's default rules, to save as a new config (#152). */
+export function getConfigTemplate(sourceType: string) {
+  return unwrap(
+    api.GET("/api/config-templates/{source_type}", { params: { path: { source_type: sourceType } } }),
+  );
+}
+
+export function createConfig(body: Schemas["CreateConfigRequest"]) {
+  return unwrap(api.POST("/api/configs", { body }));
 }
 
 export function updateConfig(configId: string, data: ConfigData) {
@@ -49,6 +60,33 @@ export function previewConfig(configId: string, sample: Sample, data: ConfigData
       bodySerializer: () => form,
     }),
   );
+}
+
+/** Previews the saved config against the documents in the user's folder
+ * (#152): `document` (relative to the folder), or the first one there.
+ * Nothing is written. */
+export function previewFolder(configId: string, sourcePath: string, document: string | null) {
+  const form = new FormData();
+  form.append("source_path", sourcePath);
+  if (document !== null) form.append("document", document);
+
+  return unwrap(
+    api.POST("/api/configs/{config_id}/preview", {
+      params: { path: { config_id: configId } },
+      body: {},
+      bodySerializer: () => form,
+    }),
+  );
+}
+
+/** Why a folder couldn't be previewed: missing, empty or unreadable, as a
+ * run would say it (#122, #139). `null` for any other error. */
+export type FolderError = { code: "source_not_found" | "empty_source" | "source_unavailable"; message: string };
+
+export function folderPreviewError(error: unknown): FolderError | null {
+  const detail = errorDetail(error, 422) as { error_code?: unknown; message?: unknown } | null | undefined;
+  if (typeof detail?.error_code !== "string" || typeof detail.message !== "string") return null;
+  return { code: detail.error_code as FolderError["code"], message: detail.message };
 }
 
 export type SchemaError = { path: string; message: string };

@@ -50,7 +50,7 @@ const instance = {
   last_config_id: "obsidian-default",
   job_count: 1,
 };
-const configs = { configs: [{ id: "obsidian-default", title: "Obsidian default", source_type: "obsidian" }] };
+const configs = { configs: [{ id: "obsidian-default", title: "Obsidian default", source_type: "obsidian", rule_count: 3 }] };
 
 describe("Ingest", () => {
   const seed: Seed = [

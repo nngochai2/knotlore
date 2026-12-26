@@ -8,6 +8,7 @@ source type.
     GET    /configs/{id}       -> full config as parsed YAML + its JSON Schema
     POST   /configs            {id, source_type, data} -> validated create
     PUT    /configs/{id}       {data} -> validated update
+    GET    /config-templates/{source_type} -> that source type's default rules (#152)
 
 YAML on disk stays the source of truth (spec §7) -- this router only
 translates HTTP in and out of `ConfigsStore`, which is the one thing that
@@ -32,6 +33,7 @@ from app.configs.store import (
     ConfigsStore,
     InvalidConfigIdError,
 )
+from app.configs.templates import config_template
 from app.pipeline.sources.azure_devops.client import env_is_set
 from app.pipeline.sources.azure_devops.config import credential_variables
 
@@ -40,6 +42,8 @@ class ConfigSummaryOut(ResponseModel):
     id: str
     source_type: str
     title: str
+    # Its rules, counted as `configs/templates.py:rule_count` says (#152).
+    rule_count: int
 
 
 class ConfigDetailOut(ResponseModel):
@@ -66,6 +70,12 @@ class ConfigListResponse(ResponseModel):
     configs: list[ConfigSummaryOut]
 
 
+class ConfigTemplateOut(ResponseModel):
+    source_type: str
+    # A valid config of that source type, to save as a new config.
+    data: dict[str, Any]
+
+
 class CreateConfigRequest(BaseModel):
     id: str
     source_type: str
@@ -77,7 +87,9 @@ class UpdateConfigRequest(BaseModel):
 
 
 def _to_summary_out(summary: ConfigSummary) -> ConfigSummaryOut:
-    return ConfigSummaryOut(id=summary.id, source_type=summary.source_type, title=summary.title)
+    return ConfigSummaryOut(
+        id=summary.id, source_type=summary.source_type, title=summary.title, rule_count=summary.rule_count
+    )
 
 
 def _to_detail_out(detail: ConfigDetail) -> ConfigDetailOut:
@@ -144,5 +156,20 @@ def create_configs_router(store: ConfigsStore) -> APIRouter:
         except ConfigSchemaValidationError as exc:
             raise from_validation_error(exc) from exc
         return _to_detail_out(detail)
+
+    return router
+
+
+def create_config_templates_router() -> APIRouter:
+    router = APIRouter(prefix="/config-templates", tags=["configs"])
+
+    @router.get("/{source_type}", response_model=ConfigTemplateOut)
+    async def get_config_template(source_type: str) -> ConfigTemplateOut:
+        """The source type's default rules, which the Ingest wizard saves as
+        a new config with `POST /configs` (#152). Nothing is written here."""
+        data = config_template(source_type)
+        if data is None:
+            raise HTTPException(404, f"No template for source_type {source_type!r}")
+        return ConfigTemplateOut(source_type=source_type, data=data)
 
     return router
