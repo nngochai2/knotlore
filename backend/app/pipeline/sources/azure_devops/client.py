@@ -96,7 +96,8 @@ class AzureDevOpsClient:
         if require_auth and config.auth is None:
             raise AzureDevOpsError("the source config has no `auth`; a live server needs credentials")
         self._http = httpx.Client(
-            auth=_auth(config),
+            # Recorded fixtures need none, so fixture mode reads no variable (#160).
+            auth=_auth(config) if require_auth else None,
             verify=_verify(config),
             timeout=_TIMEOUT,
             transport=transport,
