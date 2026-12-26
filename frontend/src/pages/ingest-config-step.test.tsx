@@ -96,6 +96,34 @@ describe("Ingest step 3", () => {
     expect(html).toContain("Start from the default rules for this source");
   });
 
+  it("makes suggesting from the folder the main action when the source has no config (#153)", () => {
+    atStep3({ sourceType: "docx", sourcePath: "/specs" });
+    const html = render(<Ingest />, [
+      [["instances"], { instances: [] }],
+      [["configs"], { configs: [configs.configs[0]] }],
+    ]);
+    const suggest = html.indexOf("Suggest rules from my folder");
+    expect(suggest).toBeGreaterThan(-1);
+    expect(suggest).toBeLessThan(html.indexOf("Start from the default rules for this source"));
+  });
+
+  it("offers suggesting as a secondary action beside existing configs", () => {
+    atStep3({ sourceType: "obsidian", sourcePath: "/my-vault" }, "vault-rules");
+    const html = render(<Ingest />, [[["instances"], { instances: [] }], [["configs"], configs]]);
+    expect(html).toContain("Suggest from this folder");
+    expect(html).not.toContain("Suggest rules from my folder");
+  });
+
+  it("doesn't suggest for an Azure DevOps project", () => {
+    atStep3({ sourceType: "azure_devops", sourcePath: "https://ado.example.test/Collection/Project" });
+    const html = render(<Ingest />, [
+      [["instances"], { instances: [] }],
+      [["configs"], configs],
+    ]);
+    expect(html).toContain("Start from the default rules for this source");
+    expect(html).not.toContain("Suggest");
+  });
+
   it("shows a missing folder's message", async () => {
     // Rendering can't run a request, so the failed preview is seeded the way
     // TanStack would hold it.
@@ -122,6 +150,62 @@ describe("Ingest step 3", () => {
       ),
     );
     expect(html).toContain("Can&#x27;t read the source folder: &#x27;/gone&#x27;");
+  });
+});
+
+describe("the Rules panel with a suggested draft (#153)", () => {
+  const suggested = {
+    detail: {
+      id: "team-vault-rules-suggested",
+      title: "Team vault rules (suggested)",
+      source_type: "obsidian",
+      data: { name: "Team vault rules (suggested)", tags_folder: "Tags", rel_keywords: { references: "REFERENCES" } },
+      json_schema: { type: "object", properties: { tags_folder: { type: "string" } } },
+    },
+    suggestions: [
+      {
+        id: "heading:references",
+        label: "## References → REFERENCES",
+        evidence: "heading `## References`: links under it in 168 of 176 notes (95%) → REFERENCES",
+        applied: true,
+        path: ["rel_keywords", "references"],
+        value: "REFERENCES",
+      },
+      {
+        id: "keyword:builds on",
+        label: "“builds on” → EXTENDS",
+        evidence: "phrase `builds on` before links in 1 note → EXTENDS",
+        applied: false,
+        path: ["rel_keywords", "builds on"],
+        value: "EXTENDS",
+      },
+    ],
+    unmapped: [{ subject: "Java/", reason: "no_matching_type", evidence: "`Java/`: 25 notes, no matching type" }],
+    notice: "Only part of your folder was read: 2,000 of 3,412 notes. The suggestions are based on those.",
+    sourcePath: "/team-vault",
+  };
+
+  it("opens the unsaved draft with its evidence, unticked suggestions and findings", () => {
+    const html = render(
+      <RulesPanel suggested={suggested} configs={configs.configs} onClose={() => {}} onSaved={() => {}} />,
+      [],
+    );
+    expect(html).toContain("Suggested rules");
+    expect(html).toContain("Nothing is saved until you click Save");
+    expect(html).toContain("Team vault rules (suggested)");
+    expect(html).toContain("Not saved yet");
+    // The evidence, with its code parts.
+    expect(html).toContain("<code");
+    expect(html).toContain("168 of 176 notes");
+    // The uncertain suggestion is there, unticked.
+    expect(html).toMatch(/role="checkbox" aria-checked="false"[^>]*id="suggestion-keyword:builds on"/);
+    expect(html).toContain("“builds on” → EXTENDS");
+    // What matches no type, and the sampling notice.
+    expect(html).toContain("No matching type");
+    expect(html).toContain("25 notes, no matching type");
+    expect(html).toContain("Only part of your folder was read");
+    // No sample picker: it previews against the folder.
+    expect(html).toContain('aria-label="Document in your folder"');
   });
 });
 

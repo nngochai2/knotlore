@@ -14,17 +14,23 @@
  *
  * Each config's sample, preview, open form and table drawer are page state
  * (#141, ADR-0045), shared by the page and the panel. Unsaved edits aren't
- * kept: leaving with them asks first, and leaving discards them. */
-import { useEffect, useMemo, useRef, useState } from "react";
+ * kept: leaving with them asks first, and leaving discards them.
+ *
+ * A config not saved yet (`isNew`: a suggested draft, #153) previews against
+ * the user's folder instead of a sample, straight away, and Save creates it
+ * with `POST /configs`. Until then it counts as unsaved. */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
 
 import {
   configErrorMessage,
+  createConfig,
   getCredentialStatus,
   listSamples,
   previewConfig,
+  previewNewConfig,
   updateConfig,
   type ConfigData,
   type ConfigDetail,
@@ -67,17 +73,36 @@ export type RulesEditorProps = {
   onSaved?: (detail: ConfigDetail) => void;
   /** Told whether there are unsaved edits, for a panel's close guard. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** `saved` isn't saved yet (a suggested draft): Save creates it. */
+  isNew?: boolean;
+  /** The user's folder, which a new config previews against. */
+  folder?: string;
+  /** Extra toolbar actions, before the save status. */
+  toolbarEnd?: ReactNode;
+  /** Shown beside the graph, with the draft and a way to change it. */
+  beside?: (draft: ConfigData, setDraft: (data: ConfigData) => void) => ReactNode;
   className?: string;
 };
 
-export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyChange, className }: RulesEditorProps) {
+export function RulesEditor({
+  saved,
+  configs,
+  onSwitchConfig,
+  onSaved,
+  onDirtyChange,
+  isNew = false,
+  folder,
+  beside,
+  toolbarEnd,
+  className,
+}: RulesEditorProps) {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const schema = saved.json_schema as JsonSchema;
 
   const [draft, setDraft] = useState<ConfigData>(saved.data);
   // Page state, per config (#141). The draft above isn't: see the header.
-  const scope = `rules:${saved.id}`;
+  const scope = isNew ? `rules:new:${saved.id}` : `rules:${saved.id}`;
   const [openKey, setOpenKey] = usePageState<string | null>(`${scope}.openKey`, null);
   const [sample, setSample] = usePageState<Sample | null>(`${scope}.sample`, null);
   const [selection, setSelection] = useState<GraphSelection>(null);
@@ -93,8 +118,10 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
   );
   const preview = previewed?.result ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
+  // A new config's document in the folder: the one picked, or the first.
+  const [folderDocument, setFolderDocument] = useState<string | null>(null);
 
-  const dirty = !sameConfig(draft, saved.data);
+  const dirty = isNew || !sameConfig(draft, saved.data);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const entries = useMemo(() => railEntries(saved.source_type, draft, schema), [saved.source_type, draft, schema]);
   const errors = useMemo(() => configErrors(schema, draft), [schema, draft]);
@@ -126,21 +153,25 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
     }).then((leave) => (leave ? blocker.proceed() : blocker.reset()));
   }, [blocker, confirm, saved.title]);
 
-  const samplesQuery = useQuery({ queryKey: ["configs", saved.id, "samples"], queryFn: () => listSamples(saved.id) });
+  const samplesQuery = useQuery({
+    queryKey: ["configs", saved.id, "samples"],
+    queryFn: () => listSamples(saved.id),
+    enabled: !isNew,
+  });
   const samples = samplesQuery.data;
   // Default to the first fixture, so Preview works straight away; the same
   // when a kept fixture is no longer in the list.
   const sampleGone =
     sample !== null && "fixtureId" in sample && samples !== undefined && !samples.fixtures.includes(sample.fixtureId);
   useEffect(() => {
-    if ((sample === null || sampleGone) && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
-  }, [sample, sampleGone, samples, setSample]);
+    if (!isNew && (sample === null || sampleGone) && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
+  }, [isNew, sample, sampleGone, samples, setSample]);
 
   // Only an Azure DevOps config names variables; re-checked after each save.
   const credentialsQuery = useQuery({
     queryKey: ["configs", saved.id, "credentials"],
     queryFn: () => getCredentialStatus(saved.id),
-    enabled: saved.source_type === "azure_devops",
+    enabled: !isNew && saved.source_type === "azure_devops",
   });
 
   const previewMutation = useMutation({
@@ -152,8 +183,36 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
     onError: (error) => toast({ variant: "destructive", title: "Preview failed", description: configErrorMessage(error) }),
   });
 
+  // A new config previews against the folder, as soon as it opens and then
+  // on each Preview: a query of what was asked for last.
+  const [folderRequest, setFolderRequest] = useState<{ data: ConfigData; document: string | null } | null>(
+    isNew && folder ? { data: saved.data, document: null } : null,
+  );
+  const folderPreview = useQuery({
+    queryKey: ["configs", "new", saved.id, "preview", folder, folderRequest],
+    queryFn: () => previewNewConfig(saved.source_type, folderRequest!.data, folder ?? "", folderRequest!.document),
+    enabled: folderRequest !== null,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const folderResult = folderPreview.data;
+  useEffect(() => {
+    if (folderResult === undefined || folderRequest === null) return;
+    setPreviewed({ result: folderResult, data: folderRequest.data });
+    setSelection(null);
+  }, [folderResult, folderRequest, setPreviewed]);
+  const folderError = folderPreview.error;
+  useEffect(() => {
+    if (folderError) toast({ variant: "destructive", title: "Preview failed", description: configErrorMessage(folderError) });
+  }, [folderError]);
+
+  const previewing = isNew ? folderPreview.isFetching : previewMutation.isPending;
+  const runPreview = (data: ConfigData, document = folderDocument) =>
+    isNew ? setFolderRequest({ data, document }) : previewMutation.mutate(data);
+
   const saveMutation = useMutation({
-    mutationFn: () => updateConfig(saved.id, draft),
+    mutationFn: () =>
+      isNew ? createConfig({ id: saved.id, source_type: saved.source_type, data: draft }) : updateConfig(saved.id, draft),
     onSuccess: (detail) => {
       queryClient.setQueryData(["configs", saved.id], detail);
       queryClient.invalidateQueries({ queryKey: ["configs", saved.id, "credentials"] });
@@ -215,6 +274,26 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
         <span className="text-xs text-[var(--ink-faint)]">{sourceLabel(saved.source_type)}</span>
 
         <div className="ml-4 flex items-center gap-2">
+          {isNew ? (
+            <Select
+              value={folderDocument ?? preview?.folder?.document ?? ""}
+              onValueChange={(document) => {
+                setFolderDocument(document);
+                runPreview(draft, document);
+              }}
+            >
+              <SelectTrigger className="w-72" aria-label="Document in your folder">
+                <SelectValue placeholder="Previewing your folder…" />
+              </SelectTrigger>
+              <SelectContent>
+                {preview?.folder?.documents.map((doc) => (
+                  <SelectItem key={doc} value={doc}>
+                    {doc}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
           <Select
             value={sample === null ? "" : "fixtureId" in sample ? sample.fixtureId : UPLOAD}
             onValueChange={pickSample}
@@ -233,6 +312,7 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
               {samples?.accepts_upload && <SelectItem value={UPLOAD}>Upload…</SelectItem>}
             </SelectContent>
           </Select>
+          )}
           <input
             ref={fileInput}
             type="file"
@@ -247,18 +327,21 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
           <Button
             size="sm"
             variant="outline"
-            disabled={sample === null || previewMutation.isPending}
-            onClick={() => previewMutation.mutate(draft)}
+            disabled={(isNew ? !folder : sample === null) || previewing}
+            onClick={() => runPreview(draft)}
           >
-            {previewMutation.isPending ? "Previewing…" : "Preview"}
+            {previewing ? "Previewing…" : "Preview"}
           </Button>
         </div>
 
         <div className="ml-auto flex items-center gap-3">
+          {toolbarEnd}
           {errors.length > 0 ? (
             <span className="text-xs text-[var(--fail)]">{plural(errors.length, "error")} to fix before saving</span>
           ) : (
-            dirty && <span className="text-xs text-[var(--warn)]">Unsaved changes</span>
+            dirty && (
+              <span className="text-xs text-[var(--warn)]">{isNew ? "Not saved yet" : "Unsaved changes"}</span>
+            )
           )}
           <Button
             size="sm"
@@ -340,8 +423,14 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
                   </div>
                 </>
               ) : (
-                <Centered>This sample produced no entities with this config.</Centered>
+                <Centered>{isNew ? "This document produced no entities with this draft." : "This sample produced no entities with this config."}</Centered>
               )
+            ) : isNew ? (
+              <Centered>
+                {previewing
+                  ? "Previewing your folder…"
+                  : "Click Preview to see what this draft extracts from your folder."}
+              </Centered>
             ) : (
               <Centered>Pick a sample and click Preview to see what this config extracts.</Centered>
             )}
@@ -405,6 +494,7 @@ export function RulesEditor({ saved, configs, onSwitchConfig, onSaved, onDirtyCh
             />
           )}
         </div>
+        {beside?.(draft, setDraft)}
       </div>
     </div>
   );

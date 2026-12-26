@@ -3,16 +3,26 @@
  * Ingest wizard also opens in a side panel (#152).
  *
  * The config last open is page state (#141, ADR-0045): `/rules` opens it
- * again after a move to another tab and back. */
-import { useEffect } from "react";
+ * again after a move to another tab and back.
+ *
+ * "Suggest from a folder" (#153) opens a draft read from a folder in the
+ * Ingest wizard's side panel. The page's own editor steps aside meanwhile, as
+ * a router has one leave guard; with unsaved edits it asks first. */
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
-import { getConfig, listConfigs } from "@/api/configs";
+import { getConfig, listConfigs, type ConfigDetail } from "@/api/configs";
 import { apiErrorMessage } from "@/api/http";
+import { useConfirm } from "@/components/confirm-dialog";
 import { RulesEditor } from "@/components/rules-editor";
+import { RulesPanel } from "@/components/rules-panel";
+import { SuggestDialog } from "@/components/suggest-dialog";
+import { Button } from "@/components/ui/button";
 import { usePageState } from "@/hooks/use-page-state";
+import { closeRulesPanel } from "@/lib/ingest-config";
 import { openingConfigId, rulesPageState } from "@/lib/rules-page";
+import type { SuggestedDraft } from "@/lib/suggest";
 
 export function Rules() {
   const { configId } = useParams();
@@ -38,6 +48,51 @@ export function Rules() {
     if (loadedId !== undefined) setLastConfigId(loadedId);
   }, [loadedId, setLastConfigId]);
 
+  // Suggest from a folder (#153): the dialog, then the draft in the side panel.
+  const confirm = useConfirm();
+  const [asking, setAsking] = useState(false);
+  const [suggested, setSuggested] = useState<SuggestedDraft | null>(null);
+  const dirty = useRef(false);
+  const onDirtyChange = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  const startSuggesting = async () => {
+    if (await closeRulesPanel(dirty.current, detailQuery.data?.title ?? "this config", confirm)) setAsking(true);
+  };
+  const onSuggestedSaved = (detail: ConfigDetail) => {
+    setSuggested(null);
+    navigate(`/rules/${detail.id}`);
+  };
+  const suggesting = (
+    <>
+      {asking && (
+        <SuggestDialog
+          takenIds={configs.map((c) => c.id)}
+          onClose={() => setAsking(false)}
+          onSuggested={(draft) => {
+            dirty.current = false;
+            setAsking(false);
+            setSuggested(draft);
+          }}
+        />
+      )}
+      {suggested && (
+        <RulesPanel
+          key={suggested.detail.id}
+          suggested={suggested}
+          configs={configs}
+          onClose={() => setSuggested(null)}
+          onSaved={onSuggestedSaved}
+        />
+      )}
+    </>
+  );
+  const suggestButton = (
+    <Button size="sm" variant="outline" onClick={() => void startSuggesting()}>
+      Suggest from a folder
+    </Button>
+  );
+
   const state = rulesPageState(
     { isError: configsQuery.isError, isSuccess: configsQuery.isSuccess, count: configs.length },
     { isError: detailQuery.isError, hasData: detailQuery.data !== undefined },
@@ -50,7 +105,13 @@ export function Rules() {
     );
   }
   if (state === "no-configs") {
-    return <Message>No rule configs yet. Add a YAML file to the configs folder to edit it here.</Message>;
+    return (
+      <>
+        <Message>No rule configs yet. Suggest some from a folder, or add a YAML file to the configs folder.</Message>
+        <div className="mt-3">{suggestButton}</div>
+        {suggesting}
+      </>
+    );
   }
   if (state === "config-error") {
     return (
@@ -63,14 +124,22 @@ export function Rules() {
   // the state is "loading".
   if (state === "loading" || !detailQuery.data) return <Message>Loading…</Message>;
 
+  // While a suggested draft is open, the panel's editor is the only one.
+  if (suggested) return <>{suggesting}</>;
+
   // Keyed by config, so switching config starts a fresh draft.
   return (
-    <RulesEditor
-      key={detailQuery.data.id}
-      saved={detailQuery.data}
-      configs={configs}
-      onSwitchConfig={(id) => navigate(`/rules/${id}`)}
-    />
+    <>
+      <RulesEditor
+        key={detailQuery.data.id}
+        saved={detailQuery.data}
+        configs={configs}
+        onSwitchConfig={(id) => navigate(`/rules/${id}`)}
+        onDirtyChange={onDirtyChange}
+        toolbarEnd={suggestButton}
+      />
+      {suggesting}
+    </>
   );
 }
 
