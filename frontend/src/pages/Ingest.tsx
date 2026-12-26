@@ -4,19 +4,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
 import { createInstance, duplicateInstanceId, listInstances, type Instance } from "@/api/instances";
 import { cancelJob, createJob, jobQueryOptions, type DocOutcome, type Job } from "@/api/jobs";
-import { listConfigs } from "@/api/configs";
+import { listConfigs, type ConfigDetail } from "@/api/configs";
 import { runtimeQuery } from "@/api/runtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useConfirm } from "@/components/confirm-dialog";
+import { ConfigStep } from "@/components/ingest-config-step";
+import { RulesPanel } from "@/components/rules-panel";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
 import { completedSummary, docLabel, failedJobWayOn, outcomeCounts } from "@/lib/job-status";
 import { hasFolderPath } from "@/lib/folder-change";
+import { configStepReady, instanceNameFor, rulesSaved } from "@/lib/ingest-config";
 import { pageState } from "@/lib/page-state";
 import {
   configTitle,
@@ -296,6 +299,13 @@ export function Ingest() {
   const availableConfigs = (configsQuery.data?.configs ?? []).filter((c) => c.source_type === draft.sourceType);
   const identityLocked = isExisting;
 
+  // The Rules editor in a side panel over step 3 (#152): the config it's
+  // editing, or null. Like any open dialog, not kept for a later visit
+  // (ADR-0045); the wizard under it is.
+  const [rulesPanelId, setRulesPanelId] = React.useState<string | null>(null);
+  const onRulesSaved = (detail: ConfigDetail) =>
+    void rulesSaved({ queryClient, selectConfig: setConfigId, closePanel: () => setRulesPanelId(null) }, detail.id);
+
   const stepValid = [
     draft.sourceType !== "",
     draft.sinks.length > 0,
@@ -429,10 +439,10 @@ export function Ingest() {
             )}
 
             {wizardStep === 3 && (
-              <div className="max-w-md space-y-4">
+              <div className="max-w-2xl space-y-4">
                 <h2 className="text-base font-semibold">Step 3 — Path & config</h2>
                 {!isExisting && (
-                  <div>
+                  <div className="max-w-md">
                     <Label htmlFor="instance-name">Name (optional)</Label>
                     <Input
                       id="instance-name"
@@ -442,7 +452,7 @@ export function Ingest() {
                     />
                   </div>
                 )}
-                <div>
+                <div className="max-w-md">
                   <Label htmlFor="source-path">Path</Label>
                   <Input
                     id="source-path"
@@ -457,19 +467,24 @@ export function Ingest() {
                   </p>
                 </div>
                 <div>
-                  <Label htmlFor="config">Config</Label>
-                  <Select value={configId} onValueChange={setConfigId} disabled={draft.sourceType === ""}>
-                    <SelectTrigger id="config">
-                      <SelectValue placeholder="Choose a rule config…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availableConfigs.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <h3 className="mb-2 text-sm font-medium text-[var(--ink)]">Config</h3>
+                  <ConfigStep
+                    sourceType={draft.sourceType}
+                    sourcePath={draft.sourcePath}
+                    ready={configStepReady(draft)}
+                    configs={configsQuery.data?.configs ?? []}
+                    configsLoading={configsQuery.isPending}
+                    instances={instancesQuery.data?.instances ?? []}
+                    configId={configId}
+                    onSelect={setConfigId}
+                    onEditRules={setRulesPanelId}
+                    instanceName={
+                      isExisting
+                        ? (selectedInstance?.name ?? instanceNameFor(draft))
+                        : instanceNameFor(draft)
+                    }
+                    chosenStyle={CHOSEN_STYLE}
+                  />
                 </div>
               </div>
             )}
@@ -544,6 +559,15 @@ export function Ingest() {
           </div>
         </div>
       </div>
+
+      {rulesPanelId && (
+        <RulesPanel
+          configId={rulesPanelId}
+          configs={configsQuery.data?.configs ?? []}
+          onClose={() => setRulesPanelId(null)}
+          onSaved={onRulesSaved}
+        />
+      )}
 
       {job && (
         <section className="mt-6 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">

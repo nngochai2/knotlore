@@ -6,7 +6,7 @@ import type { Schemas } from "@/api/http";
 type Result = Schemas["ExtractionResultOut"];
 
 function result(partial: Partial<Result>): Result {
-  return { doc_id: "doc-1", content_hash: "h", entities: [], relationships: [], ...partial };
+  return { doc_id: "doc-1", content_hash: "h", entities: [], relationships: [], folder: null, ...partial };
 }
 
 function entity(id: string, type = "TASK", name = id): Result["entities"][number] {

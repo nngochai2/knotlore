@@ -1,0 +1,252 @@
+/** Step 3's config part (#152): the configs for this source as cards, a
+ * preview of the selected one against the user's folder, and the way into
+ * the Rules editor's side panel. See `lib/ingest-config.ts`. */
+import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import {
+  createConfig,
+  folderPreviewError,
+  getConfigTemplate,
+  previewFolder,
+  type ConfigSummary,
+} from "@/api/configs";
+import { ApiError, apiErrorMessage } from "@/api/http";
+import type { Instance } from "@/api/instances";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { usePageState } from "@/hooks/use-page-state";
+import { toast } from "@/hooks/use-toast";
+import { hasFolderPath } from "@/lib/folder-change";
+import {
+  configCards,
+  folderPreviewKey,
+  folderPreviewSummary,
+  previewDocumentFor,
+  startFromDefaultRules,
+  type PickedDocument,
+} from "@/lib/ingest-config";
+import { cn, plural } from "@/lib/utils";
+
+/** How long the path has to stay unchanged before it's previewed. */
+const PATH_SETTLE_MS = 600;
+
+export function ConfigStep({
+  sourceType,
+  sourcePath,
+  ready,
+  configs,
+  configsLoading,
+  instances,
+  configId,
+  onSelect,
+  onEditRules,
+  instanceName,
+  chosenStyle,
+}: {
+  sourceType: string;
+  sourcePath: string;
+  /** Source, destination and path are in (`configStepReady`). */
+  ready: boolean;
+  configs: ConfigSummary[];
+  configsLoading: boolean;
+  instances: Pick<Instance, "last_config_id" | "last_run_at">[];
+  configId: string;
+  onSelect: (id: string) => void;
+  onEditRules: (id: string) => void;
+  /** What a config made from the default rules is named after. */
+  instanceName: string;
+  chosenStyle: string;
+}) {
+  const queryClient = useQueryClient();
+  const cards = configCards(configs, sourceType, instances);
+
+  const defaultRules = useMutation({
+    mutationFn: () =>
+      startFromDefaultRules(
+        {
+          getTemplate: getConfigTemplate,
+          createConfig: async (body) => {
+            const detail = await createConfig(body);
+            queryClient.setQueryData(["configs", detail.id], detail);
+            return detail;
+          },
+          selectConfig: onSelect,
+          openPanel: onEditRules,
+        },
+        { sourceType, instanceName, takenIds: configs.map((c) => c.id) },
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["configs"], exact: true }),
+    onError: (error) =>
+      toast({ variant: "destructive", title: "Couldn't create the config", description: apiErrorMessage(error) }),
+  });
+
+  if (!ready) {
+    return (
+      <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the configs for this source.</p>
+    );
+  }
+  if (configsLoading) return <p className="text-sm text-[var(--ink-faint)]">Loading configs…</p>;
+
+  if (cards.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-[var(--border)] p-4">
+        <p className="text-sm text-[var(--ink)]">There are no configs for this source yet.</p>
+        <p className="mt-1 text-xs text-[var(--ink-muted)]">
+          Start from the default rules, then fit them to your folder in the editor that opens.
+        </p>
+        <Button className="mt-3" size="sm" disabled={defaultRules.isPending} onClick={() => defaultRules.mutate()}>
+          {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
+        </Button>
+      </div>
+    );
+  }
+
+  const selected = cards.find((c) => c.id === configId) ?? null;
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Config" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
+        {cards.map((card) => {
+          const chosen = card.id === configId;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              aria-pressed={chosen}
+              onClick={() => onSelect(card.id)}
+              className={cn(
+                "rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors",
+                chosen ? chosenStyle : "border-[var(--border)] text-[var(--ink)] hover:border-[var(--accent)]",
+              )}
+            >
+              <span className="block truncate">{card.title}</span>
+              <span className="mt-0.5 block text-xs font-normal text-[var(--ink-muted)]">
+                {plural(card.ruleCount, "rule")} ·{" "}
+                {card.lastUsedAt ? `last used ${new Date(card.lastUsedAt).toLocaleDateString()}` : "not used yet"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {selected && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4">
+          <div className="mb-3 flex items-center gap-3">
+            <h3 className="min-w-0 truncate text-sm font-semibold">{selected.title}</h3>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => onEditRules(selected.id)}>
+              Edit rules
+            </Button>
+          </div>
+          {hasFolderPath(sourceType) ? (
+            <FolderPreview configId={selected.id} sourcePath={sourcePath} />
+          ) : (
+            <p className="text-xs text-[var(--ink-muted)]">
+              A preview against your project isn&apos;t available here. Edit rules previews them against the sample
+              project.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the selected config extracts from the user's folder: counts by
+ * entity type across it, and a few nodes from one document. A dry run on the
+ * server: nothing is written (#152). */
+function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath: string }) {
+  const path = useDebouncedValue(sourcePath.trim(), PATH_SETTLE_MS);
+  const [picked, setPicked] = usePageState<PickedDocument>("ingest.previewDocument", null);
+  const document = previewDocumentFor(picked, path);
+
+  const query = useQuery({
+    queryKey: folderPreviewKey(configId, path, document),
+    queryFn: () => previewFolder(configId, path, document),
+    enabled: path !== "",
+    retry: false,
+    staleTime: 30_000,
+  });
+
+  // A picked document this config doesn't read (another config, or gone):
+  // fall back to the folder's first.
+  const missingDocument = document !== null && query.error instanceof ApiError && query.error.status === 404;
+  useEffect(() => {
+    if (missingDocument) setPicked(null);
+  }, [missingDocument, setPicked]);
+
+  // Still typing: what's shown would be for a folder the field no longer names.
+  const settling = sourcePath.trim() !== path;
+  if (path === "" || settling || (query.isPending && query.fetchStatus !== "idle")) {
+    return <p className="text-xs text-[var(--ink-faint)]">Previewing your folder…</p>;
+  }
+  if (query.isError) {
+    const folder = folderPreviewError(query.error);
+    return (
+      <div role="alert" className="rounded-md bg-[var(--fail-soft)] p-2.5 text-sm text-[var(--fail)]">
+        {folder ? folder.message : `Couldn't preview this folder: ${apiErrorMessage(query.error)}`}
+      </div>
+    );
+  }
+  if (!query.data) return null;
+
+  const result = query.data;
+  const summary = folderPreviewSummary(result);
+  const documents = result.folder?.documents ?? [];
+  return (
+    <div className={cn("space-y-3", query.isFetching && "opacity-60")} aria-busy={query.isFetching}>
+      <div>
+        <p className="text-xs text-[var(--ink-muted)]">
+          Across {plural(summary.documentCount, "document")} in your folder
+          {summary.counts.length === 0 && ", this config extracts nothing"}:
+        </p>
+        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          {summary.counts.map(([type, count]) => (
+            <li
+              key={type}
+              className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink)]"
+            >
+              {count} {type}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <Select
+          value={result.folder?.document ?? ""}
+          onValueChange={(value) => setPicked({ sourcePath: path, document: value })}
+        >
+          <SelectTrigger className="h-8 w-full max-w-md text-xs" aria-label="Document to preview">
+            <SelectValue placeholder="Choose a document…" />
+          </SelectTrigger>
+          <SelectContent>
+            {documents.map((doc) => (
+              <SelectItem key={doc} value={doc}>
+                {doc}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {summary.sample.length === 0 ? (
+          <p className="mt-2 text-xs text-[var(--ink-faint)]">This document produced no entities with this config.</p>
+        ) : (
+          <ul className="mt-2 space-y-1 text-sm">
+            {summary.sample.map((entity) => (
+              <li key={entity.id} className="flex items-baseline gap-2">
+                <span className="truncate text-[var(--ink)]">{entity.name}</span>
+                <span className="shrink-0 text-[11px] tracking-wide text-[var(--ink-faint)] uppercase">
+                  {entity.type}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-1.5 text-xs text-[var(--ink-faint)]">
+          {summary.moreInDocument > 0 && `${summary.moreInDocument} more in this document · `}
+          {plural(result.relationships.length, "relationship")}
+        </p>
+      </div>
+    </div>
+  );
+}
