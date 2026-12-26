@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from typing import Any
 
@@ -81,3 +82,16 @@ def _sort_key(item: Any) -> tuple[str, str]:
     if isinstance(item, dict):
         return (str(item.get("id", "")), repr(item))
     return ("", repr(item) if not isinstance(item, str) else item)
+
+
+def apply_suggestion(draft: dict[str, Any], suggestion: Suggestion) -> None:
+    """Put a suggestion's value at its path in `draft`."""
+    target: Any = draft
+    for key in suggestion.path[:-1]:
+        target = target.setdefault(key, {})
+    last = suggestion.path[-1]
+    if isinstance(target.get(last), list) and not isinstance(suggestion.value, list):
+        if suggestion.value not in target[last]:
+            target[last].append(suggestion.value)
+    else:
+        target[last] = copy.deepcopy(suggestion.value)

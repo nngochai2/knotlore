@@ -19,7 +19,6 @@ frontmatter, wikilinks, keyword headings) and proposes:
 
 from __future__ import annotations
 
-import copy
 import importlib
 import re
 from collections import defaultdict
@@ -29,13 +28,14 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from app.configs.templates import config_template
+# The adapter's own wikilink pattern, so a suggestion sees the links a run does.
 from app.pipeline.sources.obsidian import (
     _WIKILINK_RE,
     frontmatter_tags,
     parse_header,
     split_frontmatter,
 )
-from app.pipeline.suggest.types import Finding, Proposal, Suggestion, canonical
+from app.pipeline.suggest.types import Finding, Proposal, Suggestion, apply_suggestion, canonical
 
 _kg_schema = importlib.import_module("kg-schema")
 
@@ -248,19 +248,6 @@ def _keyword_covers(keywords: dict[str, str], text: str, rel_type: str) -> bool:
     """Whether a keyword already types `text` as `rel_type` (the adapter
     matches keywords anywhere in a heading)."""
     return any(keyword in text and found == rel_type for keyword, found in keywords.items())
-
-
-def apply_suggestion(draft: dict[str, Any], suggestion: Suggestion) -> None:
-    """Put a suggestion's value at its path in `draft`."""
-    target: Any = draft
-    for key in suggestion.path[:-1]:
-        target = target.setdefault(key, {})
-    last = suggestion.path[-1]
-    if isinstance(target.get(last), list) and not isinstance(suggestion.value, list):
-        if suggestion.value not in target[last]:
-            target[last].append(suggestion.value)
-    else:
-        target[last] = copy.deepcopy(suggestion.value)
 
 
 def suggest_obsidian(files: Sequence[NoteFile]) -> Proposal:

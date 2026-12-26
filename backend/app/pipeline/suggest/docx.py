@@ -27,8 +27,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.configs.templates import config_template
-from app.pipeline.suggest.obsidian import DRAFT_NAME, apply_suggestion
-from app.pipeline.suggest.types import Finding, Proposal, Suggestion, canonical
+from app.pipeline.suggest.obsidian import DRAFT_NAME
+from app.pipeline.suggest.types import Finding, Proposal, Suggestion, apply_suggestion, canonical
 
 _ID_RE = re.compile(r"^([A-Za-z]{1,10})[-_\s]*(\d{1,6})$")
 _CATEGORY_HEADER_RE = re.compile(r"^(category|categories|type|kind)$", re.IGNORECASE)
