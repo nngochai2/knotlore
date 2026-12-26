@@ -99,6 +99,7 @@ export function RulesPanel({
                 suggested &&
                 ((draft, setDraft) => (
                   <SuggestionsList
+                    schema={suggested.detail.json_schema}
                     suggestions={suggested.suggestions}
                     unmapped={suggested.unmapped}
                     notice={suggested.notice}

@@ -100,7 +100,9 @@ describe("the summary", () => {
     ["code_roots", { code_roots: [{ name: "main", prefixes: ["$/Sample/Main/"] }] }, "main: $/Sample/Main/"],
     ["auth", { auth: { username_env: "ADO_USERNAME", password_env: "ADO_PASSWORD", scheme: "ntlm" } }, "ADO_USERNAME and ADO_PASSWORD"],
     ["verify_tls", { verify_tls: false }, "Off"],
-    ["requirement_id.flags", { requirement_id: { flags: "IGNORECASE" } }, "Ignored"],
+    ["auth", { auth: { scheme: "ntlm" } }, null],
+    ["auth", { auth: { username_env: "ADO_USERNAME", password_env: "" } }, "ADO_USERNAME"],
+    ["requirement_id.flags", { requirement_id: { flags: "IGNORECASE" } }, "ignore upper and lower case"],
     ["fields", { fields: { description: ["Custom.Text"] } }, "Description: Custom.Text"],
   ])("shows %s as words", (key, data, text) => {
     expect(shownValue(setting(azure.schema, key), data as ConfigData).text).toBe(text);
@@ -190,7 +192,32 @@ describe("editing one setting", () => {
     const types = settingEntry(setting(obsidian.schema, "subfolder_type_map"));
     const property = types.schema.properties!.subfolder_type_map!;
     expect(property.description).toBeUndefined();
-    expect((property.additionalProperties as JsonSchema).enum).toContain("DECISION");
+    expect((property.additionalProperties as JsonSchema).oneOf).toContainEqual({ const: "DECISION", title: "Decision" });
+  });
+});
+
+describe("picking values by their plain names", () => {
+  const signals = () => setting(obsidian.schema, "type_signals");
+
+  it("has a field per type for the words that hint it, saved under the constant", () => {
+    const data = { name: "v", type_signals: { TASK: ["bug"], BUSINESS_TERM: ["term"] } };
+    const entry = settingEntry(signals(), data);
+    expect(entry.schema.properties!.type_signals!.properties!.BUSINESS_TERM!.title).toBe("Business term");
+    // The form reports every type, in the schema's order.
+    const written = entry.write(data, {
+      type_signals: { ARCHITECTURE: [], BUSINESS_TERM: ["term"], TASK: ["bug", "fix"], RULE: ["must"] },
+    });
+    expect(Object.entries(written.type_signals as object)).toEqual([
+      ["TASK", ["bug", "fix"]],
+      ["BUSINESS_TERM", ["term"]],
+      ["RULE", ["must"]],
+    ]);
+  });
+
+  it("keeps a value that was only suggested pickable", () => {
+    const entry = settingEntry(setting(docx.schema, "title_from"), { title_from: "heading" });
+    expect(entry.schema.properties!.title_from!.oneOf).toContainEqual({ const: "heading", title: "heading" });
+    expect(configErrors(docx.schema, { ...docx.template, title_from: "heading" })).toEqual([]);
   });
 });
 

@@ -20,6 +20,8 @@ from typing import Any
 
 from jsonschema import Draft202012Validator, ValidationError
 
+from app.pipeline.value_names import ENTITY_TYPE_NAMES, RELATIONSHIP_TYPE_NAMES
+
 _kg_schema = importlib.import_module("kg-schema")
 
 # Entity property names a frontmatter key must never be copied onto (#60): the
@@ -33,7 +35,10 @@ RESERVED_PROPERTY_NAMES: frozenset[str] = frozenset(_kg_schema.MANDATORY_PROPERT
     "header_created_at",
 }
 
-_ENTITY_CHOICES = list(_kg_schema.ENTITY_TYPES)
+_ENTITY_CHOICES: dict[str, Any] = {
+    "x-choices": list(_kg_schema.ENTITY_TYPES),
+    "x-value-text": ENTITY_TYPE_NAMES,
+}
 
 OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -108,7 +113,7 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
             "title": "Note types by folder",
             "description": "Notes in these subfolders get this type. Others are plain notes.",
             "type": "object",
-            "additionalProperties": {"type": "string", "minLength": 1, "x-choices": _ENTITY_CHOICES},
+            "additionalProperties": {"type": "string", "minLength": 1, **_ENTITY_CHOICES},
             "x-essential": True,
             "x-question": "Do any folders hold one kind of note?",
             "x-example": "architecture → Architecture",
@@ -117,13 +122,14 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
         },
         "type_signals": {
             "title": "Words that hint a note's type",
-            "description": "A note with these words gets this type, unless its folder sets one. Name types like TASK.",
+            "description": "A note with these words gets this type, unless its folder sets one.",
             "type": "object",
             "additionalProperties": {
                 "type": "array",
                 "items": {"type": "string", "minLength": 1},
             },
-            "x-key-choices": _ENTITY_CHOICES,
+            "x-key-choices": list(_kg_schema.ENTITY_TYPES),
+            "x-key-text": ENTITY_TYPE_NAMES,
             "x-essential": False,
             "x-example": "bug, fix → Task",
             "x-line": "{value} → {key}",
@@ -137,10 +143,11 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
                 "type": "string",
                 "minLength": 1,
                 "x-choices": list(_kg_schema.RELATIONSHIP_TYPES),
+                "x-value-text": RELATIONSHIP_TYPE_NAMES,
             },
             "x-essential": False,
             "x-example": "depends on → Depends on",
-            "x-line": "“{key} [[…]]” → {value:lower}",
+            "x-line": "“{key} [[…]]” → {value}",
             "x-default-text": "None: every link is a plain link",
         },
         # Optional (ADR-0043): which YAML frontmatter keys type a note and
@@ -163,7 +170,7 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
                     "title": "What its values mean",
                     "description": "Each value of that property, and the type it gives.",
                     "type": "object",
-                    "additionalProperties": {"type": "string", "minLength": 1, "x-choices": _ENTITY_CHOICES},
+                    "additionalProperties": {"type": "string", "minLength": 1, **_ENTITY_CHOICES},
                 },
                 "property_keys": {
                     "title": "Properties to keep",

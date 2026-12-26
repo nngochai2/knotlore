@@ -17,6 +17,7 @@ import yaml
 from jsonschema import Draft202012Validator, ValidationError
 from jsonschema.exceptions import best_match
 
+from app.pipeline.value_names import FLAG_NAMES
 from app.pipeline.sources.azure_devops.paths import CodeRoot, CodeRoots
 
 DEFAULT_DIFF_GLOBS = ("*.diff", "*.patch")
@@ -167,8 +168,9 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
                         ),
                         "scheme": {
                             "title": "Sign-in method",
-                            "description": "NTLM for a Windows account, or basic.",
+                            "description": "How the server checks a username and password.",
                             "enum": ["ntlm", "basic"],
+                            "x-value-text": {"ntlm": "Windows sign-in (NTLM)", "basic": "Basic sign-in"},
                             "default": "ntlm",
                         },
                     },
@@ -234,11 +236,11 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
                 },
                 "flags": {
                     "title": "Upper and lower case in IDs",
-                    "description": "IGNORECASE matches br01 as well as BR01.",
+                    "description": "Ignoring case matches br01 as well as BR01.",
                     "type": "string",
+                    "x-suggestions": list(FLAG_NAMES),
+                    "x-value-text": FLAG_NAMES,
                     "x-essential": False,
-                    "x-example": "IGNORECASE",
-                    "x-value-text": {"IGNORECASE": "Ignored"},
                     "x-default-text": "Case matters",
                 },
                 "format": {

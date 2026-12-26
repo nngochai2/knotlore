@@ -4,7 +4,7 @@
  * A setting is a property of the schema, or, under an `x-group` object, one
  * of that object's properties; its key is its dotted path. All wording comes
  * from the schema: `title`, `description`, `x-question`, `x-example`,
- * `x-default-text`, `x-value-text`, the `x-line` a rule reads as and the `x-summary`
+ * `x-default-text`, the plain names of values (`x-value-text`, `x-key-text`), the `x-line` a rule reads as and the `x-summary`
  * sentences. `x-essential` settings are the questions, in `x-order`.
  *
  * `settingEntry` and `ruleEntries` give the slice of the schema one editor
@@ -136,9 +136,10 @@ function isSet(value: unknown): boolean {
   return true;
 }
 
-/** A schema constant like BUSINESS_TERM as words: "Business term". */
-function words(constant: string): string {
-  return /^[A-Z][A-Z0-9_]*$/.test(constant) ? humanize(constant.toLowerCase()) : constant;
+/** The schema's plain name for a value (`x-value-text`), else the value. */
+function nameOf(node: unknown, value: unknown, keyword = "x-value-text"): string {
+  const names = (node as JsonSchema | undefined)?.[keyword] as Record<string, string> | undefined;
+  return names?.[String(value)] ?? String(value);
 }
 
 function plain(value: unknown): string {
@@ -173,7 +174,9 @@ export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
       const pattern = text(item.pattern);
       const key = typeof item.id === "string" ? ruleKey(setting.key, item.id) : setting.key;
       if (pattern === "") return { key, text: "New rule, not filled in yet" };
-      const values = Object.fromEntries(Object.entries(item).map(([k, v]) => [k, plain(v)]));
+      const values = Object.fromEntries(
+        Object.entries(item).map(([k, v]) => [k, nameOf(setting.schema.items?.properties?.[k], plain(v))]),
+      );
       if (pattern !== undefined) values.pattern = readPattern(pattern) ?? pattern;
       return {
         key,
@@ -185,25 +188,44 @@ export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
   return Object.entries(value).map(([key, v]) => ({
     key: setting.key,
     // Where the value is a list of words, the key is the type they hint.
-    text: fill(line, Array.isArray(v) ? { key: words(key), value: v.join(", ") } : { key, value: words(String(v)) }),
+    text: fill(
+      line,
+      Array.isArray(v)
+        ? { key: nameOf(setting.schema, key, "x-key-text"), value: v.join(", ") }
+        : { key, value: nameOf(setting.schema.additionalProperties, v) },
+    ),
   }));
+}
+
+/** Text written elsewhere (a suggestion's evidence) with the schema's
+ * constants, such as DEPENDS_ON, replaced by their plain names. */
+export function plainValues(schema: JsonSchema): (text: string) => string {
+  const names = new Map<string, string>();
+  const collect = (node: unknown) => {
+    if (node === null || typeof node !== "object") return;
+    for (const [keyword, value] of Object.entries(node)) {
+      if (keyword === "x-value-text" || keyword === "x-key-text") {
+        for (const [constant, name] of Object.entries(value as Record<string, string>)) {
+          if (/^[A-Z][A-Z_]+$/.test(constant)) names.set(constant, name);
+        }
+      } else collect(value);
+    }
+  };
+  collect(schema);
+  return (text) => text.replace(/\b[A-Z][A-Z_]+\b/g, (constant) => names.get(constant) ?? constant);
 }
 
 /** An object's fields, labelled with their titles. */
 function objectText(schema: JsonSchema, value: ConfigData): string {
-  // Values the schema takes from a list of types are worded.
-  const isType = (property?: JsonSchema) => Boolean(property?.["x-choices"] ?? property?.items?.enum);
   return Object.entries(value)
     .map(([key, v]) => {
-      const property = schema.properties?.[key];
-      const worded = isType(property) || isType(schema.additionalProperties as JsonSchema | undefined);
-      const inner =
-        v !== null && typeof v === "object" && !Array.isArray(v)
-          ? objectText(property ?? {}, v as ConfigData)
-          : worded
-            ? plain(Array.isArray(v) ? v.map((item) => words(String(item))) : words(String(v)))
-            : plain(v);
-      return `${text(property?.title) ?? key}: ${inner}`;
+      // A declared field, else an entry of a free-form map (the user's key).
+      const property = schema.properties?.[key] ?? (schema.additionalProperties as JsonSchema | undefined);
+      let inner: string;
+      if (Array.isArray(v)) inner = v.map((item) => nameOf(property?.items, plain(item))).join(", ");
+      else if (v !== null && typeof v === "object") inner = objectText(property ?? {}, v as ConfigData);
+      else inner = nameOf(property, plain(v));
+      return `${text(schema.properties?.[key]?.title) ?? key}: ${inner}`;
     })
     .join(" · ");
 }
@@ -216,7 +238,6 @@ export function shownValue(setting: Setting, data: ConfigData): { text: string |
   if (!isSet(value)) return { text: null };
   const kind = setting.schema["x-kind"];
   if (kind === "pattern") return { text: readPattern(String(value)) ?? String(value), pattern: String(value) };
-  if (kind === "type") return { text: words(String(value)) };
   if (kind === "bytes") {
     const bytes = Number(value);
     const mb = bytes / (1024 * 1024);
@@ -225,10 +246,12 @@ export function shownValue(setting: Setting, data: ConfigData): { text: string |
   if (kind === "sign-in") {
     // The variables it names, not the method.
     const { scheme: _scheme, ...names } = value as ConfigData;
-    return { text: Object.values(names).join(" and ") };
+    return { text: Object.values(names).filter(isSet).join(" and ") || null };
   }
-  const named = (setting.schema["x-value-text"] as Record<string, string> | undefined)?.[String(value)];
-  if (named !== undefined) return { text: named };
+  if (typeof value !== "object") {
+    const named = nameOf(setting.schema, value);
+    if (named !== String(value)) return { text: named };
+  }
   const lines = valueLines(setting, data);
   if (lines.length) return { text: lines.map((l) => l.text).join("; ") };
   if (typeof value === "object" && !Array.isArray(value)) return { text: objectText(setting.schema, value as ConfigData) };
@@ -236,12 +259,54 @@ export function shownValue(setting: Setting, data: ConfigData): { text: string |
 }
 
 /** The property as its editor shows it: without the help the editor already
- * shows above the form, and offering the values the schema suggests. */
-function editorSchema(property: JsonSchema): JsonSchema {
+ * shows above the form, and with its values picked by their plain names. */
+function editorSchema(property: JsonSchema, value: unknown): JsonSchema {
   const { description: _help, ...rest } = property;
-  return offerChoices(rest) as JsonSchema;
+  return named(rest, value);
 }
 
+/** `node` with every list of values turned into named options, and a map with
+ * set keys (`x-key-choices`) into one field per key. `value` is what the
+ * config has there: a suggested value it isn't among stays pickable. */
+function named(node: JsonSchema, value: unknown): JsonSchema {
+  const out: JsonSchema = { ...node };
+  const inner = (value !== null && typeof value === "object" ? value : {}) as ConfigData;
+
+  const suggested = node["x-suggestions"] as string[] | undefined;
+  const offered = (node["x-choices"] ?? node.enum) as string[] | undefined;
+  const values =
+    offered ??
+    (suggested && typeof value === "string" && value !== "" && !suggested.includes(value)
+      ? [...suggested, value]
+      : suggested);
+  if (values) {
+    delete out.enum;
+    out.type ??= "string"; // a bare enum names no type, and the form needs one
+    // The empty value is a choice of its own where the schema lists it.
+    out.oneOf = values.map((v) => ({ const: v, title: v === "" ? "no change" : nameOf(node, v) }));
+  }
+
+  // A choice between shapes (sign-in): name the values in each.
+  if (node.oneOf) out.oneOf = (node.oneOf as JsonSchema[]).map((branch) => named(branch, value));
+  if (node.properties) {
+    out.properties = Object.fromEntries(Object.entries(node.properties).map(([k, p]) => [k, named(p, inner[k])]));
+  }
+  if (node.items) out.items = named(node.items, Array.isArray(value) ? value[0] : undefined);
+  const extra = node.additionalProperties;
+  if (extra !== null && typeof extra === "object") {
+    out.additionalProperties = named(extra as JsonSchema, undefined);
+    const keys = node["x-key-choices"] as string[] | undefined;
+    if (keys) {
+      out.properties = Object.fromEntries(
+        keys.map((key) => [key, { ...(out.additionalProperties as JsonSchema), title: nameOf(node, key, "x-key-text") }]),
+      );
+    }
+  }
+  return out;
+}
+
+/** The schema restricted to what saving accepts: a value or key outside the
+ * types offered is an error. */
 export function offerChoices(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(offerChoices);
   if (node === null || typeof node !== "object") return node;
@@ -251,7 +316,20 @@ export function offerChoices(node: unknown): unknown {
   return out;
 }
 
-export function settingEntry(setting: Setting): FormEntry {
+/** A form's map with set keys, as the config keeps it: in the keys' own
+ * order, without the types that were given no words. */
+function keyedValue(before: unknown, after: unknown): unknown {
+  const old = (before ?? {}) as ConfigData;
+  const next = (after ?? {}) as ConfigData;
+  const keys = [...Object.keys(old), ...Object.keys(next).filter((k) => !(k in old))];
+  return Object.fromEntries(
+    keys
+      .filter((k) => k in next && !(Array.isArray(next[k]) && (next[k] as unknown[]).length === 0))
+      .map((k) => [k, next[k]]),
+  );
+}
+
+export function settingEntry(setting: Setting, data: ConfigData = {}): FormEntry {
   const leaf = setting.path[setting.path.length - 1]!;
   return {
     key: setting.key,
@@ -259,7 +337,7 @@ export function settingEntry(setting: Setting): FormEntry {
     label: setting.title,
     schema: {
       type: "object",
-      properties: { [leaf]: editorSchema(setting.schema) },
+      properties: { [leaf]: editorSchema(setting.schema, valueAt(data, setting.path)) },
       ...(setting.required ? { required: [leaf] } : {}),
     },
     readOnlyFields: [],
@@ -268,7 +346,15 @@ export function settingEntry(setting: Setting): FormEntry {
       const value = valueAt(config, setting.path);
       return value === undefined ? {} : { [leaf]: value };
     },
-    write: (config, formData) => withValueAt(config, setting.path, formData[leaf]),
+    write: (config, formData) => {
+      let value = formData[leaf];
+      if (setting.schema["x-key-choices"] && value !== undefined) {
+        value = keyedValue(valueAt(config, setting.path), value);
+        // Nothing left: a required map stays empty, an optional one goes.
+        if (!setting.required && Object.keys(value as object).length === 0) value = undefined;
+      }
+      return withValueAt(config, setting.path, value);
+    },
   };
 }
 
@@ -296,7 +382,7 @@ export function ruleEntries(data: ConfigData, schema: JsonSchema): FormEntry[] {
         key: ruleKey(list, rule.id),
         group: text(schema.properties?.[list]?.title) ?? humanize(list),
         label: rule.name || rule.id,
-        schema: schema.properties?.[list]?.items ?? {},
+        schema: named(schema.properties?.[list]?.items ?? {}, rule),
         readOnlyFields: ["id"],
         rule: { list, id: rule.id },
         read: (config) => ({ ...rulesIn(config, list)[findIndex(config)] }),

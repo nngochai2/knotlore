@@ -28,7 +28,13 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 
+from app.pipeline.value_names import ENTITY_TYPE_NAMES, FLAG_NAMES, RELATIONSHIP_TYPE_NAMES
+
 _kg_schema = importlib.import_module("kg-schema")
+
+# Regex flags are free text ("IGNORECASE|MULTILINE"); the page offers the one
+# rule files use, and keeps any other value.
+_FLAG_CHOICES: dict[str, Any] = {"x-suggestions": list(FLAG_NAMES), "x-value-text": FLAG_NAMES}
 
 _STABLE_ID_ENTRY_PROPERTIES: dict[str, Any] = {
     "id": {
@@ -52,8 +58,9 @@ _STABLE_ID_ENTRY_PROPERTIES: dict[str, Any] = {
     },
     "flags": {
         "title": "Matching options",
-        "description": "IGNORECASE matches upper and lower case alike.",
+        "description": "Whether upper and lower case must match.",
         "type": "string",
+        **_FLAG_CHOICES,
     },
 }
 
@@ -80,12 +87,14 @@ NAMED_EXTRACTION_SCHEMA: dict[str, Any] = {
             "description": "Writes every value in capitals or small letters.",
             "type": "string",
             "enum": ["", "uppercase", "lowercase"],
+            "x-value-text": {"uppercase": "in capitals", "lowercase": "in lower case"},
         },
         "filter": {
             "title": "Leave out",
-            "description": "no_spaces drops values that contain a space.",
+            "description": "Drops some of the values found.",
             "type": "string",
             "enum": ["", "no_spaces"],
+            "x-value-text": {"no_spaces": "only values without spaces"},
         },
         "deduplicate": {
             "title": "Remove duplicates",
@@ -116,13 +125,21 @@ PROSE_EXTRACTION_SCHEMA: dict[str, Any] = {
             "title": "Types of thing to find",
             "description": "The model only reports these.",
             "type": "array",
-            "items": {"type": "string", "enum": list(_kg_schema.ENTITY_TYPES)},
+            "items": {
+                "type": "string",
+                "enum": list(_kg_schema.ENTITY_TYPES),
+                "x-value-text": ENTITY_TYPE_NAMES,
+            },
         },
         "target_relationship_types": {
             "title": "Types of link to find",
             "description": "The model only reports these.",
             "type": "array",
-            "items": {"type": "string", "enum": list(_kg_schema.RELATIONSHIP_TYPES)},
+            "items": {
+                "type": "string",
+                "enum": list(_kg_schema.RELATIONSHIP_TYPES),
+                "x-value-text": RELATIONSHIP_TYPE_NAMES,
+            },
         },
     },
     "additionalProperties": False,
@@ -163,13 +180,14 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         },
         "node_label": {
             "title": "What each row becomes",
-            "x-kind": "type",
+            "x-suggestions": list(ENTITY_TYPE_NAMES),
+            "x-value-text": ENTITY_TYPE_NAMES,
             "description": "The type each requirement row gets in the graph.",
             "type": "string",
             "minLength": 1,
             "x-essential": True,
             "x-question": "What is each row: a requirement, a rule, a decision?",
-            "x-example": "REQUIREMENT",
+            "x-example": "Requirement",
         },
         "id_pattern": {
             "title": "How requirement IDs look",
@@ -183,11 +201,10 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         },
         "id_flags": {
             "title": "Upper and lower case in IDs",
-            "description": "IGNORECASE matches br01 as well as BR01.",
+            "description": "Ignoring case matches br01 as well as BR01.",
             "type": "string",
+            **_FLAG_CHOICES,
             "x-essential": False,
-            "x-example": "IGNORECASE",
-            "x-value-text": {"IGNORECASE": "Ignored"},
             "x-default-text": "Case matters",
         },
         "id_format": {
@@ -200,14 +217,15 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         },
         "title_from": {
             "title": "Where the title comes from",
-            "description": "first_line uses the first line of the requirement's text; anything else uses its ID.",
+            "description": "The first line of the requirement's text, or else its ID.",
             "type": "string",
             "minLength": 1,
             "x-essential": True,
             "x-question": "Where should each requirement's title come from?",
-            "x-example": "first_line",
-            "x-default-text": "the first line of its text",
-            "x-value-text": {"first_line": "the first line of its text"},
+            "x-default-text": "the first line of the requirement's text",
+            # Anything but `first_line` leaves the ID as the title.
+            "x-suggestions": ["first_line", "id"],
+            "x-value-text": {"first_line": "the first line of the requirement's text", "id": "its requirement ID"},
         },
         "category_signals": {
             "title": "Categories",

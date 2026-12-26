@@ -48,7 +48,7 @@ export function GuidedQuestions({
         Question {step + 1} of {questions.length}
       </p>
       <h2 className="mt-1 mb-2 text-lg font-semibold">{question.question ?? question.title}</h2>
-      <SettingEditor key={question.key} entry={settingEntry(question)} setting={question} {...form} />
+      <SettingEditor key={question.key} entry={settingEntry(question, form.data)} setting={question} {...form} />
 
       <div className="mt-6 flex items-center justify-between">
         <Button size="sm" variant="ghost" disabled={step === 0} onClick={() => onStep(step - 1)}>

@@ -144,7 +144,7 @@ export function RulesEditor({
     asking !== null
       ? null
       : openSetting
-        ? settingEntry(openSetting)
+        ? settingEntry(openSetting, draft)
         : (ruleEntries(draft, schema).find((e) => e.key === openKey) ?? null);
   const graph = useMemo(() => (preview ? toPreviewGraph(preview) : null), [preview]);
 

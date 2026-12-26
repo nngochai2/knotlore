@@ -38,13 +38,42 @@
         },
         "node_label": {
           "title": "What each row becomes",
-          "x-kind": "type",
+          "x-suggestions": [
+            "ARCHITECTURE",
+            "CONVENTION",
+            "TASK",
+            "BUSINESS_TERM",
+            "RULE",
+            "FLOW",
+            "DECISION",
+            "NOTE",
+            "TAG",
+            "REQUIREMENT",
+            "ISSUE",
+            "COMMIT",
+            "SOURCE_FILE"
+          ],
+          "x-value-text": {
+            "ARCHITECTURE": "Architecture",
+            "CONVENTION": "Convention",
+            "TASK": "Task",
+            "BUSINESS_TERM": "Business term",
+            "RULE": "Rule",
+            "FLOW": "Flow",
+            "DECISION": "Decision",
+            "NOTE": "Note",
+            "TAG": "Tag",
+            "REQUIREMENT": "Requirement",
+            "ISSUE": "Issue",
+            "COMMIT": "Commit",
+            "SOURCE_FILE": "Source file"
+          },
           "description": "The type each requirement row gets in the graph.",
           "type": "string",
           "minLength": 1,
           "x-essential": true,
           "x-question": "What is each row: a requirement, a rule, a decision?",
-          "x-example": "REQUIREMENT"
+          "x-example": "Requirement"
         },
         "id_pattern": {
           "title": "How requirement IDs look",
@@ -58,13 +87,15 @@
         },
         "id_flags": {
           "title": "Upper and lower case in IDs",
-          "description": "IGNORECASE matches br01 as well as BR01.",
+          "description": "Ignoring case matches br01 as well as BR01.",
           "type": "string",
-          "x-essential": false,
-          "x-example": "IGNORECASE",
+          "x-suggestions": [
+            "IGNORECASE"
+          ],
           "x-value-text": {
-            "IGNORECASE": "Ignored"
+            "IGNORECASE": "ignore upper and lower case"
           },
+          "x-essential": false,
           "x-default-text": "Case matters"
         },
         "id_format": {
@@ -77,15 +108,19 @@
         },
         "title_from": {
           "title": "Where the title comes from",
-          "description": "first_line uses the first line of the requirement's text; anything else uses its ID.",
+          "description": "The first line of the requirement's text, or else its ID.",
           "type": "string",
           "minLength": 1,
           "x-essential": true,
           "x-question": "Where should each requirement's title come from?",
-          "x-example": "first_line",
-          "x-default-text": "the first line of its text",
+          "x-default-text": "the first line of the requirement's text",
+          "x-suggestions": [
+            "first_line",
+            "id"
+          ],
           "x-value-text": {
-            "first_line": "the first line of its text"
+            "first_line": "the first line of the requirement's text",
+            "id": "its requirement ID"
           }
         },
         "category_signals": {
@@ -121,8 +156,14 @@
               },
               "flags": {
                 "title": "Matching options",
-                "description": "IGNORECASE matches upper and lower case alike.",
-                "type": "string"
+                "description": "Whether upper and lower case must match.",
+                "type": "string",
+                "x-suggestions": [
+                  "IGNORECASE"
+                ],
+                "x-value-text": {
+                  "IGNORECASE": "ignore upper and lower case"
+                }
               }
             },
             "additionalProperties": false
@@ -164,8 +205,14 @@
               },
               "flags": {
                 "title": "Matching options",
-                "description": "IGNORECASE matches upper and lower case alike.",
-                "type": "string"
+                "description": "Whether upper and lower case must match.",
+                "type": "string",
+                "x-suggestions": [
+                  "IGNORECASE"
+                ],
+                "x-value-text": {
+                  "IGNORECASE": "ignore upper and lower case"
+                }
               },
               "group": {
                 "title": "Part of the match to keep",
@@ -181,16 +228,23 @@
                   "",
                   "uppercase",
                   "lowercase"
-                ]
+                ],
+                "x-value-text": {
+                  "uppercase": "in capitals",
+                  "lowercase": "in lower case"
+                }
               },
               "filter": {
                 "title": "Leave out",
-                "description": "no_spaces drops values that contain a space.",
+                "description": "Drops some of the values found.",
                 "type": "string",
                 "enum": [
                   "",
                   "no_spaces"
-                ]
+                ],
+                "x-value-text": {
+                  "no_spaces": "only values without spaces"
+                }
               },
               "deduplicate": {
                 "title": "Remove duplicates",
@@ -267,7 +321,22 @@
                       "ISSUE",
                       "COMMIT",
                       "SOURCE_FILE"
-                    ]
+                    ],
+                    "x-value-text": {
+                      "ARCHITECTURE": "Architecture",
+                      "CONVENTION": "Convention",
+                      "TASK": "Task",
+                      "BUSINESS_TERM": "Business term",
+                      "RULE": "Rule",
+                      "FLOW": "Flow",
+                      "DECISION": "Decision",
+                      "NOTE": "Note",
+                      "TAG": "Tag",
+                      "REQUIREMENT": "Requirement",
+                      "ISSUE": "Issue",
+                      "COMMIT": "Commit",
+                      "SOURCE_FILE": "Source file"
+                    }
                   }
                 },
                 "target_relationship_types": {
@@ -292,7 +361,24 @@
                       "TAGGED_WITH",
                       "REFERENCES",
                       "CHANGES"
-                    ]
+                    ],
+                    "x-value-text": {
+                      "DEPENDS_ON": "depends on",
+                      "EXTENDS": "extends",
+                      "USES": "uses",
+                      "CONNECTS_TO": "connects to",
+                      "IMPLEMENTS": "implements",
+                      "RELATES_TO": "relates to",
+                      "FIXES": "fixes",
+                      "RESOLVES": "resolves",
+                      "CAUSED_BY": "caused by",
+                      "FOLLOWS": "follows",
+                      "VIOLATES": "violates",
+                      "LINKS_TO": "links to",
+                      "TAGGED_WITH": "tagged with",
+                      "REFERENCES": "references",
+                      "CHANGES": "changes"
+                    }
                   }
                 }
               },
@@ -433,7 +519,22 @@
               "ISSUE",
               "COMMIT",
               "SOURCE_FILE"
-            ]
+            ],
+            "x-value-text": {
+              "ARCHITECTURE": "Architecture",
+              "CONVENTION": "Convention",
+              "TASK": "Task",
+              "BUSINESS_TERM": "Business term",
+              "RULE": "Rule",
+              "FLOW": "Flow",
+              "DECISION": "Decision",
+              "NOTE": "Note",
+              "TAG": "Tag",
+              "REQUIREMENT": "Requirement",
+              "ISSUE": "Issue",
+              "COMMIT": "Commit",
+              "SOURCE_FILE": "Source file"
+            }
           },
           "x-essential": true,
           "x-question": "Do any folders hold one kind of note?",
@@ -443,7 +544,7 @@
         },
         "type_signals": {
           "title": "Words that hint a note's type",
-          "description": "A note with these words gets this type, unless its folder sets one. Name types like TASK.",
+          "description": "A note with these words gets this type, unless its folder sets one.",
           "type": "object",
           "additionalProperties": {
             "type": "array",
@@ -467,6 +568,21 @@
             "COMMIT",
             "SOURCE_FILE"
           ],
+          "x-key-text": {
+            "ARCHITECTURE": "Architecture",
+            "CONVENTION": "Convention",
+            "TASK": "Task",
+            "BUSINESS_TERM": "Business term",
+            "RULE": "Rule",
+            "FLOW": "Flow",
+            "DECISION": "Decision",
+            "NOTE": "Note",
+            "TAG": "Tag",
+            "REQUIREMENT": "Requirement",
+            "ISSUE": "Issue",
+            "COMMIT": "Commit",
+            "SOURCE_FILE": "Source file"
+          },
           "x-essential": false,
           "x-example": "bug, fix → Task",
           "x-line": "{value} → {key}",
@@ -495,11 +611,28 @@
               "TAGGED_WITH",
               "REFERENCES",
               "CHANGES"
-            ]
+            ],
+            "x-value-text": {
+              "DEPENDS_ON": "depends on",
+              "EXTENDS": "extends",
+              "USES": "uses",
+              "CONNECTS_TO": "connects to",
+              "IMPLEMENTS": "implements",
+              "RELATES_TO": "relates to",
+              "FIXES": "fixes",
+              "RESOLVES": "resolves",
+              "CAUSED_BY": "caused by",
+              "FOLLOWS": "follows",
+              "VIOLATES": "violates",
+              "LINKS_TO": "links to",
+              "TAGGED_WITH": "tagged with",
+              "REFERENCES": "references",
+              "CHANGES": "changes"
+            }
           },
           "x-essential": false,
           "x-example": "depends on → Depends on",
-          "x-line": "“{key} [[…]]” → {value:lower}",
+          "x-line": "“{key} [[…]]” → {value}",
           "x-default-text": "None: every link is a plain link"
         },
         "frontmatter": {
@@ -537,7 +670,22 @@
                   "ISSUE",
                   "COMMIT",
                   "SOURCE_FILE"
-                ]
+                ],
+                "x-value-text": {
+                  "ARCHITECTURE": "Architecture",
+                  "CONVENTION": "Convention",
+                  "TASK": "Task",
+                  "BUSINESS_TERM": "Business term",
+                  "RULE": "Rule",
+                  "FLOW": "Flow",
+                  "DECISION": "Decision",
+                  "NOTE": "Note",
+                  "TAG": "Tag",
+                  "REQUIREMENT": "Requirement",
+                  "ISSUE": "Issue",
+                  "COMMIT": "Commit",
+                  "SOURCE_FILE": "Source file"
+                }
               }
             },
             "property_keys": {
@@ -712,11 +860,15 @@
                 },
                 "scheme": {
                   "title": "Sign-in method",
-                  "description": "NTLM for a Windows account, or basic.",
+                  "description": "How the server checks a username and password.",
                   "enum": [
                     "ntlm",
                     "basic"
                   ],
+                  "x-value-text": {
+                    "ntlm": "Windows sign-in (NTLM)",
+                    "basic": "Basic sign-in"
+                  },
                   "default": "ntlm"
                 }
               }
@@ -803,13 +955,15 @@
             },
             "flags": {
               "title": "Upper and lower case in IDs",
-              "description": "IGNORECASE matches br01 as well as BR01.",
+              "description": "Ignoring case matches br01 as well as BR01.",
               "type": "string",
-              "x-essential": false,
-              "x-example": "IGNORECASE",
+              "x-suggestions": [
+                "IGNORECASE"
+              ],
               "x-value-text": {
-                "IGNORECASE": "Ignored"
+                "IGNORECASE": "ignore upper and lower case"
               },
+              "x-essential": false,
               "x-default-text": "Case matters"
             },
             "format": {

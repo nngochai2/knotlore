@@ -98,3 +98,28 @@ def test_summary_sentences_name_real_settings(source_type: str) -> None:
     assert set(named) <= set(schema["x-order"])
     # Every essential setting is in a sentence, so the summary shows it.
     assert set(ESSENTIAL[source_type]) <= set(named)
+
+
+def _nodes(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, dict):
+        yield node
+    for child in node.values() if isinstance(node, dict) else node if isinstance(node, list) else []:
+        yield from _nodes(child)
+
+
+@pytest.mark.parametrize("source_type", SCHEMAS)
+def test_every_offered_value_has_a_plain_name(source_type: str) -> None:
+    unnamed = [
+        value
+        for node in _nodes(SCHEMAS[source_type])
+        for keyword, names in (
+            ("enum", "x-value-text"),
+            ("x-choices", "x-value-text"),
+            ("x-suggestions", "x-value-text"),
+            ("x-key-choices", "x-key-text"),
+        )
+        for value in node.get(keyword, [])
+        if value and not node.get(names, {}).get(value)
+    ]
+
+    assert unnamed == []
