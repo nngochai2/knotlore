@@ -9,9 +9,10 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import schema from "../../../kg-schema/schema.json";
+import openapi from "../../openapi.json";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 import { SearchResults } from "@/components/graph-panels";
+import fixture from "@/lib/config-schemas.fixture.json";
 import { edgeData, edgeSentence } from "@/lib/graph-view";
 import { pageState } from "@/lib/page-state";
 import { Graph } from "@/pages/Graph";
@@ -27,6 +28,14 @@ vi.mock("@/components/ui/select", () => {
     SelectItem: ({ value, children }: Props & { value: string }) => <option value={value}>{children}</option>,
   };
 });
+
+// kg-schema's types, from the copies the frontend holds: the image build has
+// no kg-schema folder, and backend tests keep both in step with it.
+const { subfolder_type_map } = fixture.obsidian.schema.properties;
+const schema = {
+  entity_types: Object.keys(subfolder_type_map.additionalProperties["x-value-text"]),
+  relationship_types: openapi.components.schemas.CreateRelationshipRequest.properties.type.enum,
+};
 
 const constants = [...schema.entity_types, ...schema.relationship_types];
 const raw = (text: string) => constants.filter((c) => new RegExp(`(?<![\\w])${c}(?![\\w])`).test(text));
