@@ -6,7 +6,7 @@ Knotlore is for teams maintaining long-lived systems whose real requirements liv
 
 > *Which requirements does this file touch, where are they specified, and which work items changed them?*
 
-> **Status: v0.1.2.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Graph page for correcting relationships, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. The project was renamed from its working name, `loom`, which the code still uses in places.
+> **Status: v0.1.3.** Document and Obsidian ingestion, the job API, the Ingest/Instances/Rules UI, the Graph page for correcting relationships, the Azure DevOps Server adapter, the knowledge MCP server and the one-command quickstart all work. The Azure DevOps adapter's live mode has so far been tested against a faked transport, not a real server. The project was renamed from its working name, `loom`, which the code still uses in places.
 
 ## Quickstart
 
@@ -22,7 +22,7 @@ docker compose up
 
 The first start builds the images, starts Neo4j, the backend (API and UI) and the knowledge MCP, and ingests a synthetic **sample project**: an Obsidian vault, a Word spec with requirement tables, and recorded Azure DevOps work items with their TFVC changesets and attached diffs. It takes a few minutes; CI checks that it stays under five.
 
-- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs; if an Obsidian or Word folder moves, use **Change folder** on that instance's page. On the Graph page, search for a node to see its neighbours, select a relationship to see which document it came from, and add, retype or delete relationships.
+- **UI:** http://127.0.0.1:8000 opens on the landing page. The Instances page shows the three sample sources and their ingestion runs; if an Obsidian or Word folder moves, use **Change folder** on that instance's page. The Graph page opens on the whole graph (the most-connected nodes, on a large one) and can hide relationship names; search for a node to see its neighbours, select a relationship to see which document it came from, and add, retype or delete relationships.
 - **MCP:** `http://127.0.0.1:8765/mcp` (Streamable HTTP). Add it to your AI assistant, for example in Claude Code:
 
   ```bash
