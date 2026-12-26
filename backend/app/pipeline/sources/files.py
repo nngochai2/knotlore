@@ -16,8 +16,12 @@ from typing import NoReturn
 from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
 
 
+# What a run's message ends with; a preview, which removes nothing anyway, drops it.
+NOTHING_REMOVED = " Nothing was removed."
+
+
 def _message(path: object, reason: str) -> str:
-    return f"Can't read the source folder: '{path}' {reason}. Nothing was removed."
+    return f"Can't read the source folder: '{path}' {reason}.{NOTHING_REMOVED}"
 
 
 def _unavailable(path: object, reason: str) -> SourceUnavailableError:

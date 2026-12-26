@@ -20,7 +20,7 @@ def test_an_azure_devops_config_is_listed_with_its_source_type_and_schema(tmp_pa
         listed = client.get("/api/configs").json()
         detail = client.get("/api/configs/sample_ado").json()
 
-    assert {"id": "sample_ado", "source_type": "azure_devops", "title": "Sample project"} in listed["configs"]
+    assert {"id": "sample_ado", "source_type": "azure_devops", "title": "Sample project", "rule_count": 2} in listed["configs"]
     assert detail["json_schema"]["title"] == "Azure DevOps Server source config"
 
 

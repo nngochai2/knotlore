@@ -1,6 +1,7 @@
 """The preview endpoint (spec §4.1 design test, §7, §8; ticket #9):
 
-    POST /configs/{id}/preview   {sample: fixture_id | uploaded file, data?} -> ExtractionResult
+    POST /configs/{id}/preview   {sample: fixture_id | uploaded file | source_path [+ document], data?}
+                                 -> ExtractionResult
     GET  /configs/{id}/samples   -> the fixture ids a preview of that config accepts
 
 `data`, when sent, is the Rules page's unsaved edit of the config (a JSON
@@ -29,11 +30,24 @@ vault siblings, for instance -- resolves identically in preview and in a
 real job over the same `source_path` (the acceptance criterion this ticket
 asks a test to assert). An upload has no such siblings to resolve against,
 so it's dropped into a throwaway directory of its own.
+
+A `source_path` previews against the user's own folder (#152): the Ingest
+wizard's step 3 shows what the config would extract from the folder just
+entered. It discovers the documents there with the config's adapter, like a
+fixture root, and previews `document` (a path relative to the folder) or the
+first one. The result carries a `folder` summary: every document found, and
+entity counts by type across all of them. It writes nothing either, and a
+folder that is missing, empty or unreadable gets the messages a run gives,
+with the same Docker hints (#122, #139), as a 422 whose detail is
+`{error_code, message}`. Folder sources only: an Azure DevOps project is
+previewed against the sample project's work items.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -50,14 +64,17 @@ from app.configs.store import (
     ConfigsStore,
 )
 from app.pipeline.core import Pipeline
-from app.pipeline.registry import CONFIG_FROM_DICT, SOURCES
+from app.pipeline.registry import CONFIG_FROM_DICT, FOLDER_SOURCES, SOURCES
 from app.pipeline.sinks.dryrun import DryRunSink
 from app.pipeline.sources.azure_devops.adapter import (
     AzureDevOpsSourceAdapter,
     fixture_source_path,
 )
+from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
+from app.pipeline.sources.files import NOTHING_REMOVED
 from app.pipeline.sources.obsidian import default_include_subfolder
 from app.pipeline.types import ExtractionResult, SourceDoc
+from app.runtime import DockerRuntime
 
 # Where each source type's discoverable fixture samples live, relative to
 # `fixtures_dir` -- the same fixture set `backend/tests/fixtures` already
@@ -103,11 +120,24 @@ class RelationshipOut(ResponseModel):
     to_name: str | None = None
 
 
+class FolderSummaryOut(ResponseModel):
+    """A preview against a `source_path` (#152): what the config reads there."""
+
+    # Every document the config reads in the folder, relative to it, sorted.
+    documents: list[str]
+    # The one previewed: the `document` asked for, or the first.
+    document: str
+    # Entities by type across every document in the folder.
+    entity_counts: dict[str, int]
+
+
 class ExtractionResultOut(ResponseModel):
     doc_id: str
     content_hash: str
     entities: list[EntityOut]
     relationships: list[RelationshipOut]
+    # Only for a preview against a `source_path`; null otherwise.
+    folder: FolderSummaryOut | None = None
 
 
 class SamplesOut(ResponseModel):
@@ -202,7 +232,12 @@ def _parse_unsaved_data(data: str) -> dict[str, Any]:
 
 
 def _run_dryrun_for_doc(
-    adapter: Any, source_root: str, config: Any, target_doc_id: str, names: dict[str, str]
+    adapter: Any,
+    source_root: str,
+    config: Any,
+    target_doc_id: str,
+    names: dict[str, str],
+    counts: Counter[str] | None = None,
 ) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
@@ -219,6 +254,10 @@ def _run_dryrun_for_doc(
     # The run covered every document in the source, so the names of nodes
     # the target only links to are here too.
     names.update({e.id: e.name for result in sink.results.values() for e in result.entities})
+    if counts is not None:
+        # By node, as the graph would hold them: one written by two documents counts once.
+        types = {e.id: e.type for result in sink.results.values() for e in result.entities}
+        counts.update(types.values())
     doc_ids = [target_doc_id]
     if isinstance(adapter, AzureDevOpsSourceAdapter):
         doc_ids += adapter.linked_doc_ids(target_doc_id)
@@ -273,11 +312,13 @@ def create_preview_router(
     fixtures_dir: str,
     sources: dict[str, tuple[type, Callable[[str], Any]]] = SOURCES,
     config_from_dict: dict[str, Callable[[dict[str, Any]], Any]] = CONFIG_FROM_DICT,
+    docker: DockerRuntime | None = None,
 ) -> APIRouter:
     """`sources`/`config_from_dict` default to the real registries but are
     injectable, the same seam `create_jobs_router`'s `JobRunner` leaves at
     its defaults, so tests can preview against a fake source without a
-    real fixtures directory."""
+    real fixtures directory. `docker` adds the hints a run's folder errors
+    get in the Docker quickstart (#139)."""
     router = APIRouter(prefix="/configs", tags=["configs"])
 
     def load_detail(config_id: str, unsaved: dict[str, Any] | None) -> ConfigDetail:
@@ -310,19 +351,73 @@ def create_preview_router(
             accepts_upload=detail.source_type in _UPLOAD_EXTENSION_BY_SOURCE_TYPE,
         )
 
+    def folder_error(code: str, message: str) -> HTTPException:
+        return HTTPException(422, {"error_code": code, "message": message})
+
+    def preview_folder(
+        detail: ConfigDetail, adapter: Any, config: Any, source_path: str, document: str | None
+    ) -> ExtractionResultOut:
+        """Runs in a worker thread: a whole folder's dry run can take a while,
+        and the event loop has other requests to answer meanwhile."""
+        if detail.source_type not in FOLDER_SOURCES:
+            raise HTTPException(
+                422,
+                f"{detail.source_type!r} configs preview against the sample project only; "
+                "a source_path preview needs a folder source",
+            )
+        root = Path(source_path)
+        try:
+            found = adapter.discover(source_path)
+        except SourceNotFoundError as exc:
+            hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
+            raise folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
+        except SourceUnavailableError as exc:
+            raise folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
+        if not found:
+            hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
+            raise folder_error(
+                "empty_source",
+                f"Found no documents in '{source_path}' that this config reads.{hint}",
+            )
+
+        by_name = {_relative_posix(doc.path, root): doc for doc in found}
+        documents = sorted(by_name)
+        chosen = document if document is not None else documents[0]
+        target = by_name.get(chosen)
+        if target is None:
+            raise HTTPException(404, f"Document {chosen!r} not found in '{source_path}'")
+
+        names: dict[str, str] = {}
+        counts: Counter[str] = Counter()
+        result = _run_dryrun_for_doc(adapter, source_path, config, target.doc_id, names, counts)
+        out = _to_extraction_result_out(result, names)
+        out.folder = FolderSummaryOut(documents=documents, document=chosen, entity_counts=dict(sorted(counts.items())))
+        return out
+
     @router.post("/{config_id}/preview", response_model=ExtractionResultOut)
     async def preview_config(
         config_id: str,
         fixture_id: str | None = Form(default=None),
         sample: UploadFile | None = File(default=None),
+        source_path: str | None = Form(default=None),
+        document: str | None = Form(default=None),
         data: str | None = Form(default=None),
     ) -> ExtractionResultOut:
-        if (fixture_id is None) == (sample is None):
-            raise HTTPException(422, "Provide exactly one of fixture_id or sample (uploaded file)")
+        if sum(given is not None for given in (fixture_id, sample, source_path)) != 1:
+            raise HTTPException(
+                422, "Provide exactly one of fixture_id, sample (uploaded file) or source_path"
+            )
+        if document is not None and source_path is None:
+            raise HTTPException(422, "document names a document under source_path; give source_path too")
 
         unsaved = _parse_unsaved_data(data) if data is not None else None
         detail = load_detail(config_id, unsaved)
         adapter, config = build_adapter(detail)
+
+        if source_path is not None:
+            if not source_path.strip():
+                raise HTTPException(422, "source_path can't be blank")
+            return await asyncio.to_thread(preview_folder, detail, adapter, config, source_path, document)
 
         if fixture_id is not None:
             catalog = _discover_fixtures(detail.source_type, adapter, fixtures_dir)

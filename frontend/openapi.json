@@ -14,6 +14,17 @@
             ],
             "title": "Data"
           },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
           "fixture_id": {
             "anyOf": [
               {
@@ -37,6 +48,17 @@
               }
             ],
             "title": "Sample"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
           }
         },
         "title": "Body_preview_config_api_configs__config_id__preview_post",
@@ -99,6 +121,10 @@
             "title": "Id",
             "type": "string"
           },
+          "rule_count": {
+            "title": "Rule Count",
+            "type": "integer"
+          },
           "source_type": {
             "title": "Source Type",
             "type": "string"
@@ -111,9 +137,29 @@
         "required": [
           "id",
           "source_type",
-          "title"
+          "title",
+          "rule_count"
         ],
         "title": "ConfigSummaryOut",
+        "type": "object"
+      },
+      "ConfigTemplateOut": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_type",
+          "data"
+        ],
+        "title": "ConfigTemplateOut",
         "type": "object"
       },
       "CreateConfigRequest": {
@@ -546,6 +592,16 @@
             "title": "Entities",
             "type": "array"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "relationships": {
             "items": {
               "$ref": "#/components/schemas/RelationshipOut"
@@ -558,9 +614,40 @@
           "doc_id",
           "content_hash",
           "entities",
-          "relationships"
+          "relationships",
+          "folder"
         ],
         "title": "ExtractionResultOut",
+        "type": "object"
+      },
+      "FolderSummaryOut": {
+        "description": "A preview against a `source_path` (#152): what the config reads there.",
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "entity_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Entity Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "documents",
+          "document",
+          "entity_counts"
+        ],
+        "title": "FolderSummaryOut",
         "type": "object"
       },
       "GraphNodeOut": {
@@ -1773,6 +1860,49 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/config-templates/{source_type}": {
+      "get": {
+        "description": "The source type's default rules, which the Ingest wizard saves as\na new config with `POST /configs` (#152). Nothing is written here.",
+        "operationId": "get_config_template_api_config_templates__source_type__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_type",
+            "required": true,
+            "schema": {
+              "title": "Source Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigTemplateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Config Template",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
     "/api/configs": {
       "get": {
         "operationId": "list_configs_api_configs_get",

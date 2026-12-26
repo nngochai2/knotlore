@@ -24,6 +24,7 @@ from typing import Any, Callable
 import yaml
 from jsonschema import Draft202012Validator, ValidationError
 
+from app.configs.templates import rule_count
 from app.pipeline.rules.schema import RULE_FILE_SCHEMA, validate_rule_file
 from app.pipeline.sources.azure_devops.config import (
     AZURE_DEVOPS_CONFIG_SCHEMA,
@@ -85,6 +86,8 @@ class ConfigSummary:
     id: str
     source_type: str
     title: str
+    # How many rules it has, as the Ingest wizard's config cards show it (#152).
+    rule_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -193,7 +196,12 @@ class ConfigsStore:
                 continue  # not a config this API recognizes; skip rather than fail listing
             config_id = path.stem
             summaries.append(
-                ConfigSummary(id=config_id, source_type=source_type, title=_title_of(config_id, raw))
+                ConfigSummary(
+                    id=config_id,
+                    source_type=source_type,
+                    title=_title_of(config_id, raw),
+                    rule_count=rule_count(source_type, raw),
+                )
             )
         return summaries
 

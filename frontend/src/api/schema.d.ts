@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/api/config-templates/{source_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Config Template
+         * @description The source type's default rules, which the Ingest wizard saves as
+         *     a new config with `POST /configs` (#152). Nothing is written here.
+         */
+        get: operations["get_config_template_api_config_templates__source_type__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs": {
         parameters: {
             query?: never;
@@ -406,10 +427,14 @@ export interface components {
         Body_preview_config_api_configs__config_id__preview_post: {
             /** Data */
             data?: string | null;
+            /** Document */
+            document?: string | null;
             /** Fixture Id */
             fixture_id?: string | null;
             /** Sample */
             sample?: string | null;
+            /** Source Path */
+            source_path?: string | null;
         };
         /** ConfigDetailOut */
         ConfigDetailOut: {
@@ -437,10 +462,21 @@ export interface components {
         ConfigSummaryOut: {
             /** Id */
             id: string;
+            /** Rule Count */
+            rule_count: number;
             /** Source Type */
             source_type: string;
             /** Title */
             title: string;
+        };
+        /** ConfigTemplateOut */
+        ConfigTemplateOut: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Source Type */
+            source_type: string;
         };
         /** CreateConfigRequest */
         CreateConfigRequest: {
@@ -597,8 +633,23 @@ export interface components {
             doc_id: string;
             /** Entities */
             entities: components["schemas"]["EntityOut"][];
+            folder: components["schemas"]["FolderSummaryOut"] | null;
             /** Relationships */
             relationships: components["schemas"]["RelationshipOut"][];
+        };
+        /**
+         * FolderSummaryOut
+         * @description A preview against a `source_path` (#152): what the config reads there.
+         */
+        FolderSummaryOut: {
+            /** Document */
+            document: string;
+            /** Documents */
+            documents: string[];
+            /** Entity Counts */
+            entity_counts: {
+                [key: string]: number;
+            };
         };
         /** GraphNodeOut */
         GraphNodeOut: {
@@ -1001,6 +1052,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_config_template_api_config_templates__source_type__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigTemplateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_configs_api_configs_get: {
         parameters: {
             query?: never;
