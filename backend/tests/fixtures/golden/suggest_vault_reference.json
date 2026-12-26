@@ -1,0 +1,145 @@
+{
+  "source_type": "obsidian",
+  "draft": {
+    "include_folders": [
+      "3 - Tags",
+      "6 - Main Notes"
+    ],
+    "main_folder": "6 - Main Notes",
+    "name": "Suggested rules",
+    "rel_keywords": {
+      "depends on": "DEPENDS_ON",
+      "implements": "IMPLEMENTS",
+      "references": "REFERENCES",
+      "related to": "RELATES_TO",
+      "see also": "RELATES_TO",
+      "uses": "USES"
+    },
+    "subfolder_type_map": {},
+    "tags_folder": "3 - Tags",
+    "type_signals": {
+      "ARCHITECTURE": [
+        "api",
+        "database",
+        "service"
+      ],
+      "BUSINESS_TERM": [
+        "definition",
+        "glossary",
+        "term"
+      ],
+      "CONVENTION": [
+        "convention",
+        "guideline",
+        "pattern"
+      ],
+      "TASK": [
+        "bug",
+        "fix",
+        "ticket",
+        "todo"
+      ]
+    }
+  },
+  "suggestions": [
+    {
+      "id": "heading:references",
+      "label": "## References → REFERENCES",
+      "evidence": "heading `## References`: links under it in 9 of 10 notes (90%) → REFERENCES",
+      "applied": true,
+      "path": [
+        "rel_keywords",
+        "references"
+      ],
+      "value": "REFERENCES"
+    },
+    {
+      "id": "include_folders",
+      "label": "Folders to include: 3 - Tags, 6 - Main Notes",
+      "evidence": "the main folder and the tags folder",
+      "applied": true,
+      "path": [
+        "include_folders"
+      ],
+      "value": [
+        "3 - Tags",
+        "6 - Main Notes"
+      ]
+    },
+    {
+      "id": "main_folder",
+      "label": "Main folder: 6 - Main Notes",
+      "evidence": "folder `6 - Main Notes/`: 10 of 10 notes with a `Status:`/`Tags:` header or properties",
+      "applied": true,
+      "path": [
+        "main_folder"
+      ],
+      "value": "6 - Main Notes"
+    },
+    {
+      "id": "tags_folder",
+      "label": "Tags folder: 3 - Tags",
+      "evidence": "folder `3 - Tags/`: 5 notes named on `Tags:` lines or in `tags` properties",
+      "applied": true,
+      "path": [
+        "tags_folder"
+      ],
+      "value": "3 - Tags"
+    }
+  ],
+  "unmapped": [
+    {
+      "subject": "Status: markers",
+      "reason": "left_as_status",
+      "evidence": "`#Done`, `#Started` on `Status:` lines in 10 notes: read as status, not tags"
+    },
+    {
+      "subject": "Caching/",
+      "reason": "no_matching_type",
+      "evidence": "`Caching/`: 2 notes, no matching type"
+    },
+    {
+      "subject": "Components/",
+      "reason": "no_matching_type",
+      "evidence": "`Components/`: 2 notes, no matching type"
+    },
+    {
+      "subject": "Databases/",
+      "reason": "no_matching_type",
+      "evidence": "`Databases/`: 2 notes, no matching type"
+    },
+    {
+      "subject": "Messaging/",
+      "reason": "no_matching_type",
+      "evidence": "`Messaging/`: 1 note, no matching type"
+    },
+    {
+      "subject": "Networking/",
+      "reason": "no_matching_type",
+      "evidence": "`Networking/`: 1 note, no matching type"
+    },
+    {
+      "subject": "Replication/",
+      "reason": "no_matching_type",
+      "evidence": "`Replication/`: 2 notes, no matching type"
+    },
+    {
+      "subject": "Archive/",
+      "reason": "not_included",
+      "evidence": "`Archive/`: 1 note, named like templates, attachments or an archive"
+    },
+    {
+      "subject": "Templates/",
+      "reason": "not_included",
+      "evidence": "`Templates/`: 1 note, named like templates, attachments or an archive"
+    },
+    {
+      "subject": "Vault root",
+      "reason": "not_included",
+      "evidence": "1 note at the vault root, outside any folder"
+    }
+  ],
+  "sampled": false,
+  "scanned": 18,
+  "found": 18
+}

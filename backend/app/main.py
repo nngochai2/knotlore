@@ -33,6 +33,7 @@ from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
 from app.api.preview import create_preview_router
 from app.api.runtime import create_runtime_router
+from app.api.suggest import create_suggest_router
 from app.configs.store import ConfigsStore
 from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
@@ -45,6 +46,7 @@ from app.plugins.store import PluginStore
 from app.plugins.supervisor import HealthProber, Launcher, SubprocessLauncher, Supervisor
 from app.pipeline.registry import SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
+from app.pipeline.suggest.types import Limits
 from app.runtime import docker_runtime
 from app.sample import DEFAULT_SAMPLE_ROOT
 from app.sample import seed_sample as seed_sample_project
@@ -82,6 +84,29 @@ def overview_cap_from_env(env: Mapping[str, str]) -> int:
     return cap
 
 
+def _positive(env: Mapping[str, str], name: str, default: float, parse: Callable[[str], float]) -> float:
+    raw = env.get(name) or str(default)
+    try:
+        value = parse(raw)
+    except ValueError:
+        value = 0
+    if not value > 0:
+        raise ValueError(f"{name} must be a number above 0, not {raw!r}")
+    return value
+
+
+def suggest_limits_from_env(env: Mapping[str, str]) -> Limits:
+    """How much of a folder "Suggest rules" reads (#153): at most
+    `KNOTLORE_SUGGEST_MAX_NOTES` notes (2000), `KNOTLORE_SUGGEST_MAX_DOCX`
+    Word files (50), for about `KNOTLORE_SUGGEST_SECONDS` seconds (10)."""
+    default = Limits()
+    return Limits(
+        max_notes=int(_positive(env, "KNOTLORE_SUGGEST_MAX_NOTES", default.max_notes, int)),
+        max_docx=int(_positive(env, "KNOTLORE_SUGGEST_MAX_DOCX", default.max_docx, int)),
+        seconds=_positive(env, "KNOTLORE_SUGGEST_SECONDS", default.seconds, float),
+    )
+
+
 def create_app(
     db_path: str = DEFAULT_DB_PATH,
     configs_dir: str = DEFAULT_CONFIGS_DIR,
@@ -113,6 +138,7 @@ def create_app(
     (`KNOTLORE_SAMPLE_DIR`) on a first start with no Instances."""
     env = os.environ if env is None else env
     overview_cap = overview_cap_from_env(env)
+    suggest_limits = suggest_limits_from_env(env)
     static_dir = static_dir if static_dir is not None else env.get("KNOTLORE_STATIC_DIR") or None
     if seed_sample is None:
         seed_sample = env.get("KNOTLORE_SEED_SAMPLE") == "1"
@@ -164,6 +190,7 @@ def create_app(
     app.include_router(create_instances_router(runner), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
+    app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)
     app.include_router(
         create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker),
         prefix=API_PREFIX,

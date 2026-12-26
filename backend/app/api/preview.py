@@ -2,6 +2,7 @@
 
     POST /configs/{id}/preview   {sample: fixture_id | uploaded file | source_path [+ document], data?}
                                  -> ExtractionResult
+    POST /configs/preview        {source_type, data, source_path [+ document]} -> ExtractionResult
     GET  /configs/{id}/samples   -> the fixture ids a preview of that config accepts
 
 `data`, when sent, is the Rules page's unsaved edit of the config (a JSON
@@ -41,6 +42,10 @@ folder that is missing, empty or unreadable gets the messages a run gives,
 with the same Docker hints (#122, #139), as a 422 whose detail is
 `{error_code, message}`. Folder sources only: an Azure DevOps project is
 previewed against the sample project's work items.
+
+`POST /configs/preview` is the same folder preview for a config that isn't
+saved yet: a suggested draft (#153), validated as `POST /configs` would
+validate it. It has no id, so it names its `source_type`.
 """
 
 from __future__ import annotations
@@ -59,6 +64,7 @@ from app.api._models import ResponseModel
 from app.api._schema_errors import from_validation_error, schema_errors
 from app.configs.store import (
     ConfigDetail,
+    check_new,
     ConfigNotFoundError,
     ConfigSchemaValidationError,
     ConfigsStore,
@@ -393,6 +399,24 @@ def create_preview_router(
         out = _to_extraction_result_out(result, names)
         out.folder = FolderSummaryOut(documents=documents, document=chosen, entity_counts=dict(sorted(counts.items())))
         return out
+
+    @router.post("/preview", response_model=ExtractionResultOut)
+    async def preview_new_config(
+        source_type: str = Form(),
+        data: str = Form(),
+        source_path: str = Form(),
+        document: str | None = Form(default=None),
+    ) -> ExtractionResultOut:
+        """What an unsaved new config, such as a suggested draft (#153),
+        reads in the user's folder. Nothing is written."""
+        try:
+            detail = check_new(source_type, _parse_unsaved_data(data))
+        except ConfigSchemaValidationError as exc:
+            raise from_validation_error(exc) from exc
+        if not source_path.strip():
+            raise HTTPException(422, "source_path can't be blank")
+        adapter, config = build_adapter(detail)
+        return await asyncio.to_thread(preview_folder, detail, adapter, config, source_path, document)
 
     @router.post("/{config_id}/preview", response_model=ExtractionResultOut)
     async def preview_config(

@@ -108,6 +108,25 @@ def detect_source_type(raw: dict[str, Any]) -> str | None:
     return None
 
 
+def schema_for(source_type: str) -> dict[str, Any] | None:
+    """The JSON Schema a config of `source_type` is edited with, or None."""
+    return _SCHEMAS_BY_SOURCE_TYPE.get(source_type)
+
+
+def check_new(source_type: str, data: dict[str, Any]) -> ConfigDetail:
+    """What `create_config` would save for `data`, validated the same way,
+    without an id or a write: a suggested draft is previewed through this
+    before it is saved (#153)."""
+    _validate(source_type, data)
+    return ConfigDetail(
+        id="",
+        source_type=source_type,
+        title=_title_of("", data),
+        data=data,
+        json_schema=_SCHEMAS_BY_SOURCE_TYPE[source_type],
+    )
+
+
 def _validate(source_type: str, raw: dict[str, Any]) -> None:
     validate = _VALIDATORS_BY_SOURCE_TYPE.get(source_type)
     if validate is None:
