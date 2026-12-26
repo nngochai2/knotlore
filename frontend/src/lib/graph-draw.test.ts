@@ -4,7 +4,7 @@ import cytoscape from "cytoscape";
 import { describe, expect, it } from "vitest";
 
 import { drawView, rememberLayout } from "@/lib/graph-draw";
-import type { GraphNode, GraphView } from "@/lib/graph-view";
+import type { GraphEdge, GraphNode, GraphView } from "@/lib/graph-view";
 
 const node = (id: string): GraphNode => ({
   id,
@@ -46,5 +46,26 @@ describe("drawView", () => {
     expect(drawView(cy, { nodes: [...view.nodes, node("c")], edges: [] }, remembered)).toBe("fit");
     expect(cy.getElementById("a").position()).toEqual({ x: 10, y: 20 });
     expect(cy.getElementById("b").position()).toEqual({ x: 300, y: -40 });
+  });
+
+  // Neo4j gives a deleted relationship's id to the next one created, and
+  // Cytoscape can't change an edge's ends in place.
+  it("redraws an edge whose id now belongs to another relationship", () => {
+    const nodes = [node("a"), node("b"), node("c")];
+    const edge = (from_id: string, to_id: string, type: string): GraphEdge => ({
+      id: "e1",
+      from_id,
+      to_id,
+      type,
+      origin: "extracted",
+      rule_id: null,
+      source_doc: null,
+      source_label: null,
+      properties: {},
+    });
+    const cy = canvas();
+    drawView(cy, { nodes, edges: [edge("a", "b", "USES")] }, null);
+    drawView(cy, { nodes, edges: [edge("b", "c", "DEPENDS_ON")] }, null);
+    expect(cy.edges().map((e) => e.data())).toEqual([{ id: "e1", source: "b", target: "c", label: "depends on" }]);
   });
 });

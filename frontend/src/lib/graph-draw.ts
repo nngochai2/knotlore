@@ -49,8 +49,14 @@ export function drawView(cy: cytoscape.Core, view: GraphView, remembered: Layout
     for (const edge of view.edges) {
       const { line, color } = edgeStyle(edge);
       const data = edgeData(edge);
-      const existing = cy.getElementById(edge.id);
-      const element = existing.empty() ? cy.add({ group: "edges", data }) : existing;
+      let element = cy.getElementById(edge.id);
+      // A reused id can name another relationship, and `data()` can't move an
+      // edge's ends: draw it again.
+      if (element.nonempty() && (["source", "target", "label"] as const).some((key) => element.data(key) !== data[key])) {
+        element.remove();
+        element = cy.getElementById(edge.id);
+      }
+      if (element.empty()) element = cy.add({ group: "edges", data });
       element.classes(`${line} ${color}`);
     }
   });

@@ -33,10 +33,13 @@ async function neighbourhood(fetch: Fetchers["fetchSubgraph"], nodeId: string): 
 
 const sameEnds = (a: GraphEdge, b: GraphEdge) => a.from_id === b.from_id && a.to_id === b.to_id && a.type === b.type;
 
-/** The edge in `edges` that `edge` now is. Ingestion writes a document's
- * edges afresh, so an unchanged one can come back under a new id. */
+/** The edge in `edges` that `edge` now is: the same ends and type, under the
+ * same id if it can be. Ingestion writes a document's edges afresh, so an
+ * unchanged one can come back under a new id, and Neo4j gives a deleted
+ * edge's id to the next one created. */
 function counterpart(edge: GraphEdge, edges: GraphEdge[]): GraphEdge | undefined {
-  return edges.find((e) => e.id === edge.id) ?? edges.find((e) => sameEnds(e, edge));
+  const same = edges.filter((e) => sameEnds(e, edge));
+  return same.find((e) => e.id === edge.id) ?? same[0];
 }
 
 /** The items of `next`, those already drawn first and in their drawn order
@@ -75,9 +78,12 @@ export async function refreshView(view: GraphView, source: ViewSource, api: Fetc
   );
   for (const edge of unsure) {
     const at = around.get(edge.from_id);
-    // A cut-off answer can't say the edge is gone.
-    const found = at && (counterpart(edge, at.relationships) ?? (at.truncated ? edge : undefined));
+    if (!at) continue;
+    const found = counterpart(edge, at.relationships);
     if (found) edges.set(found.id, found);
+    // A cut-off answer can't say the edge is gone, but it mustn't displace an
+    // edge just read under the same id.
+    else if (at.truncated && !edges.has(edge.id)) edges.set(edge.id, edge);
   }
 
   const next = { nodes: inDrawnOrder(view.nodes, nodes), edges: inDrawnOrder(view.edges, edges) };

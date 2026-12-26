@@ -117,7 +117,26 @@ describe("refreshView", () => {
     const result = await refreshView(apart, source, api);
     expect(result?.view.edges.map((e) => e.id)).toEqual(["e1", "e2"]);
   });
+
+  // Neo4j gives a deleted relationship's id to the next one created.
+  const reused = edge("made", "b", "y", "DEPENDS_ON");
+  const rewritten = { ...halves, b: found([node("b"), node("y")], [edge("e2", "b", "y"), reused]) };
+
+  it("asks about an edge between expansions whose id another edge now holds", async () => {
+    const api = server({ ...rewritten, x: found([node("x"), node("y")], [edge("e9", "x", "y")]) });
+    const result = await refreshView(apart, source, api);
+    expect(api.fetchSubgraph).toHaveBeenCalledWith("x");
+    expect(result?.view.edges).toContainEqual(edge("e9", "x", "y"));
+    expect(result?.view.edges).toContainEqual(reused);
+  });
+
+  it("never overwrites a freshly read edge with an old one a cut-off answer can't rule out", async () => {
+    const api = server({ ...rewritten, x: found([node("x")], [], true) });
+    const result = await refreshView(apart, source, api);
+    expect(result?.view.edges.filter((e) => e.id === "made")).toEqual([reused]);
+  });
 });
+
 
 describe("reselect", () => {
   it("keeps a selection that still exists", () => {
@@ -132,5 +151,10 @@ describe("reselect", () => {
   it("follows an edge that ingestion wrote again under a new id", () => {
     const after = { nodes: view.nodes, edges: [edge("e9", "a", "b")] };
     expect(reselect({ nodes: [], edge: "e1" }, view, after)).toEqual({ nodes: [], edge: "e9" });
+  });
+
+  it("doesn't move the selection to another relationship that took the edge's id", () => {
+    const after = { nodes: [node("a"), node("b"), node("c")], edges: [edge("e1", "b", "c", "DEPENDS_ON")] };
+    expect(reselect({ nodes: [], edge: "e1" }, view, after)).toEqual({ nodes: [], edge: null });
   });
 });
