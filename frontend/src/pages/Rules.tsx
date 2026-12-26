@@ -21,7 +21,7 @@ import { SuggestDialog } from "@/components/suggest-dialog";
 import { Button } from "@/components/ui/button";
 import { usePageState } from "@/hooks/use-page-state";
 import { closeRulesPanel } from "@/lib/ingest-config";
-import { openingConfigId, rulesPageState } from "@/lib/rules-page";
+import { openingConfigId, rulesPageState, startGuided } from "@/lib/rules-page";
 import type { SuggestedDraft } from "@/lib/suggest";
 
 export function Rules() {
@@ -72,6 +72,7 @@ export function Rules() {
           onSuggested={(draft) => {
             dirty.current = false;
             setAsking(false);
+            startGuided(draft.detail.id, true);
             setSuggested(draft);
           }}
         />

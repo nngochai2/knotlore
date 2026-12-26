@@ -1,3 +1,17 @@
+import { pageState, type PageStateStore } from "@/lib/page-state";
+
+/** The page-state scope of one config's editor (#141); `isNew` is a
+ * suggested draft, not saved yet. */
+export function editorScope(configId: string, isNew: boolean): string {
+  return isNew ? `rules:new:${configId}` : `rules:${configId}`;
+}
+
+/** Makes the config's editor open on the first guided question (#155): for a
+ * config just made from the default rules, or just suggested. */
+export function startGuided(configId: string, isNew: boolean, store: PageStateStore = pageState): void {
+  store.set(`${editorScope(configId, isNew)}.step`, 0);
+}
+
 /** What the Rules page shows before its editor (#75). The configs list is
  * checked first: when it fails, `/rules` never learns a config id, so the
  * detail query never runs and would otherwise leave the page loading

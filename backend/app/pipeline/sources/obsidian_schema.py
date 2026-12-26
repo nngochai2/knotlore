@@ -33,6 +33,8 @@ RESERVED_PROPERTY_NAMES: frozenset[str] = frozenset(_kg_schema.MANDATORY_PROPERT
     "header_created_at",
 }
 
+_ENTITY_CHOICES = list(_kg_schema.ENTITY_TYPES)
+
 OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Knotlore Obsidian source config",
@@ -45,47 +47,127 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
         "type_signals",
         "rel_keywords",
     ],
+    # The Rules page's wording and order (#155). `x-choices` and
+    # `x-key-choices` are what its editors offer; they validate nothing.
+    "x-order": [
+        "name",
+        "include_folders",
+        "main_folder",
+        "tags_folder",
+        "subfolder_type_map",
+        "rel_keywords",
+        "type_signals",
+        "frontmatter",
+    ],
+    "x-summary": [
+        "These rules are called {name}.",
+        "Knotlore will read the notes in {include_folders}.",
+        "Your main notes are in {main_folder}, and your tag notes in {tags_folder}.",
+        "Notes get a type from their folder: {subfolder_type_map}",
+    ],
     "properties": {
-        "name": {"title": "Name", "type": "string", "minLength": 1},
+        "name": {
+            "title": "Config name",
+            "description": "What this set of rules is called in Knotlore.",
+            "type": "string",
+            "minLength": 1,
+            "x-essential": True,
+            "x-question": "What should this config be called?",
+            "x-example": "Team vault rules",
+            "x-default-text": "the name of their file",
+        },
         "include_folders": {
-            "title": "Folders to include",
+            "title": "Folders to read",
+            "description": "Only notes in these folders become part of the graph.",
             "type": "array",
             "items": {"type": "string", "minLength": 1},
+            "x-essential": True,
+            "x-question": "Which folders hold the notes you want in the graph?",
+            "x-example": "6 - Main Notes, 3 - Tags",
+            "x-default-text": "no folders yet",
         },
-        "tags_folder": {"title": "Tags folder", "type": "string", "minLength": 1},
-        "main_folder": {"title": "Main folder", "type": "string", "minLength": 1},
+        "tags_folder": {
+            "title": "Tags folder",
+            "description": "Notes here are tags. A note's Tags: line links to them.",
+            "type": "string",
+            "minLength": 1,
+            "x-essential": True,
+            "x-question": "Which folder holds your tag notes?",
+            "x-example": "3 - Tags",
+        },
+        "main_folder": {
+            "title": "Main notes folder",
+            "description": "Where your notes live. Its subfolders can set a note's type.",
+            "type": "string",
+            "minLength": 1,
+            "x-essential": True,
+            "x-question": "Which folder holds your main notes?",
+            "x-example": "6 - Main Notes",
+        },
         "subfolder_type_map": {
-            "title": "Types by subfolder",
+            "title": "Note types by folder",
+            "description": "Notes in these subfolders get this type. Others are plain notes.",
             "type": "object",
-            "additionalProperties": {"type": "string", "minLength": 1},
+            "additionalProperties": {"type": "string", "minLength": 1, "x-choices": _ENTITY_CHOICES},
+            "x-essential": True,
+            "x-question": "Do any folders hold one kind of note?",
+            "x-example": "architecture → Architecture",
+            "x-line": "{key}/ → {value}",
+            "x-default-text": "none, every note is a plain note",
         },
         "type_signals": {
-            "title": "Type signals",
+            "title": "Words that hint a note's type",
+            "description": "A note that uses these words gets this type, if its folder doesn't set one.",
             "type": "object",
             "additionalProperties": {
                 "type": "array",
                 "items": {"type": "string", "minLength": 1},
             },
+            "x-key-choices": _ENTITY_CHOICES,
+            "x-essential": False,
+            "x-example": "bug, fix → Task",
+            "x-line": "{value} → {key}",
+            "x-default-text": "None",
         },
         "rel_keywords": {
-            "title": "Relationship keywords",
+            "title": "Phrases that name a link",
+            "description": "When a line says depends on [[Payments]], that link becomes Depends on.",
             "type": "object",
-            "additionalProperties": {"type": "string", "minLength": 1},
+            "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "x-choices": list(_kg_schema.RELATIONSHIP_TYPES),
+            },
+            "x-essential": False,
+            "x-example": "depends on → Depends on",
+            "x-line": "“{key} [[…]]” → {value:lower}",
+            "x-default-text": "None: every link is a plain link",
         },
         # Optional (ADR-0043): which YAML frontmatter keys type a note and
         # which are copied onto its entity. Absent = no frontmatter typing.
         "frontmatter": {
-            "title": "Frontmatter",
+            "title": "Note properties (frontmatter)",
+            "description": "Which property sets a note's type, and which properties to keep on it.",
             "type": "object",
+            "x-essential": False,
+            "x-example": "type: adr → Decision",
+            "x-default-text": "Not used",
             "properties": {
-                "type_key": {"title": "Type property", "type": "string", "minLength": 1},
+                "type_key": {
+                    "title": "Property that sets the type",
+                    "description": "The frontmatter property that says what kind of note it is.",
+                    "type": "string",
+                    "minLength": 1,
+                },
                 "type_map": {
-                    "title": "Type values",
+                    "title": "What its values mean",
+                    "description": "Each value of that property, and the type it gives.",
                     "type": "object",
-                    "additionalProperties": {"type": "string", "minLength": 1},
+                    "additionalProperties": {"type": "string", "minLength": 1, "x-choices": _ENTITY_CHOICES},
                 },
                 "property_keys": {
                     "title": "Properties to keep",
+                    "description": "Frontmatter properties copied onto the note.",
                     "type": "array",
                     "items": {"type": "string", "minLength": 1},
                 },
@@ -95,7 +177,6 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
     },
     "additionalProperties": False,
 }
-
 
 # Checks that apply only when a config is saved, kept out of
 # `OBSIDIAN_CONFIG_SCHEMA` on purpose (ADR-0003 amendment, ADR-0043):

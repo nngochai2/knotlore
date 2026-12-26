@@ -9,7 +9,7 @@
 import validator from "@rjsf/validator-ajv8";
 import type { RJSFSchema } from "@rjsf/utils";
 
-import type { ConfigData, ErrorLocation, JsonSchema } from "@/lib/rule-rail";
+import type { ConfigData, ErrorLocation, JsonSchema } from "@/lib/config-settings";
 
 export function formSchema(schema: JsonSchema): JsonSchema {
   const { $schema: _draft, ...rest } = schema;

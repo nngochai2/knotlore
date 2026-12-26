@@ -3,16 +3,18 @@
  * from a sample, and save. The Rules page shows it full height; the Ingest
  * wizard opens it in a side panel over step 3 (#152).
  *
- * Layout (ADR-0042): a toolbar (config, sample, Preview, Save) over a
- * narrow left rail and the preview graph. Clicking a rail entry opens its
- * form in a slide-over over the graph; clicking a graph element opens an
- * inspect panel; "View as table" opens a drawer over the graph's bottom.
+ * Layout (ADR-0042 as amended): a toolbar (config, sample, Preview, Save)
+ * over the rules on the left and the preview graph. The rules are guided
+ * questions for a new config (#155), else a readable summary whose chips
+ * open an editor in a slide-over over the graph; clicking a graph element
+ * opens an inspect panel; "View as table" opens a drawer over the graph's
+ * bottom.
  *
  * Edits stay in component state until Save writes the whole config. Preview
  * sends the unsaved edits, so the graph shows what the form says, not
  * what's on disk.
  *
- * Each config's sample, preview, open form and table drawer are page state
+ * Each config's question, sample, preview, open editor and table drawer are page state
  * (#141, ADR-0045), shared by the page and the panel. Unsaved edits aren't
  * kept: leaving with them asks first, and leaving discards them.
  *
@@ -22,7 +24,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 
 import {
   configErrorMessage,
@@ -40,7 +42,9 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { EdgeNamesToggle } from "@/components/graph-panels";
 import { PreviewGraphCanvas, type GraphSelection } from "@/components/preview-graph-canvas";
 import { InspectPanel, TableDrawer } from "@/components/preview-panels";
-import { RuleForm } from "@/components/rule-form";
+import { GuidedQuestions } from "@/components/guided-questions";
+import { RulesSummary } from "@/components/rules-summary";
+import { SettingEditor } from "@/components/setting-editor";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePageState } from "@/hooks/use-page-state";
@@ -50,15 +54,20 @@ import { toPreviewGraph, type PreviewResult } from "@/lib/preview-graph";
 import {
   addRule,
   deleteRule,
-  entryKeysWithErrors,
-  railEntries,
-  RULE_LISTS,
+  essentialSettings,
+  initialStep,
+  ruleEntries,
   sameConfig,
+  settingEntry,
+  settingKeysWithErrors,
+  settingsOf,
+  type FormEntry,
   type JsonSchema,
-  type RailEntry,
-} from "@/lib/rule-rail";
+  type RuleList,
+  type Step,
+} from "@/lib/config-settings";
 import { sampleFileExtension, sourceLabel } from "@/lib/registry";
-import { leavingLosesEdits } from "@/lib/rules-page";
+import { editorScope, leavingLosesEdits } from "@/lib/rules-page";
 import { cn, plural } from "@/lib/utils";
 
 const UPLOAD = "__upload__";
@@ -102,7 +111,8 @@ export function RulesEditor({
 
   const [draft, setDraft] = useState<ConfigData>(saved.data);
   // Page state, per config (#141). The draft above isn't: see the header.
-  const scope = isNew ? `rules:new:${saved.id}` : `rules:${saved.id}`;
+  const scope = editorScope(saved.id, isNew);
+  const [step, setStep] = usePageState<Step>(`${scope}.step`, initialStep(isNew));
   const [openKey, setOpenKey] = usePageState<string | null>(`${scope}.openKey`, null);
   const [sample, setSample] = usePageState<Sample | null>(`${scope}.sample`, null);
   const [selection, setSelection] = useState<GraphSelection>(null);
@@ -123,13 +133,19 @@ export function RulesEditor({
 
   const dirty = isNew || !sameConfig(draft, saved.data);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
-  const entries = useMemo(() => railEntries(saved.source_type, draft, schema), [saved.source_type, draft, schema]);
+  const settings = useMemo(() => settingsOf(schema), [schema]);
+  const questions = useMemo(() => essentialSettings(schema), [schema]);
+  // A number past the questions (a schema with fewer) shows the summary.
+  const asking = typeof step === "number" && step < questions.length ? step : null;
   const errors = useMemo(() => configErrors(schema, draft), [schema, draft]);
-  const errorKeys = useMemo(
-    () => entryKeysWithErrors(saved.source_type, draft, errors),
-    [saved.source_type, draft, errors],
-  );
-  const openEntry = entries.find((e) => e.key === openKey) ?? null;
+  const errorKeys = useMemo(() => settingKeysWithErrors(schema, draft, errors), [schema, draft, errors]);
+  const openSetting = settings.find((s) => s.key === openKey);
+  const openEntry: FormEntry | null =
+    asking !== null
+      ? null
+      : openSetting
+        ? settingEntry(openSetting)
+        : (ruleEntries(draft, schema).find((e) => e.key === openKey) ?? null);
   const graph = useMemo(() => (preview ? toPreviewGraph(preview) : null), [preview]);
 
   // Leaving with unsaved edits asks first: closing or reloading the tab
@@ -228,7 +244,7 @@ export function RulesEditor({
     if (id !== saved.id) onSwitchConfig?.(id);
   };
 
-  const removeRule = async (entry: RailEntry) => {
+  const removeRule = async (entry: FormEntry) => {
     if (!entry.rule) return;
     const { list, id } = entry.rule;
     const confirmed = await confirm({
@@ -246,9 +262,17 @@ export function RulesEditor({
     else setSample({ fixtureId: value });
   };
 
-  const groups = groupBy(entries, (e) => e.group);
-  // A docx rule list shows even when empty, so its first rule can be added.
-  if (saved.source_type === "docx") for (const { group } of RULE_LISTS) if (!groups.has(group)) groups.set(group, []);
+  const addToList = (list: RuleList) => {
+    const added = addRule(draft, list);
+    setDraft(added.data);
+    setOpenKey(added.key);
+  };
+  const form = {
+    data: draft,
+    onChange: setDraft,
+    credentials: credentialsQuery.data?.variables,
+    savedData: saved.data,
+  };
   const uploadExtension = sampleFileExtension(saved.source_type);
 
   return (
@@ -354,66 +378,27 @@ export function RulesEditor({
       </div>
 
       <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
-        {/* Left rail */}
-        <nav aria-label="Rules" className="w-56 shrink-0 overflow-y-auto border-r border-[var(--border)] py-2">
-          {[...groups].map(([group, groupEntries]) => {
-            const list = RULE_LISTS.find((l) => l.group === group)?.list;
-            return (
-              <div key={group} className="mb-2">
-                <div className="flex items-center justify-between px-3 py-1">
-                  <span className="text-[11px] font-semibold tracking-wide text-[var(--ink-faint)] uppercase">
-                    {group}
-                  </span>
-                  {list && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      title={`Add to ${group.toLowerCase()}`}
-                      className="size-6 text-[var(--ink-faint)] hover:text-[var(--accent)]"
-                      onClick={() => {
-                        const added = addRule(draft, list);
-                        setDraft(added.data);
-                        setOpenKey(added.key);
-                      }}
-                    >
-                      <Plus size={14} />
-                    </Button>
-                  )}
-                </div>
-                {groupEntries.map((entry) => (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    onClick={() => setOpenKey(entry.key === openKey ? null : entry.key)}
-                    className={cn(
-                      "flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px]",
-                      entry.key === openKey
-                        ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]"
-                        : "text-[var(--ink)] hover:bg-[var(--bg)]",
-                    )}
-                  >
-                    <span className="truncate">{entry.label}</span>
-                    {errorKeys.has(entry.key) && (
-                      <span
-                        className="ml-auto size-1.5 shrink-0 rounded-full bg-[var(--fail)]"
-                        title="Has errors"
-                        aria-label="Has errors"
-                      />
-                    )}
-                  </button>
-                ))}
-                {list && groupEntries.length === 0 && (
-                  <p className="px-3 py-1 text-xs text-[var(--ink-faint)]">None yet.</p>
-                )}
-              </div>
-            );
-          })}
-        </nav>
+        {/* The rules: guided questions, or the summary */}
+        <div className="w-[min(440px,40%)] shrink-0 overflow-y-auto border-r border-[var(--border)]">
+          {asking !== null ? (
+            <GuidedQuestions questions={questions} step={asking} onStep={setStep} errorKeys={errorKeys} {...form} />
+          ) : (
+            <RulesSummary
+              schema={schema}
+              data={draft}
+              openKey={openKey}
+              errorKeys={errorKeys}
+              onOpen={(key) => setOpenKey(key === openKey ? null : key)}
+              onAddRule={addToList}
+              onStartOver={questions.length ? () => setStep(0) : undefined}
+            />
+          )}
+        </div>
 
         {/* Graph, with the slide-over, inspect panel and table drawer over it */}
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
           {/* Kept clear of the slide-over and the drawer's bar, so neither hides part of the graph (#79). */}
-          <div className={cn("h-full", openEntry && "pl-[440px]", preview && "pb-[33px]")}>
+          <div className={cn("h-full", openEntry && "pl-[min(400px,100%)]", preview && "pb-[33px]")}>
             {graph ? (
               graph.nodes.length > 0 ? (
                 <>
@@ -439,7 +424,7 @@ export function RulesEditor({
           {openEntry && (
             <aside
               aria-label={`Edit ${openEntry.label}`}
-              className="absolute inset-y-0 left-0 z-10 flex w-[440px] flex-col border-r border-[var(--border)] bg-[var(--surface)] shadow-lg"
+              className="absolute inset-y-0 left-0 z-10 flex w-[min(400px,100%)] flex-col border-r border-[var(--border)] bg-[var(--surface)] shadow-lg"
             >
               <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
                 <div className="min-w-0">
@@ -470,14 +455,7 @@ export function RulesEditor({
                 </div>
               </div>
               <div className="flex-1 overflow-y-auto px-4 py-3">
-                <RuleForm
-                  key={openEntry.key}
-                  entry={openEntry}
-                  data={draft}
-                  onChange={setDraft}
-                  credentials={credentialsQuery.data?.variables}
-                  savedData={saved.data}
-                />
+                <SettingEditor key={openEntry.key} entry={openEntry} setting={openSetting} {...form} />
               </div>
             </aside>
           )}
@@ -490,7 +468,7 @@ export function RulesEditor({
               open={drawerOpen}
               onToggle={() => setDrawerOpen((o) => !o)}
               // Beside an open form, not over its lower fields.
-              className={openEntry ? "left-[440px]" : "left-0"}
+              className={openEntry ? "left-[min(400px,100%)]" : "left-0"}
             />
           )}
         </div>
@@ -506,13 +484,4 @@ function Centered({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
-}
-
-function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const k = key(item);
-    groups.set(k, [...(groups.get(k) ?? []), item]);
-  }
-  return groups;
 }

@@ -1,0 +1,916 @@
+{
+  "docx": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Knotlore docx parsing rule file",
+      "type": "object",
+      "required": [
+        "name",
+        "node_label",
+        "id_pattern"
+      ],
+      "x-order": [
+        "name",
+        "id_pattern",
+        "node_label",
+        "title_from",
+        "category_signals",
+        "named_extractions",
+        "id_format",
+        "id_flags",
+        "context"
+      ],
+      "x-summary": [
+        "These rules are called {name}.",
+        "Knotlore will read each table row whose ID looks like {id_pattern}.",
+        "Each row becomes a {node_label}.",
+        "Its title comes from {title_from}."
+      ],
+      "properties": {
+        "name": {
+          "title": "Config name",
+          "description": "What this set of rules is called in Knotlore.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "What should this config be called?",
+          "x-example": "Billing spec rules"
+        },
+        "node_label": {
+          "title": "What each row becomes",
+          "x-kind": "type",
+          "description": "The type each requirement row gets in the graph.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "What is each row: a requirement, a rule, a decision?",
+          "x-example": "REQUIREMENT"
+        },
+        "id_pattern": {
+          "title": "How requirement IDs look",
+          "description": "A table row whose first cell matches is read as one requirement.",
+          "type": "string",
+          "minLength": 1,
+          "x-kind": "pattern",
+          "x-essential": true,
+          "x-question": "How do requirement IDs look in your spec's tables?",
+          "x-example": "BR01, BR 2"
+        },
+        "id_flags": {
+          "title": "Upper and lower case in IDs",
+          "description": "IGNORECASE matches br01 as well as BR01.",
+          "type": "string",
+          "x-essential": false,
+          "x-example": "IGNORECASE",
+          "x-value-text": {
+            "IGNORECASE": "Ignored"
+          },
+          "x-default-text": "Case matters"
+        },
+        "id_format": {
+          "title": "How IDs are written in the graph",
+          "description": "Turns every match into one spelling.",
+          "type": "string",
+          "x-essential": false,
+          "x-example": "BR{:02d} writes 1 as BR01",
+          "x-default-text": "As found"
+        },
+        "title_from": {
+          "title": "Where the title comes from",
+          "description": "first_line uses the first line of the requirement's text; anything else uses its ID.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "Where should each requirement's title come from?",
+          "x-example": "first_line",
+          "x-default-text": "the first line of its text",
+          "x-value-text": {
+            "first_line": "the first line of its text"
+          }
+        },
+        "category_signals": {
+          "title": "Categories",
+          "description": "A requirement gets a category when its text matches.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "pattern"
+            ],
+            "properties": {
+              "id": {
+                "title": "Rule ID",
+                "description": "Generated when the rule is created, and never changes.",
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "title": "Name",
+                "description": "What this rule is called in the graph.",
+                "type": "string",
+                "minLength": 1
+              },
+              "pattern": {
+                "title": "Text to match",
+                "description": "A regular expression, such as VW_[A-Z_]+ for names starting VW_.",
+                "type": "string",
+                "minLength": 1,
+                "x-kind": "pattern"
+              },
+              "flags": {
+                "title": "Matching options",
+                "description": "IGNORECASE matches upper and lower case alike.",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "x-essential": false,
+          "x-example": "mentions VW_… → SQL view",
+          "x-line": "Mentions “{pattern}” → category {name}"
+        },
+        "named_extractions": {
+          "title": "Things to collect",
+          "description": "Values found in a requirement's text are kept as a list on it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "pattern"
+            ],
+            "properties": {
+              "id": {
+                "title": "Rule ID",
+                "description": "Generated when the rule is created, and never changes.",
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "title": "Name",
+                "description": "What this rule is called in the graph.",
+                "type": "string",
+                "minLength": 1
+              },
+              "pattern": {
+                "title": "Text to match",
+                "description": "A regular expression, such as VW_[A-Z_]+ for names starting VW_.",
+                "type": "string",
+                "minLength": 1,
+                "x-kind": "pattern"
+              },
+              "flags": {
+                "title": "Matching options",
+                "description": "IGNORECASE matches upper and lower case alike.",
+                "type": "string"
+              },
+              "group": {
+                "title": "Part of the match to keep",
+                "description": "0 keeps the whole match; 1 keeps what the first brackets matched.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "transform": {
+                "title": "Change the case",
+                "description": "Writes every value in capitals or small letters.",
+                "type": "string",
+                "enum": [
+                  "",
+                  "uppercase",
+                  "lowercase"
+                ]
+              },
+              "filter": {
+                "title": "Leave out",
+                "description": "no_spaces drops values that contain a space.",
+                "type": "string",
+                "enum": [
+                  "",
+                  "no_spaces"
+                ]
+              },
+              "deduplicate": {
+                "title": "Remove duplicates",
+                "description": "Keep each value once.",
+                "type": "boolean"
+              },
+              "sort": {
+                "title": "Sort values",
+                "description": "Keep the values in order.",
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "x-essential": false,
+          "x-example": "view names, quoted field names",
+          "x-line": "Collects {name}: text like “{pattern}”"
+        },
+        "context": {
+          "title": "Also read",
+          "description": "Whether paragraphs and other tables around requirements are read too.",
+          "type": "object",
+          "x-essential": false,
+          "x-default-text": "Paragraphs and other tables",
+          "properties": {
+            "include_paragraphs": {
+              "title": "Paragraphs",
+              "description": "Read the text between tables as context.",
+              "type": "boolean",
+              "default": true
+            },
+            "include_non_br_tables": {
+              "title": "Other tables",
+              "description": "Read tables that hold no requirements as context.",
+              "type": "boolean",
+              "default": true
+            },
+            "prose_extraction": {
+              "title": "Prose extraction (local model)",
+              "description": "Optional, and off unless enabled.",
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "enabled": {
+                  "title": "Read prose with a local model",
+                  "description": "A local model also reads the text around your tables.",
+                  "type": "boolean"
+                },
+                "id": {
+                  "title": "Rule ID",
+                  "description": "Stamped on everything the model finds.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "target_entity_types": {
+                  "title": "Types of thing to find",
+                  "description": "The model only reports these.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ARCHITECTURE",
+                      "CONVENTION",
+                      "TASK",
+                      "BUSINESS_TERM",
+                      "RULE",
+                      "FLOW",
+                      "DECISION",
+                      "NOTE",
+                      "TAG",
+                      "REQUIREMENT",
+                      "ISSUE",
+                      "COMMIT",
+                      "SOURCE_FILE"
+                    ]
+                  }
+                },
+                "target_relationship_types": {
+                  "title": "Types of link to find",
+                  "description": "The model only reports these.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "DEPENDS_ON",
+                      "EXTENDS",
+                      "USES",
+                      "CONNECTS_TO",
+                      "IMPLEMENTS",
+                      "RELATES_TO",
+                      "FIXES",
+                      "RESOLVES",
+                      "CAUSED_BY",
+                      "FOLLOWS",
+                      "VIOLATES",
+                      "LINKS_TO",
+                      "TAGGED_WITH",
+                      "REFERENCES",
+                      "CHANGES"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "template": {
+      "name": "Default spec rules",
+      "node_label": "REQUIREMENT",
+      "id_pattern": "^REQ[-\\s]*(\\d+)$",
+      "id_flags": "IGNORECASE",
+      "id_format": "REQ{:02d}",
+      "title_from": "first_line",
+      "category_signals": [
+        {
+          "id": "cs-integration",
+          "name": "Integration",
+          "pattern": "\\bapi\\b|\\binterface\\b|\\bintegration\\b",
+          "flags": "IGNORECASE"
+        },
+        {
+          "id": "cs-reporting",
+          "name": "Reporting",
+          "pattern": "\\breport\\b|\\bdashboard\\b",
+          "flags": "IGNORECASE"
+        }
+      ],
+      "named_extractions": [
+        {
+          "id": "ne-quoted-terms",
+          "name": "terms",
+          "pattern": "\"([^\"]{3,60})\"",
+          "group": 1,
+          "deduplicate": true,
+          "sort": true
+        }
+      ],
+      "context": {
+        "include_paragraphs": true,
+        "include_non_br_tables": true
+      }
+    }
+  },
+  "obsidian": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Knotlore Obsidian source config",
+      "type": "object",
+      "required": [
+        "include_folders",
+        "tags_folder",
+        "main_folder",
+        "subfolder_type_map",
+        "type_signals",
+        "rel_keywords"
+      ],
+      "x-order": [
+        "name",
+        "include_folders",
+        "main_folder",
+        "tags_folder",
+        "subfolder_type_map",
+        "rel_keywords",
+        "type_signals",
+        "frontmatter"
+      ],
+      "x-summary": [
+        "These rules are called {name}.",
+        "Knotlore will read the notes in {include_folders}.",
+        "Your main notes are in {main_folder}, and your tag notes in {tags_folder}.",
+        "Notes get a type from their folder: {subfolder_type_map}"
+      ],
+      "properties": {
+        "name": {
+          "title": "Config name",
+          "description": "What this set of rules is called in Knotlore.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "What should this config be called?",
+          "x-example": "Team vault rules",
+          "x-default-text": "the name of their file"
+        },
+        "include_folders": {
+          "title": "Folders to read",
+          "description": "Only notes in these folders become part of the graph.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x-essential": true,
+          "x-question": "Which folders hold the notes you want in the graph?",
+          "x-example": "6 - Main Notes, 3 - Tags",
+          "x-default-text": "no folders yet"
+        },
+        "tags_folder": {
+          "title": "Tags folder",
+          "description": "Notes here are tags. A note's Tags: line links to them.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "Which folder holds your tag notes?",
+          "x-example": "3 - Tags"
+        },
+        "main_folder": {
+          "title": "Main notes folder",
+          "description": "Where your notes live. Its subfolders can set a note's type.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "Which folder holds your main notes?",
+          "x-example": "6 - Main Notes"
+        },
+        "subfolder_type_map": {
+          "title": "Note types by folder",
+          "description": "Notes in these subfolders get this type. Others are plain notes.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "x-choices": [
+              "ARCHITECTURE",
+              "CONVENTION",
+              "TASK",
+              "BUSINESS_TERM",
+              "RULE",
+              "FLOW",
+              "DECISION",
+              "NOTE",
+              "TAG",
+              "REQUIREMENT",
+              "ISSUE",
+              "COMMIT",
+              "SOURCE_FILE"
+            ]
+          },
+          "x-essential": true,
+          "x-question": "Do any folders hold one kind of note?",
+          "x-example": "architecture → Architecture",
+          "x-line": "{key}/ → {value}",
+          "x-default-text": "none, every note is a plain note"
+        },
+        "type_signals": {
+          "title": "Words that hint a note's type",
+          "description": "A note that uses these words gets this type, if its folder doesn't set one.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "x-key-choices": [
+            "ARCHITECTURE",
+            "CONVENTION",
+            "TASK",
+            "BUSINESS_TERM",
+            "RULE",
+            "FLOW",
+            "DECISION",
+            "NOTE",
+            "TAG",
+            "REQUIREMENT",
+            "ISSUE",
+            "COMMIT",
+            "SOURCE_FILE"
+          ],
+          "x-essential": false,
+          "x-example": "bug, fix → Task",
+          "x-line": "{value} → {key}",
+          "x-default-text": "None"
+        },
+        "rel_keywords": {
+          "title": "Phrases that name a link",
+          "description": "When a line says depends on [[Payments]], that link becomes Depends on.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "x-choices": [
+              "DEPENDS_ON",
+              "EXTENDS",
+              "USES",
+              "CONNECTS_TO",
+              "IMPLEMENTS",
+              "RELATES_TO",
+              "FIXES",
+              "RESOLVES",
+              "CAUSED_BY",
+              "FOLLOWS",
+              "VIOLATES",
+              "LINKS_TO",
+              "TAGGED_WITH",
+              "REFERENCES",
+              "CHANGES"
+            ]
+          },
+          "x-essential": false,
+          "x-example": "depends on → Depends on",
+          "x-line": "“{key} [[…]]” → {value:lower}",
+          "x-default-text": "None: every link is a plain link"
+        },
+        "frontmatter": {
+          "title": "Note properties (frontmatter)",
+          "description": "Which property sets a note's type, and which properties to keep on it.",
+          "type": "object",
+          "x-essential": false,
+          "x-example": "type: adr → Decision",
+          "x-default-text": "Not used",
+          "properties": {
+            "type_key": {
+              "title": "Property that sets the type",
+              "description": "The frontmatter property that says what kind of note it is.",
+              "type": "string",
+              "minLength": 1
+            },
+            "type_map": {
+              "title": "What its values mean",
+              "description": "Each value of that property, and the type it gives.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "x-choices": [
+                  "ARCHITECTURE",
+                  "CONVENTION",
+                  "TASK",
+                  "BUSINESS_TERM",
+                  "RULE",
+                  "FLOW",
+                  "DECISION",
+                  "NOTE",
+                  "TAG",
+                  "REQUIREMENT",
+                  "ISSUE",
+                  "COMMIT",
+                  "SOURCE_FILE"
+                ]
+              }
+            },
+            "property_keys": {
+              "title": "Properties to keep",
+              "description": "Frontmatter properties copied onto the note.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "template": {
+      "name": "Default vault rules",
+      "include_folders": [
+        "Notes"
+      ],
+      "tags_folder": "Tags",
+      "main_folder": "Notes",
+      "subfolder_type_map": {},
+      "type_signals": {
+        "TASK": [
+          "bug",
+          "fix",
+          "ticket",
+          "todo"
+        ],
+        "ARCHITECTURE": [
+          "service",
+          "api",
+          "database"
+        ],
+        "CONVENTION": [
+          "convention",
+          "pattern",
+          "guideline"
+        ],
+        "BUSINESS_TERM": [
+          "definition",
+          "glossary",
+          "term"
+        ]
+      },
+      "rel_keywords": {
+        "depends on": "DEPENDS_ON",
+        "uses": "USES",
+        "implements": "IMPLEMENTS",
+        "see also": "RELATES_TO",
+        "related to": "RELATES_TO"
+      }
+    }
+  },
+  "azure_devops": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Azure DevOps Server source config",
+      "type": "object",
+      "required": [
+        "name",
+        "requirement_id",
+        "code_roots"
+      ],
+      "additionalProperties": false,
+      "x-order": [
+        "name",
+        "area_paths",
+        "requirement_id.pattern",
+        "code_roots",
+        "auth",
+        "requirement_id.format",
+        "requirement_id.flags",
+        "wiql_where",
+        "diff_globs",
+        "diff_code_root",
+        "max_attachment_bytes",
+        "verify_tls",
+        "ca_bundle",
+        "fields"
+      ],
+      "x-summary": [
+        "These rules are called {name}.",
+        "Knotlore will read work items from {area_paths}.",
+        "It will find requirement IDs that look like {requirement_id.pattern}, and write them as {requirement_id.format}.",
+        "It will link changesets to code under {code_roots}.",
+        "It will sign in using {auth}."
+      ],
+      "properties": {
+        "name": {
+          "title": "Config name",
+          "description": "What this set of rules is called in Knotlore.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "What should this config be called?",
+          "x-example": "Billing project rules"
+        },
+        "area_paths": {
+          "title": "Which areas to read",
+          "description": "Only work items under these area paths are read.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x-essential": true,
+          "x-question": "Which parts of the project should Knotlore read?",
+          "x-example": "Sample\\Billing",
+          "x-default-text": "the whole project"
+        },
+        "wiql_where": {
+          "title": "Extra filter (WIQL)",
+          "description": "A condition added to the work item query, in Azure DevOps query language.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": false,
+          "x-example": "[System.State] <> 'Removed'",
+          "x-default-text": "None"
+        },
+        "auth": {
+          "title": "Sign-in",
+          "description": "The names of the server settings that hold your credentials. The values go in backend.env, never here.",
+          "x-essential": true,
+          "x-question": "How should Knotlore sign in?",
+          "x-example": "ADO_USERNAME and ADO_PASSWORD",
+          "x-default-text": "nothing, so only recorded sample data can be read",
+          "oneOf": [
+            {
+              "title": "Access token",
+              "type": "object",
+              "required": [
+                "pat_env"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "pat_env": {
+                  "title": "Token environment variable",
+                  "description": "Name of the environment variable that holds the personal access token (e.g. ADO_PAT). Put the token itself in the backend's .env, not here.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "x-pattern-message": "Enter the name of an environment variable (letters, digits and _), such as ADO_USERNAME, not the username, password or token itself. Put the value in the backend's environment (.env)."
+                }
+              }
+            },
+            {
+              "title": "Username and password",
+              "type": "object",
+              "required": [
+                "username_env",
+                "password_env"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "username_env": {
+                  "title": "Username environment variable",
+                  "description": "Name of the environment variable that holds the username (e.g. ADO_USERNAME). Put the username itself in the backend's .env, not here. For NTLM, write it as DOMAIN\\user or user@domain.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "x-pattern-message": "Enter the name of an environment variable (letters, digits and _), such as ADO_USERNAME, not the username, password or token itself. Put the value in the backend's environment (.env)."
+                },
+                "password_env": {
+                  "title": "Password environment variable",
+                  "description": "Name of the environment variable that holds the password (e.g. ADO_PASSWORD). Put the password itself in the backend's .env, not here.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "x-pattern-message": "Enter the name of an environment variable (letters, digits and _), such as ADO_USERNAME, not the username, password or token itself. Put the value in the backend's environment (.env)."
+                },
+                "scheme": {
+                  "title": "Sign-in method",
+                  "description": "NTLM for a Windows account, or basic.",
+                  "enum": [
+                    "ntlm",
+                    "basic"
+                  ],
+                  "default": "ntlm"
+                }
+              }
+            }
+          ]
+        },
+        "ca_bundle": {
+          "title": "Your organisation's certificate",
+          "description": "A certificate file, if the server uses one issued inside your organisation.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": false,
+          "x-example": "/etc/ssl/certs/company-ca.pem",
+          "x-default-text": "Not needed"
+        },
+        "verify_tls": {
+          "title": "Check the server's certificate",
+          "description": "Turn off only for a test server. Every document then carries a warning.",
+          "type": "boolean",
+          "default": true,
+          "x-essential": false,
+          "x-default-text": "On"
+        },
+        "fields": {
+          "title": "Custom field names",
+          "description": "Only if your process template renames fields like Title or Description.",
+          "type": "object",
+          "additionalProperties": false,
+          "x-essential": false,
+          "x-example": "Custom.Description",
+          "x-default-text": "Standard Agile, Scrum and CMMI names",
+          "properties": {
+            "description": {
+              "title": "Description",
+              "description": "The work item fields read as its description.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "acceptance_criteria": {
+              "title": "Acceptance criteria",
+              "description": "The work item fields read as its acceptance criteria.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "estimate": {
+              "title": "Estimate",
+              "description": "The work item fields read as its estimate.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          }
+        },
+        "requirement_id": {
+          "title": "Requirement IDs",
+          "description": "How requirement IDs are found in work item text and changeset comments.",
+          "type": "object",
+          "required": [
+            "pattern"
+          ],
+          "additionalProperties": false,
+          "x-group": true,
+          "properties": {
+            "pattern": {
+              "title": "How requirement IDs look",
+              "description": "Knotlore finds these IDs in work item titles and text, and links the work item to that requirement.",
+              "type": "string",
+              "minLength": 1,
+              "x-kind": "pattern",
+              "x-essential": true,
+              "x-question": "How do requirement IDs look in your work items?",
+              "x-example": "BR01, BR-12, br 7"
+            },
+            "flags": {
+              "title": "Upper and lower case in IDs",
+              "description": "IGNORECASE matches br01 as well as BR01.",
+              "type": "string",
+              "x-essential": false,
+              "x-example": "IGNORECASE",
+              "x-value-text": {
+                "IGNORECASE": "Ignored"
+              },
+              "x-default-text": "Case matters"
+            },
+            "format": {
+              "title": "How IDs are written in the graph",
+              "description": "Turns every match into one spelling, so br 1 and BR-01 become one requirement.",
+              "type": "string",
+              "x-essential": false,
+              "x-example": "BR{:02d} writes 1 as BR01",
+              "x-default-text": "found"
+            }
+          }
+        },
+        "code_roots": {
+          "title": "Your code folders",
+          "description": "TFVC paths that hold your code, so changesets link to the files they changed.",
+          "type": "array",
+          "minItems": 1,
+          "x-essential": true,
+          "x-question": "Where does your code live in TFVC?",
+          "x-example": "$/Sample/Main/",
+          "x-line": "{name}: {prefixes}",
+          "x-default-text": "no code folders yet",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "prefixes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "title": "Short name",
+                "description": "What this code folder is called in the graph.",
+                "type": "string",
+                "minLength": 1
+              },
+              "prefixes": {
+                "title": "TFVC folders",
+                "description": "Every server path that holds this code, such as $/Sample/Main/.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "diff_code_root": {
+          "title": "Code folder for attached diffs",
+          "description": "Needed only when you have more than one code folder. Use its short name.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": false,
+          "x-example": "main",
+          "x-default-text": "The first code folder"
+        },
+        "diff_globs": {
+          "title": "Attachments that count as code changes",
+          "description": "Attached files with these names are read as diffs and linked to the files they change.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": [
+            "*.diff",
+            "*.patch"
+          ],
+          "x-essential": false,
+          "x-example": "*.diff, *.patch",
+          "x-default-text": "*.diff, *.patch"
+        },
+        "max_attachment_bytes": {
+          "title": "Largest attachment to read (bytes)",
+          "description": "Bigger attachments are skipped and reported.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 5242880,
+          "x-essential": false,
+          "x-example": "5242880 is 5 MB",
+          "x-kind": "bytes",
+          "x-default-text": "5 MB"
+        }
+      }
+    },
+    "template": {
+      "name": "Default Azure DevOps rules",
+      "requirement_id": {
+        "pattern": "\\bREQ[-\\s]?(\\d+)\\b",
+        "flags": "IGNORECASE",
+        "format": "REQ{:02d}"
+      },
+      "code_roots": [
+        {
+          "name": "main",
+          "prefixes": [
+            "$/Project/Main/"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,269 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  addRule,
+  deleteRule,
+  essentialSettings,
+  initialStep,
+  restSettings,
+  ruleEntries,
+  sameConfig,
+  settingEntry,
+  settingKeysWithErrors,
+  settingsOf,
+  shownValue,
+  summarySentences,
+  valueLines,
+  type ConfigData,
+  type JsonSchema,
+} from "@/lib/config-settings";
+import fixture from "@/lib/config-schemas.fixture.json";
+import { configErrors } from "@/lib/form-schema";
+
+const real = fixture as unknown as Record<string, { schema: JsonSchema; template: ConfigData }>;
+const azure = real.azure_devops!;
+const obsidian = real.obsidian!;
+const docx = real.docx!;
+
+const setting = (schema: JsonSchema, key: string) => settingsOf(schema).find((s) => s.key === key)!;
+
+const docxData = {
+  name: "BR",
+  node_label: "REQUIREMENT",
+  id_pattern: "^BR-\\d+$",
+  category_signals: [{ id: "cs-sql", name: "SQLView", pattern: "view" }],
+  named_extractions: [{ id: "ne-views", name: "views", pattern: "v" }],
+};
+
+describe("the guided questions", () => {
+  it.each([
+    ["docx", ["name", "id_pattern", "node_label", "title_from"]],
+    ["obsidian", ["name", "include_folders", "main_folder", "tags_folder", "subfolder_type_map"]],
+    ["azure_devops", ["name", "area_paths", "requirement_id.pattern", "code_roots", "auth"]],
+  ])("asks the essential settings the %s schema annotates, in its order", (sourceType, keys) => {
+    const questions = essentialSettings(real[sourceType]!.schema);
+    expect(questions.map((q) => q.key)).toEqual(keys);
+    expect(questions.every((q) => q.question)).toBe(true);
+  });
+
+  it("follows the annotations, not the source type", () => {
+    const schema: JsonSchema = {
+      type: "object",
+      "x-order": ["b", "a"],
+      properties: {
+        a: { type: "string", title: "A", "x-essential": false },
+        b: { type: "string", title: "B", "x-essential": true, "x-question": "Which B?" },
+      },
+    };
+    expect(essentialSettings(schema).map((s) => s.question)).toEqual(["Which B?"]);
+  });
+
+  it("starts a new config on question 1 and an existing one on the summary", () => {
+    expect(initialStep(true)).toBe(0);
+    expect(initialStep(false)).toBe("summary");
+  });
+});
+
+describe("the summary", () => {
+  it("writes sentences with a setting in each gap", () => {
+    const [, read] = summarySentences(azure.schema);
+    expect(read!.map((part) => (typeof part === "string" ? part : part.key))).toEqual([
+      "Knotlore will read work items from ",
+      "area_paths",
+      ".",
+    ]);
+  });
+
+  it("lists every other setting under it", () => {
+    expect(restSettings(azure.schema).map((s) => s.key)).toEqual([
+      "requirement_id.flags",
+      "wiql_where",
+      "diff_globs",
+      "diff_code_root",
+      "max_attachment_bytes",
+      "verify_tls",
+      "ca_bundle",
+      "fields",
+    ]);
+  });
+
+  it("says a setting is using the default until it is changed", () => {
+    const flags = setting(azure.schema, "max_attachment_bytes");
+    expect(shownValue(flags, {}).text).toBeNull();
+    expect(flags.defaultText).toBe("5 MB");
+    expect(shownValue(flags, { max_attachment_bytes: 1048576 }).text).toBe("1 MB");
+  });
+
+  it.each([
+    ["area_paths", { area_paths: ["Sample\\Billing", "Sample\\Web"] }, "Sample\\Billing, Sample\\Web"],
+    ["requirement_id.pattern", { requirement_id: { pattern: "\\bBR[-\\s]?(\\d+)\\b" } }, "BR-123"],
+    ["code_roots", { code_roots: [{ name: "main", prefixes: ["$/Sample/Main/"] }] }, "main: $/Sample/Main/"],
+    ["auth", { auth: { username_env: "ADO_USERNAME", password_env: "ADO_PASSWORD", scheme: "ntlm" } }, "ADO_USERNAME and ADO_PASSWORD"],
+    ["verify_tls", { verify_tls: false }, "Off"],
+    ["requirement_id.flags", { requirement_id: { flags: "IGNORECASE" } }, "Ignored"],
+    ["fields", { fields: { description: ["Custom.Text"] } }, "Description: Custom.Text"],
+  ])("shows %s as words", (key, data, text) => {
+    expect(shownValue(setting(azure.schema, key), data as ConfigData).text).toBe(text);
+  });
+
+  it("shows a pattern it can't read as it is written", () => {
+    const value = shownValue(setting(azure.schema, "requirement_id.pattern"), { requirement_id: { pattern: "(?<=#)x" } });
+    expect(value).toEqual({ text: "(?<=#)x", pattern: "(?<=#)x" });
+  });
+
+  it("reads rules as sentences, with the pattern kept beside", () => {
+    const signals = setting(docx.schema, "category_signals");
+    expect(valueLines(signals, docx.template)[0]).toEqual({
+      key: "category_signals/cs-integration",
+      text: "Mentions “api or interface or integration” → category Integration",
+      pattern: "\\bapi\\b|\\binterface\\b|\\bintegration\\b",
+    });
+    expect(valueLines(setting(docx.schema, "named_extractions"), docx.template)[0]!.text).toBe(
+      "Collects terms: text like “\"…\"”",
+    );
+  });
+
+  it("reads maps as sentences", () => {
+    const lines = (key: string) => valueLines(setting(obsidian.schema, key), obsidian.template).map((l) => l.text);
+    expect(lines("rel_keywords")[0]).toBe("“depends on [[…]]” → depends on");
+    expect(lines("type_signals")[0]).toBe("bug, fix, ticket, todo → Task");
+    expect(valueLines(setting(obsidian.schema, "subfolder_type_map"), { subfolder_type_map: { adr: "DECISION" } })[0]!.text).toBe(
+      "adr/ → Decision",
+    );
+  });
+});
+
+describe("editing one setting", () => {
+  const data = { name: "A", requirement_id: { pattern: "x", format: "BR{}" }, code_roots: [] };
+
+  it("edits just that path", () => {
+    const pattern = settingEntry(setting(azure.schema, "requirement_id.pattern"));
+    expect(pattern.read(data)).toEqual({ pattern: "x" });
+    expect(pattern.write(data, { pattern: "y" })).toEqual({ ...data, requirement_id: { pattern: "y", format: "BR{}" } });
+    expect(data.requirement_id.pattern).toBe("x"); // not mutated
+  });
+
+  it("keeps the config's key order, so a save doesn't shuffle the file", () => {
+    const name = settingEntry(setting(azure.schema, "name"));
+    expect(Object.keys(name.write(data, { name: "B" }))).toEqual(Object.keys(data));
+  });
+
+  it("drops an optional setting the form cleared, and a group left empty", () => {
+    const format = settingEntry(setting(azure.schema, "requirement_id.format"));
+    expect(format.write(data, {})).toEqual({ ...data, requirement_id: { pattern: "x" } });
+    const only = settingEntry(setting(azure.schema, "requirement_id.flags"));
+    expect(only.write({ requirement_id: { flags: "i" } }, {})).toEqual({});
+  });
+
+  it("changes the config only while it differs from the saved one", () => {
+    const name = settingEntry(setting(azure.schema, "name"));
+    const edited = name.write(data, { name: "B" });
+    expect(sameConfig(edited, data)).toBe(false);
+    expect(sameConfig(name.write(edited, { name: "A" }), data)).toBe(true);
+  });
+
+  it("offers the schema's types without the help being repeated in the form", () => {
+    const types = settingEntry(setting(obsidian.schema, "subfolder_type_map"));
+    const property = types.schema.properties!.subfolder_type_map!;
+    expect(property.description).toBeUndefined();
+    expect((property.additionalProperties as JsonSchema).enum).toContain("DECISION");
+  });
+});
+
+describe("editing one rule", () => {
+  const signals = () => ruleEntries(docx.template, docx.schema);
+
+  it("has an entry per rule, with its id read-only", () => {
+    expect(signals().map((e) => [e.group, e.label])).toEqual([
+      ["Categories", "Integration"],
+      ["Categories", "Reporting"],
+      ["Things to collect", "terms"],
+    ]);
+    expect(signals()[0]!.readOnlyFields).toEqual(["id"]);
+  });
+
+  it("keeps the rule's id even if the form data carries another", () => {
+    const [first] = signals();
+    const written = first!.write(docx.template, { id: "cs-changed", name: "API", pattern: "api" });
+    expect((written.category_signals as object[])[0]).toEqual({ id: "cs-integration", name: "API", pattern: "api" });
+    expect(written.named_extractions).toBe(docx.template.named_extractions);
+  });
+
+  it("leaves the config alone when the rule being written is gone", () => {
+    const [first] = signals();
+    const without = deleteRule(docx.template, "category_signals", "cs-integration");
+    expect(first!.write(without, { id: "cs-integration", name: "x", pattern: "y" })).toBe(without);
+  });
+
+  it("labels a rule with no name yet by its id", () => {
+    const data = { category_signals: [{ id: "cs-new", name: "", pattern: "" }] };
+    expect(ruleEntries(data, docx.schema)[0]!.label).toBe("cs-new");
+  });
+});
+
+describe("adding and deleting rules", () => {
+  it("appends a new rule with a fresh id and an empty name and pattern", () => {
+    const { data, key } = addRule(docxData, "category_signals", () => 0);
+
+    expect(data.category_signals).toEqual([
+      { id: "cs-sql", name: "SQLView", pattern: "view" },
+      { id: "cs-000000", name: "", pattern: "" },
+    ]);
+    expect(key).toBe("category_signals/cs-000000");
+    expect(docxData.category_signals).toHaveLength(1); // not mutated
+  });
+
+  it("starts a rule list that doesn't exist yet", () => {
+    const { named_extractions: _omitted, ...withoutExtractions } = docxData;
+    const { data } = addRule(withoutExtractions, "named_extractions", () => 0);
+
+    expect(data.named_extractions).toEqual([{ id: "ne-000000", name: "", pattern: "" }]);
+  });
+
+  it("deletes a rule by id, leaving the other list alone", () => {
+    const data = deleteRule(docxData, "category_signals", "cs-sql");
+
+    expect(data.category_signals).toEqual([]);
+    expect(data.named_extractions).toBe(docxData.named_extractions);
+  });
+});
+
+describe("settingKeysWithErrors", () => {
+  it("maps a rule's error to that rule, and a missing setting to it", () => {
+    const keys = settingKeysWithErrors(docx.schema, docxData, [
+      { path: "/named_extractions/0/pattern" },
+      { path: "", missingProperty: "node_label" },
+      { path: "/category_signals" },
+    ]);
+    expect([...keys].sort()).toEqual(["category_signals", "named_extractions/ne-views", "node_label"]);
+  });
+
+  it("maps an error inside a group to its setting, in either path style", () => {
+    const keys = settingKeysWithErrors(azure.schema, {}, [
+      { path: "/requirement_id/pattern" },
+      { path: "code_roots/0/name" },
+      { path: "", missingProperty: "requirement_id" },
+    ]);
+    expect([...keys].sort()).toEqual(["code_roots", "requirement_id.pattern"]);
+  });
+
+  it("finds no errors in the default rules", () => {
+    for (const { schema, template } of [azure, obsidian, docx]) expect(configErrors(schema, template)).toEqual([]);
+  });
+});
+
+describe("sameConfig", () => {
+  it("ignores key order, at any depth", () => {
+    expect(sameConfig({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 })).toBe(true);
+  });
+
+  it("notices a changed, added or removed value", () => {
+    expect(sameConfig({ a: 1 }, { a: 2 })).toBe(false);
+    expect(sameConfig({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameConfig({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+  });
+
+  it("treats an undefined value as absent, as JSON does", () => {
+    expect(sameConfig({ a: 1, flags: undefined }, { a: 1 })).toBe(true);
+  });
+});

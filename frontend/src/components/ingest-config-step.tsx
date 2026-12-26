@@ -32,6 +32,7 @@ import {
   startFromDefaultRules,
   type PickedDocument,
 } from "@/lib/ingest-config";
+import { startGuided } from "@/lib/rules-page";
 import { canSuggest, suggestedDraft, type SuggestedDraft } from "@/lib/suggest";
 import { cn, plural } from "@/lib/utils";
 
@@ -79,6 +80,7 @@ export function ConfigStep({
           createConfig: async (body) => {
             const detail = await createConfig(body);
             queryClient.setQueryData(["configs", detail.id], detail);
+            startGuided(detail.id, false);
             return detail;
           },
           selectConfig: onSelect,
@@ -94,8 +96,11 @@ export function ConfigStep({
   const path = sourcePath.trim();
   const suggest = useMutation({
     mutationFn: () => suggestConfig(sourceType, path),
-    onSuccess: (result) =>
-      onSuggested(suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path })),
+    onSuccess: (result) => {
+      const draft = suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path });
+      startGuided(draft.detail.id, true);
+      onSuggested(draft);
+    },
     onError: (error) =>
       toast({
         variant: "destructive",
