@@ -11,6 +11,8 @@ type Fetched = { nodes: GraphNode[]; relationships: GraphEdge[]; truncated: bool
 export type Loaded = Fetched & {
   /** The whole graph's node count for an overview; null for a neighbourhood. */
   total: number | null;
+  /** The node whose neighbourhood this is; null for an overview. */
+  nodeId: string | null;
 };
 
 export type LoadRequest = { nodeId: string | null; request: number };
@@ -33,9 +35,9 @@ export function createGraphLoader({
     },
     options: {
       mutationFn: async ({ nodeId }: LoadRequest): Promise<Loaded> => {
-        if (nodeId !== null) return { ...(await fetchSubgraph(nodeId)), total: null };
+        if (nodeId !== null) return { ...(await fetchSubgraph(nodeId)), total: null, nodeId };
         const found = await fetchOverview();
-        return { ...found, total: found.total_nodes };
+        return { ...found, total: found.total_nodes, nodeId };
       },
       onSuccess: (loaded: Loaded, { request }: LoadRequest) => {
         if (request === latest) onLoaded(loaded);

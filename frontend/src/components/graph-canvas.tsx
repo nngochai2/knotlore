@@ -4,18 +4,9 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
+import { drawView, rememberLayout, type Layout } from "@/lib/graph-draw";
 import { graphStyle, onColorSchemeChange, syncEdgeNames, themeColors } from "@/lib/graph-style";
-import {
-  bringIntoView,
-  edgeData,
-  fitInside,
-  placeNewNodes,
-  sameViewport,
-  typeColors,
-  type GraphView,
-  type Viewport,
-} from "@/lib/graph-view";
-import { edgeStyle } from "@/lib/preview-graph";
+import { bringIntoView, fitInside, sameViewport, type GraphView, type Viewport } from "@/lib/graph-view";
 import { layoutPreview } from "@/lib/preview-layout";
 
 /** Room for the search card and selection bar, above and below, and the
@@ -30,6 +21,8 @@ function fit(cy: cytoscape.Core) {
 }
 
 export function GraphCanvas({
+  layoutKey,
+  layout,
   view,
   selectedNodes,
   selectedEdge,
@@ -38,6 +31,10 @@ export function GraphCanvas({
   onTapEdge,
   onTapBackground,
 }: {
+  /** Which view this canvas draws; fixed for the canvas's life. */
+  layoutKey: number;
+  /** Kept by the page: the canvas restores it, and fills it on unmount. */
+  layout: { current: Layout | null };
   view: GraphView;
   selectedNodes: string[];
   selectedEdge: string | null;
@@ -93,49 +90,25 @@ export function GraphCanvas({
 
     return () => {
       stopWatching();
+      if (cy.nodes().nonempty()) layout.current = rememberLayout(cy, layoutKey);
       cy.destroy();
       graph.current = null;
     };
-  }, []);
+  }, [layout, layoutKey]);
 
   useEffect(() => {
     const cy = graph.current;
     if (!cy) return;
-    const colors = typeColors(view.nodes);
-    const wanted = new Set([...view.nodes, ...view.edges].map((item) => item.id));
-    cy.elements()
-      .filter((element) => !wanted.has(element.id()))
-      .remove();
-
-    const first = cy.nodes().empty();
-    const drawn = new Map(cy.nodes().map((n) => [n.id(), { ...n.position() }]));
-    const fresh = view.nodes.filter((n) => !drawn.has(n.id));
-    const placed = first ? undefined : placeNewNodes(drawn, fresh.map((n) => n.id), view.edges);
-
-    cy.batch(() => {
-      for (const node of view.nodes) {
-        const color = node.type === null ? undefined : colors.get(node.type);
-        const data = { id: node.id, label: node.name, ...(color && { color }) };
-        if (drawn.has(node.id)) cy.getElementById(node.id).data(data);
-        else cy.add({ group: "nodes", data, position: placed?.get(node.id) });
-      }
-      for (const edge of view.edges) {
-        const { line, color } = edgeStyle(edge);
-        const data = edgeData(edge);
-        const existing = cy.getElementById(edge.id);
-        const element = existing.empty() ? cy.add({ group: "edges", data }) : existing;
-        element.classes(`${line} ${color}`);
-      }
-    });
-
-    if (first) {
+    const remembered = layout.current?.key === layoutKey ? layout.current : null;
+    const next = drawView(cy, view, remembered);
+    if (next === "layout") {
       layoutPreview(cy, {
         width: cy.width() - OVERLAYS.left - OVERLAYS.right,
         height: cy.height() - OVERLAYS.top - OVERLAYS.bottom,
       });
     }
-    if (fresh.length > 0) fit(cy);
-  }, [view]);
+    if (next) fit(cy);
+  }, [view, layout, layoutKey]);
 
   useEffect(() => {
     const cy = graph.current;
