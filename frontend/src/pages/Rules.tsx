@@ -16,7 +16,12 @@
  * back restores them. Unsaved edits aren't kept: leaving with them asks
  * first, and leaving discards them. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useNavigate, useParams } from "react-router-dom";
+import { useBlocker, useNavigate, useParams, useSearchParams } from "react-router-dom";
+// PROTOTYPE (throwaway, #rules-ux): variants of the settings editor behind ?variant=
+import { PrototypeSwitcher } from "@/components/prototype-switcher";
+import { VariantA, nameA } from "@/pages/rules-prototype/VariantA";
+import { VariantB, nameB } from "@/pages/rules-prototype/VariantB";
+import { VariantC, nameC } from "@/pages/rules-prototype/VariantC";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
 
@@ -60,6 +65,8 @@ import { cn, plural } from "@/lib/utils";
 
 export function Rules() {
   const { configId } = useParams();
+  const [prototypeParams] = useSearchParams();
+  const variant = prototypeParams.get("variant");
   const navigate = useNavigate();
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
   const configs = configsQuery.data?.configs ?? [];
@@ -108,6 +115,19 @@ export function Rules() {
   if (state === "loading" || !detailQuery.data) return <Message>Loading…</Message>;
 
   // Keyed by config, so switching config starts a fresh draft.
+  if (variant && !import.meta.env.PROD) {
+    const props = { config: detailQuery.data };
+    const k = `${detailQuery.data.id}-${variant}`;
+    return (
+      <>
+        <PrototypeConfigPicker configs={configs} current={detailQuery.data.id} variant={variant} />
+        {variant === "A" && <VariantA key={k} {...props} />}
+        {variant === "B" && <VariantB key={k} {...props} />}
+        {variant === "C" && <VariantC key={k} {...props} />}
+        <PrototypeSwitcher variants={[{ key: "A", name: nameA }, { key: "B", name: nameB }, { key: "C", name: nameC }]} />
+      </>
+    );
+  }
   return <RulesEditor key={detailQuery.data.id} saved={detailQuery.data} configs={configs} />;
 }
 
@@ -479,4 +499,23 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
     groups.set(k, [...(groups.get(k) ?? []), item]);
   }
   return groups;
+}
+
+/** PROTOTYPE (throwaway): switch config without leaving the variant. */
+function PrototypeConfigPicker({ configs, current, variant }: { configs: { id: string; title: string }[]; current: string; variant: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex gap-2 pt-3 text-xs">
+      {configs.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          onClick={() => navigate(`/rules/${c.id}?variant=${variant}`)}
+          className={c.id === current ? "rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[var(--accent-ink)]" : "rounded-full px-3 py-1 text-[var(--ink-muted)] hover:bg-[var(--surface-2)]"}
+        >
+          {c.title}
+        </button>
+      ))}
+    </div>
+  );
 }
