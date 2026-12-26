@@ -3,6 +3,8 @@
 (ADR-0004) instead of hardcoded constants.
 """
 
+import pytest
+
 from app.pipeline.sources.obsidian import (
     ObsidianSourceConfig,
     classify_note,
@@ -185,11 +187,43 @@ def test_parse_header_extracts_iso_date_status_and_tags():
     assert status == "done"
     assert [link.target for link in tag_links] == ["backend", "urgent"]
     assert all(link.is_tag_link for link in tag_links)
-    # Ported as-is from NAA (ADR-0001): once inside a Tags: block, header
-    # parsing only ends on a new Status: line, not on plain content — so a
-    # body line immediately after tags is absorbed into the header too.
-    # This is a faithful NAA quirk, preserved for golden-fixture parity.
-    assert "\n".join(lines[body_start:]) == ""
+    assert body_start == 4
+
+
+@pytest.mark.parametrize("first_body_line", ["", "# OOP", "Inheritance lets [[Classes]] extend others."])
+def test_parse_header_ends_the_tags_block_at_the_first_line_that_is_not_a_tag(first_body_line):
+    lines = ["Status: #Started", "Tags: [[Java]]", first_body_line, "[[Classes]]", "  indented"]
+
+    _created, status, tag_links, body_start = parse_header(lines)
+
+    assert status == "Started"
+    assert [link.target for link in tag_links] == ["Java"]
+    assert body_start == 2
+
+
+def test_parse_header_reads_a_multi_line_indented_tags_block():
+    lines = ["Tags:", "  [[Java]]", "\t[[OOP]] [[Types]]", "[[Design]]", "", "Body."]
+
+    _created, _status, tag_links, body_start = parse_header(lines)
+
+    assert [link.target for link in tag_links] == ["Java", "OOP", "Types", "Design"]
+    assert body_start == 4
+
+
+def test_parse_header_still_reads_header_lines_that_follow_a_blank_line():
+    lines = ["Tags: [[Java]]", "", "2026-07-01 10:30", "Status: #done", "Body."]
+
+    created_at, status, _tag_links, body_start = parse_header(lines)
+
+    assert (created_at, status, body_start) == ("2026-07-01T10:30", "done", 4)
+
+
+def test_parse_header_does_not_resume_the_header_after_body_text():
+    lines = ["Tags: [[Java]]", "", "See [[Classes]].", "Status: #quoted", "2026-07-01 10:30 standup"]
+
+    created_at, status, _tag_links, body_start = parse_header(lines)
+
+    assert (created_at, status, body_start) == ("", "", 1)
 
 
 def test_parse_header_normalizes_eu_date_format():

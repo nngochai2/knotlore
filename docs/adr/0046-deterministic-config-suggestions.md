@@ -18,5 +18,5 @@ A new source started from a blank or default config, which the user then fitted 
 
 ## Consequences
 - Golden tests (`backend/tests/test_suggest.py`, `tests/fixtures/golden/suggest_*.json`) pin the drafts for three synthetic fixtures: a vault shaped like the maintainer's, a vault with type-named folders, frontmatter and keyword phrasing, and the bundled Word sample. A change to a rule shows up as a golden diff to review (`REGEN_SUGGEST_GOLDEN=1`).
-- The suggester reads where a note's NAA header ends itself: the adapter's `parse_header` counts every line after `Tags:` within a note's first 25 lines as header, which would hide a short note's headings and links.
+- The suggester takes where a note's NAA header ends from the adapter's `parse_header`, so both read the same body (#157, ADR-0007 amendment).
 - A sample read in path order can miss a folder that sorts late in a vault over the cap; the notice says so, and the cap can be raised.

@@ -92,9 +92,6 @@ _REL_SYNONYMS: dict[str, str] = {
 
 _EXCLUDED_NAME_RE = re.compile(r"templat|attach|archiv", re.IGNORECASE)
 _TAGS_LINE_RE = re.compile(r"^Tags:", re.IGNORECASE)
-_HEADER_LINE_RE = re.compile(
-    r"^(?:\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}|\d{2}-\d{2}-\d{4}\s+\d{2}:\d{2}|Status:|Tags:)", re.IGNORECASE
-)
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$")
 _LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 _FENCE_RE = re.compile(r"^[ \t]*(?:```|~~~)")
@@ -126,8 +123,7 @@ class _Note:
 def _parse(note: NoteFile) -> _Note:
     parts = tuple(note.path.split("/"))
     frontmatter, lines = split_frontmatter(note.text.splitlines())
-    _created, status, tag_links, _ = parse_header(lines)
-    header_end = _header_end(lines)
+    _created, status, tag_links, header_end = parse_header(lines)
     tags_line = any(_TAGS_LINE_RE.match(line) for line in lines[:header_end])
     header = bool(status) or tags_line or any(key in frontmatter for key in ("status", "tags", "tag"))
     targets = {link.target.lower() for link in tag_links} | {t.lower() for t in frontmatter_tags(frontmatter)}
@@ -141,27 +137,6 @@ def _parse(note: NoteFile) -> _Note:
         status=status,
         body=tuple(lines[header_end:]),
     )
-
-
-def _header_end(lines: Sequence[str]) -> int:
-    """Where the NAA header's lines end: a date, `Status:` and `Tags:` line,
-    and the tag links under `Tags:`. `parse_header` counts every line after
-    `Tags:` within the first 25 as header, which would hide a short note's
-    headings and links from the suggestions."""
-    end = 0
-    in_tags = False
-    for i, line in enumerate(lines[:25]):
-        stripped = line.strip()
-        if _HEADER_LINE_RE.match(stripped):
-            in_tags = bool(_TAGS_LINE_RE.match(stripped))
-            end = i + 1
-        elif in_tags and stripped and (stripped.startswith("[[") or line[:1] in (" ", "\t")):
-            end = i + 1
-        elif not stripped:
-            in_tags = False  # blank lines between header lines are fine
-        else:
-            break  # the first other line starts the body
-    return end
 
 
 def _plural(count: int, word: str) -> str:

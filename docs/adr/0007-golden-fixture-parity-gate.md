@@ -28,3 +28,9 @@ A link whose own line names no keyword may take one from the structure above it.
 
 ## Amendment (2026-12-23, #105, [ADR-0044](0044-per-instance-source-keys.md))
 Parity compares ids produced with an **empty source key**, which keeps NAA's `sha1(relative path)`. An Instance's ids differ from NAA's by design.
+
+## Amendment (2026-12-26, #157): where the header ends
+NAA counts every line after `Tags:`, up to a note's 25th, as header, so the links and keyword headings there never reach the graph. Loom now ends the tags block at the first line that is neither a tag line (`[[…]]`) nor indented, including a blank line. After a `Tags:` line, the first other line with text starts the body, so a date or `Status:` line below it is body too.
+- **The suggester** (ADR-0046) takes the header's end from the same `parse_header`.
+- **Existing graphs:** the hash a re-ingest compares was always of the file's text, so fixing the parser alone would leave affected notes skipped. Their hash is salted, so the next run of an Instance reads them again; other notes are still skipped. Taking over an older graph (ADR-0044) also accepts the unsalted hash, so it doesn't mistake those notes for changed ones.
+- The fixture vault has no `Tags:` line, so its snapshot and the sample seed graph are unchanged.

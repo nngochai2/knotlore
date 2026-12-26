@@ -45,6 +45,10 @@ class SourceDoc:
     content_hash: str
     # What a person calls this document: a source-relative path or a title.
     label: str = ""
+    # The hash an earlier release recorded for this same content, where the
+    # adapter now computes another one. What that release left in the graph is
+    # recognised by it (`source_keys`).
+    former_hash: str = ""
 
 
 @dataclass(frozen=True)
