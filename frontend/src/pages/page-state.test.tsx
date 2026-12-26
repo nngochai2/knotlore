@@ -125,7 +125,7 @@ describe("Graph", () => {
       { id: "n1", name: "Login requirement", type: "Requirement", properties: {} },
       { id: "n2", name: "Login page", type: "Document", properties: {} },
     ],
-    edges: [{ id: "e1", from_id: "n1", to_id: "n2", type: "DESCRIBED_IN", origin: "extracted", properties: {} }],
+    edges: [{ id: "e1", from_id: "n1", to_id: "n2", type: "IMPLEMENTS", origin: "extracted", properties: {} }],
   };
 
   async function leaveWithAView() {
@@ -147,7 +147,7 @@ describe("Graph", () => {
     expect(html).toContain('value="login"');
     expect(html).toContain("900");
     // The selected edge's panel is open.
-    expect(html).toContain("DESCRIBED_IN");
+    expect(html).toContain("implements");
     expect(html).toMatch(/<input[^>]*type="checkbox"(?![^>]*checked)[^>]*>/);
   });
 

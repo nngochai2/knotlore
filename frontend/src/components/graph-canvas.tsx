@@ -7,6 +7,7 @@ import cytoscape from "cytoscape";
 import { graphStyle, onColorSchemeChange, syncEdgeNames, themeColors } from "@/lib/graph-style";
 import {
   bringIntoView,
+  edgeData,
   fitInside,
   placeNewNodes,
   sameViewport,
@@ -120,7 +121,7 @@ export function GraphCanvas({
       }
       for (const edge of view.edges) {
         const { line, color } = edgeStyle(edge);
-        const data = { id: edge.id, source: edge.from_id, target: edge.to_id, label: edge.type };
+        const data = edgeData(edge);
         const existing = cy.getElementById(edge.id);
         const element = existing.empty() ? cy.add({ group: "edges", data }) : existing;
         element.classes(`${line} ${color}`);
