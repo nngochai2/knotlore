@@ -32,6 +32,8 @@ import {
   startFromDefaultRules,
   type PickedDocument,
 } from "@/lib/ingest-config";
+import { startGuided } from "@/lib/rules-page";
+import { entityTypeName } from "@/lib/type-names";
 import { canSuggest, suggestedDraft, type SuggestedDraft } from "@/lib/suggest";
 import { cn, plural } from "@/lib/utils";
 
@@ -79,6 +81,7 @@ export function ConfigStep({
           createConfig: async (body) => {
             const detail = await createConfig(body);
             queryClient.setQueryData(["configs", detail.id], detail);
+            startGuided(detail.id, false);
             return detail;
           },
           selectConfig: onSelect,
@@ -94,8 +97,11 @@ export function ConfigStep({
   const path = sourcePath.trim();
   const suggest = useMutation({
     mutationFn: () => suggestConfig(sourceType, path),
-    onSuccess: (result) =>
-      onSuggested(suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path })),
+    onSuccess: (result) => {
+      const draft = suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path });
+      startGuided(draft.detail.id, true);
+      onSuggested(draft);
+    },
     onError: (error) =>
       toast({
         variant: "destructive",
@@ -250,7 +256,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
               key={type}
               className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink)]"
             >
-              {count} {type}
+              {count} {entityTypeName(type)}
             </li>
           ))}
         </ul>
@@ -280,7 +286,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
               <li key={entity.id} className="flex items-baseline gap-2">
                 <span className="truncate text-[var(--ink)]">{entity.name}</span>
                 <span className="shrink-0 text-[11px] tracking-wide text-[var(--ink-faint)] uppercase">
-                  {entity.type}
+                  {entityTypeName(entity.type)}
                 </span>
               </li>
             ))}

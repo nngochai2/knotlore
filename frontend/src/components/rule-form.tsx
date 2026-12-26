@@ -1,4 +1,4 @@
-/** One rail entry's form, generated from its slice of the config's JSON
+/** One setting's or rule's form, generated from its slice of the config's JSON
  * Schema by react-jsonschema-form (#11, ADR-0042). Errors show inline as
  * the user types; a rule's `id` is read-only (ADR-0005). Only what the user
  * does reaches `onChange`: opening a form leaves the config as it was (#86). */
@@ -7,7 +7,7 @@ import Form from "@rjsf/core";
 import validator from "@rjsf/validator-ajv8";
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 
-import type { ConfigData, RailEntry } from "@/lib/rule-rail";
+import type { ConfigData, FormEntry } from "@/lib/config-settings";
 import { dropEmptyLists, formSchema, improveErrors } from "@/lib/form-schema";
 import { credentialNote, type CredentialVariable } from "@/lib/credentials";
 import "./rule-form.css";
@@ -19,7 +19,7 @@ export function RuleForm({
   credentials,
   savedData,
 }: {
-  entry: RailEntry;
+  entry: FormEntry;
   data: ConfigData;
   onChange: (data: ConfigData) => void;
   /** Which variables the saved config names are set on the server (#144). */
@@ -35,7 +35,7 @@ export function RuleForm({
   useEffect(() => {
     mounted.current = true;
   }, []);
-  // A single setting's field would repeat the panel's own heading (#78). Its
+  // A single setting's field would repeat the editor's own heading (#78). Its
   // label stays for screen readers; a checkbox's is what you click, so stays.
   const repeatedTitle = useMemo(() => {
     const properties = Object.entries((entry.schema.properties ?? {}) as Record<string, { type?: string }>);

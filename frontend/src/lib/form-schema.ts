@@ -9,7 +9,7 @@
 import validator from "@rjsf/validator-ajv8";
 import type { RJSFSchema } from "@rjsf/utils";
 
-import type { ConfigData, ErrorLocation, JsonSchema } from "@/lib/rule-rail";
+import { offerChoices, type ConfigData, type ErrorLocation, type JsonSchema } from "@/lib/config-settings";
 
 export function formSchema(schema: JsonSchema): JsonSchema {
   const { $schema: _draft, ...rest } = schema;
@@ -54,7 +54,8 @@ export function improveErrors<T extends RawError>(schema: JsonSchema, errors: T[
 
 /** Every way `data` fails `schema`, located for `entryKeysWithErrors`. */
 export function configErrors(schema: JsonSchema, data: ConfigData): ConfigError[] {
-  const { errors } = validator.rawValidation(formSchema(schema) as RJSFSchema, data);
+  // With the types the editors offer, which saving checks too.
+  const { errors } = validator.rawValidation(offerChoices(formSchema(schema)) as RJSFSchema, data);
   return improveErrors(schema, errors ?? []).map((error) => {
     const missing = error.keyword === "required" ? (error.params as { missingProperty?: string }).missingProperty : undefined;
     return {

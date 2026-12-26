@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { GraphSelection } from "@/components/preview-graph-canvas";
 import { endpointName, type PreviewResult } from "@/lib/preview-graph";
+import { entityTypeName, relationshipTypeName } from "@/lib/type-names";
 import { cn, plural } from "@/lib/utils";
 
 export function InspectPanel({ selection, onClose }: { selection: NonNullable<GraphSelection>; onClose: () => void }) {
@@ -14,7 +15,7 @@ export function InspectPanel({ selection, onClose }: { selection: NonNullable<Gr
       ? selection.node.entity
         ? [
             ["Name", selection.node.entity.name],
-            ["Entity type", selection.node.entity.type],
+            ["Entity type", entityTypeName(selection.node.entity.type)],
             ["Origin", selection.node.entity.origin],
             ["Rule", selection.node.entity.rule_id ?? "—"],
             ["Id", selection.node.entity.id],
@@ -26,7 +27,7 @@ export function InspectPanel({ selection, onClose }: { selection: NonNullable<Gr
             ["", "Not in this sample's output: another document's entity."],
           ]
       : [
-          ["Relationship", selection.edge.relationship.type],
+          ["Relationship", relationshipTypeName(selection.edge.relationship.type)],
           ["Origin", selection.edge.relationship.origin],
           ["Rule", selection.edge.relationship.rule_id ?? "—"],
           ["From", endpointName(selection.edge.source, selection.edge.relationship.from_name)],
@@ -108,7 +109,7 @@ export function TableDrawer({
               {preview.entities.map((e) => (
                 <tr key={e.id} className="border-t border-[var(--border)]">
                   <td className="py-1 pr-3">{e.name}</td>
-                  <td className="py-1 pr-3">{e.type}</td>
+                  <td className="py-1 pr-3">{entityTypeName(e.type)}</td>
                   <td className="py-1 pr-3">{e.origin}</td>
                   <td className="py-1 font-mono whitespace-nowrap">{e.rule_id ?? "—"}</td>
                 </tr>
@@ -130,7 +131,7 @@ export function TableDrawer({
                 {preview.relationships.map((r, i) => (
                   <tr key={i} className="border-t border-[var(--border)]">
                     <td className="py-1 pr-3">{endpointName(r.from_id, r.from_name)}</td>
-                    <td className="py-1 pr-3">{r.type}</td>
+                    <td className="py-1 pr-3">{relationshipTypeName(r.type)}</td>
                     <td className="py-1 pr-3">{endpointName(r.to_id, r.to_name)}</td>
                     <td className="py-1 pr-3">{r.origin}</td>
                     <td className="py-1 font-mono whitespace-nowrap">{r.rule_id ?? "—"}</td>

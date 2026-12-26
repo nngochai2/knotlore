@@ -2,16 +2,20 @@
  * draft is based on, the uncertain suggestions the user can tick into it,
  * and what in the folder matches no type or isn't included. */
 import type { ConfigData, Finding, Suggestion } from "@/api/configs";
+import { plainValues, type JsonSchema } from "@/lib/config-settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import { addSuggestion, evidenceParts, groupFindings, hasSuggestion, removeSuggestion } from "@/lib/suggest";
 
 export function SuggestionsList({
+  schema,
   suggestions,
   unmapped,
   notice,
   draft,
   onChange,
 }: {
+  /** The draft's schema, which names its types plainly. */
+  schema: JsonSchema;
   suggestions: Suggestion[];
   unmapped: Finding[];
   notice: string | null;
@@ -21,6 +25,7 @@ export function SuggestionsList({
   const applied = suggestions.filter((s) => s.applied);
   const uncertain = suggestions.filter((s) => !s.applied);
   const groups = groupFindings(unmapped);
+  const plain = plainValues(schema);
 
   return (
     <aside
@@ -49,8 +54,8 @@ export function SuggestionsList({
                   onCheckedChange={(value) => onChange(value === true ? addSuggestion(draft, s) : removeSuggestion(draft, s))}
                 />
                 <label htmlFor={id} className="min-w-0 cursor-pointer">
-                  <span className="block text-[var(--ink)]">{s.label}</span>
-                  <Evidence text={s.evidence} />
+                  <span className="block text-[var(--ink)]">{plain(s.label)}</span>
+                  <Evidence text={plain(s.evidence)} />
                 </label>
               </li>
             );
@@ -64,8 +69,8 @@ export function SuggestionsList({
         ) : (
           applied.map((s) => (
             <li key={s.id}>
-              <span className="block text-[var(--ink)]">{s.label}</span>
-              <Evidence text={s.evidence} />
+              <span className="block text-[var(--ink)]">{plain(s.label)}</span>
+              <Evidence text={plain(s.evidence)} />
             </li>
           ))
         )}
@@ -75,7 +80,7 @@ export function SuggestionsList({
         <Section key={group.title} title={group.title}>
           {group.findings.map((f) => (
             <li key={`${f.subject}|${f.evidence}`}>
-              <Evidence text={f.evidence} className="text-[var(--ink-muted)]" />
+              <Evidence text={plain(f.evidence)} className="text-[var(--ink-muted)]" />
             </li>
           ))}
         </Section>

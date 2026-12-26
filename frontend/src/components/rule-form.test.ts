@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { RuleForm } from "@/components/rule-form";
-import { railEntries, type ConfigData, type JsonSchema } from "@/lib/rule-rail";
+import { settingEntry, settingsOf, type ConfigData, type JsonSchema } from "@/lib/config-settings";
 
 /** The settings of the Azure DevOps config schema that have something to
  * fill in unasked: a default, or a list with a minimum length (#86). */
@@ -20,7 +20,7 @@ const schema: JsonSchema = {
 /** Opens one setting's form on a config that doesn't set it, as the Rules
  * page does: `renderToString` mounts nothing, so this is the first render. */
 function open(setting: string, config: ConfigData = {}) {
-  const entry = railEntries("azure_devops", config, schema).find((e) => e.key === setting)!;
+  const entry = settingEntry(settingsOf(schema).find((s) => s.key === setting)!);
   const onChange = vi.fn();
   const html = renderToString(createElement(RuleForm, { entry, data: config, onChange }));
   return { html, onChange };
