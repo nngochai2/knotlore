@@ -4,6 +4,7 @@ config list says how many rules each config has."""
 
 from __future__ import annotations
 
+import re
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
@@ -75,3 +76,23 @@ def test_rule_count_of_an_empty_config() -> None:
     assert rule_count("obsidian", {}) == 0
     assert rule_count("azure_devops", {}) == 0
     assert rule_count("unknown", {"anything": 1}) == 0
+
+
+def _read_id(pattern: str, fmt: str, text: str, search: bool = False) -> str | None:
+    """What a template's requirement ID rule makes of `text`, or None."""
+    match = (re.search if search else re.match)(pattern, text, re.IGNORECASE)
+    return fmt.format(int(match.group(1))) if match else None
+
+
+def test_the_default_docx_rules_read_one_requirement_prefix_only() -> None:
+    docx = CONFIG_TEMPLATES["docx"]
+    assert _read_id(docx["id_pattern"], docx["id_format"], "REQ05") == "REQ05"
+    assert _read_id(docx["id_pattern"], docx["id_format"], "REQ 7") == "REQ07"
+    # BR05 isn't REQ05: reading both as REQ05 would merge two requirements.
+    assert _read_id(docx["id_pattern"], docx["id_format"], "BR05") is None
+
+
+def test_the_default_azure_devops_rules_read_one_requirement_prefix_only() -> None:
+    rule = CONFIG_TEMPLATES["azure_devops"]["requirement_id"]
+    assert _read_id(rule["pattern"], rule["format"], "Implements REQ-5 today", search=True) == "REQ05"
+    assert _read_id(rule["pattern"], rule["format"], "Implements BR-5 today", search=True) is None

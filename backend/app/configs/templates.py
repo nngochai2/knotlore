@@ -14,7 +14,8 @@ from typing import Any
 _DOCX: dict[str, Any] = {
     "name": "Default spec rules",
     "node_label": "REQUIREMENT",
-    "id_pattern": r"^(?:BR|REQ)[-\s]*(\d+)$",
+    # One prefix: two prefixes formatted alike would merge BR05 and REQ05.
+    "id_pattern": r"^REQ[-\s]*(\d+)$",
     "id_flags": "IGNORECASE",
     "id_format": "REQ{:02d}",
     "title_from": "first_line",
@@ -58,7 +59,7 @@ _OBSIDIAN: dict[str, Any] = {
 
 _AZURE_DEVOPS: dict[str, Any] = {
     "name": "Default Azure DevOps rules",
-    "requirement_id": {"pattern": r"\b(?:BR|REQ)[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "REQ{:02d}"},
+    "requirement_id": {"pattern": r"\bREQ[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "REQ{:02d}"},
     "code_roots": [{"name": "main", "prefixes": ["$/Project/Main/"]}],
 }
 
