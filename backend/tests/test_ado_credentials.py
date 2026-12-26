@@ -19,7 +19,8 @@ from app.pipeline.sources.azure_devops.config import (
     azure_devops_config_from_dict,
     validate_azure_devops_config,
 )
-from test_api_preview import FIXTURES_DIR, _client
+from fakes_jobs import RecordingSink
+from test_api_preview import FIXTURES_DIR, _client, _poll_until_terminal
 
 BASE: dict[str, Any] = {
     "name": "Sample project",
@@ -243,3 +244,52 @@ def test_the_credentials_error_survives_json_encoding(monkeypatch: pytest.Monkey
         _live(401, pat_env="MY_PAT").discover(LIVE)
 
     assert json.dumps(str(caught.value))
+
+
+# ── fixture samples need no credentials (#160) ───────────────────────────
+
+
+@pytest.mark.parametrize("auth", [PASSWORD_AUTH, {"pat_env": "ADO_PAT"}])
+def test_fixture_samples_list_and_preview_without_reading_the_credential_variables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth: dict[str, str]
+) -> None:
+    for name in auth.values():
+        monkeypatch.delenv(name, raising=False)
+    read: list[str] = []
+    monkeypatch.setattr(
+        "app.pipeline.sources.azure_devops.client.env_is_set", lambda name: read.append(name) or False
+    )
+    _write_config(tmp_path, auth)
+
+    with _client(str(tmp_path)) as client:
+        samples = client.get("/api/configs/ado/samples")
+        preview = client.post("/api/configs/ado/preview", data={"fixture_id": "100"})
+
+    assert samples.status_code == 200, samples.text
+    assert samples.json()["fixtures"] == ["100", "101", "102"]
+    assert preview.status_code == 200, preview.text
+    assert read == []
+
+
+def test_a_job_against_a_live_server_fails_naming_the_unset_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ADO_USERNAME", raising=False)
+    monkeypatch.setenv("ADO_PASSWORD", "hunter2-secret")
+    _write_config(tmp_path, PASSWORD_AUTH)
+
+    with _client(str(tmp_path), sinks={"neo4j": RecordingSink}) as client:
+        instance = client.post(
+            "/api/instances",
+            json={
+                "source_type": "azure_devops",
+                "source_path": "https://tfs.example.test/Org/Project",
+                "sinks": ["neo4j"],
+            },
+        ).json()
+        created = client.post("/api/jobs", json={"instance_id": instance["instance_id"], "config_id": "ado"})
+        job = _poll_until_terminal(client, created.json()["job_id"])
+
+    assert job["status"] == "failed"
+    assert job["error"] == "environment variable ADO_USERNAME is not set"
+    assert "hunter2-secret" not in json.dumps(job)
