@@ -83,7 +83,9 @@ describe("Ingest step 3", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Vault rules/);
     expect(html).toContain("Edit rules");
     expect(html).toContain("Across 2 documents in your folder");
-    expect(html).toContain("7 TASK");
+    expect(html).toContain("7 Task");
+    expect(html).toContain("2 Tag");
+    expect(html.replace(/<[^>]*>/g, "  ")).not.toMatch(/\b(TASK|TAG)\b/);
     expect(html).toContain("Fix Login Bug");
   });
 

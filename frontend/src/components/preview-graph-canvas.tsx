@@ -9,6 +9,7 @@ import cytoscape from "cytoscape";
 import { graphStyle, onColorSchemeChange, syncEdgeNames, themeColors } from "@/lib/graph-style";
 import { edgeStyle, type PreviewEdge, type PreviewGraph, type PreviewNode } from "@/lib/preview-graph";
 import { fitPreview, layoutPreview } from "@/lib/preview-layout";
+import { relationshipTypeName } from "@/lib/type-names";
 
 export type GraphSelection = { kind: "node"; node: PreviewNode } | { kind: "edge"; edge: PreviewEdge } | null;
 
@@ -68,7 +69,7 @@ export function PreviewGraphCanvas({
           const style = edgeStyle(e.relationship);
           return {
             group: "edges" as const,
-            data: { id: e.id, source: e.source, target: e.target, label: e.relationship.type },
+            data: { id: e.id, source: e.source, target: e.target, label: relationshipTypeName(e.relationship.type) },
             classes: `${style.line} ${style.color}`,
           };
         }),

@@ -33,6 +33,7 @@ import {
   type PickedDocument,
 } from "@/lib/ingest-config";
 import { startGuided } from "@/lib/rules-page";
+import { entityTypeName } from "@/lib/type-names";
 import { canSuggest, suggestedDraft, type SuggestedDraft } from "@/lib/suggest";
 import { cn, plural } from "@/lib/utils";
 
@@ -255,7 +256,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
               key={type}
               className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink)]"
             >
-              {count} {type}
+              {count} {entityTypeName(type)}
             </li>
           ))}
         </ul>
@@ -285,7 +286,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
               <li key={entity.id} className="flex items-baseline gap-2">
                 <span className="truncate text-[var(--ink)]">{entity.name}</span>
                 <span className="shrink-0 text-[11px] tracking-wide text-[var(--ink-faint)] uppercase">
-                  {entity.type}
+                  {entityTypeName(entity.type)}
                 </span>
               </li>
             ))}
