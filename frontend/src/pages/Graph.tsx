@@ -5,8 +5,9 @@
  * retype or delete relationships. Nodes are never created or edited.
  *
  * The canvas fills the page under the nav, with everything else over it.
- * The view, selection, search and toggles are page state (#141, ADR-0045):
- * moving to another tab and back restores them, and a reload starts over. */
+ * The view, selection, search, toggles and layout are page state (#141,
+ * ADR-0045): moving to another tab and back restores them, and a reload starts
+ * over. On the way back the view's data is read again (#164). */
 import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 
@@ -15,9 +16,11 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { GraphCanvas } from "@/components/graph-canvas";
 import { EdgePanel, Legend, SearchCard, SelectionBar } from "@/components/graph-panels";
 import { Button } from "@/components/ui/button";
-import { usePageState } from "@/hooks/use-page-state";
+import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
+import type { Layout } from "@/lib/graph-draw";
 import { createGraphLoader } from "@/lib/graph-load";
+import { refreshView, reselect } from "@/lib/graph-refresh";
 import { pageState } from "@/lib/page-state";
 import {
   edgeSentence,
@@ -49,6 +52,10 @@ export function Graph() {
   // the view it will come back to.
   const [canvasKey, setCanvasKey] = usePageState("graph.canvasKey", 0);
   const currentKey = () => pageState.get<number>("graph.canvasKey");
+  // What the view was made from, so it can be read again (#164).
+  const [, setCenter] = usePageState<string | null>("graph.center", null);
+  const [, setExpanded] = usePageState<string[]>("graph.expanded", []);
+  const layout = usePageRef<Layout | null>("graph.layout", null);
 
   const clearSelection = () => {
     setSelectedNodes([]);
@@ -67,6 +74,8 @@ export function Graph() {
       fetchSubgraph: getSubgraph,
       onLoaded: (loaded) => {
         setCanvasKey((key) => key + 1);
+        setCenter(loaded.nodeId);
+        setExpanded([]);
         setView({ nodes: loaded.nodes, edges: loaded.relationships });
         setTruncated(loaded.truncated);
         setOverview(loaded.total === null ? null : { shown: loaded.nodes.length, total: loaded.total });
@@ -76,18 +85,57 @@ export function Graph() {
   );
   const load = useMutation(loader.options);
   const open = (nodeId: string | null) => load.mutate(loader.request(nodeId));
+  // Coming back to a view reads its data again. The answer is dropped if
+  // another view was opened meanwhile, and asked for again if the user changed
+  // this one: it may predate the change.
+  const refresh = useMutation({
+    mutationFn: async (started: { view: GraphView; key: number }) =>
+      refreshView(
+        started.view,
+        { center: pageState.get("graph.center")!, expanded: pageState.get("graph.expanded")! },
+        { fetchOverview: getOverview, fetchSubgraph: getSubgraph },
+      ),
+    onSuccess: (refreshed, started) => {
+      if (started.key !== currentKey()) return;
+      const current = pageState.get<GraphView>("graph.view")!;
+      if (current !== started.view) {
+        refresh.mutate({ view: current, key: started.key });
+        return;
+      }
+      if (!refreshed) {
+        open(null);
+        return;
+      }
+      setView(refreshed.view);
+      setTruncated(refreshed.truncated);
+      setOverview(refreshed.overview);
+      setExpanded(refreshed.expanded);
+      const selection = reselect(
+        { nodes: pageState.get("graph.selectedNodes")!, edge: pageState.get("graph.selectedEdge")! },
+        started.view,
+        refreshed.view,
+      );
+      // The same array if nothing went, so the selection bar keeps its place.
+      setSelectedNodes((nodes) => (selection.nodes.length === nodes.length ? nodes : selection.nodes));
+      setSelectedEdge(selection.edge);
+    },
+    onError: failed("Couldn't refresh the view"),
+  });
+
   // The page opens on the overview, unless the user is coming back to a view.
-  const opened = useRef(view !== null);
+  const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    open(null);
+    if (view) refresh.mutate({ view, key: canvasKey });
+    else open(null);
   });
 
   const expand = useMutation({
     mutationFn: ({ nodeId }: { nodeId: string; key: number }) => getSubgraph(nodeId),
-    onSuccess: (subgraph, { key }) => {
+    onSuccess: (subgraph, { nodeId, key }) => {
       if (key !== currentKey()) return;
+      setExpanded((ids) => (ids.includes(nodeId) ? ids : [...ids, nodeId]));
       setView((current) => current && mergeSubgraph(current, subgraph));
       setTruncated((current) => current || subgraph.truncated);
     },
@@ -143,6 +191,8 @@ export function Graph() {
       {view && (
         <GraphCanvas
           key={canvasKey}
+          layoutKey={canvasKey}
+          layout={layout}
           view={view}
           selectedNodes={selectedNodes}
           selectedEdge={selectedEdge}
