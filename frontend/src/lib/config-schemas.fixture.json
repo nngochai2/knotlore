@@ -443,7 +443,7 @@
         },
         "type_signals": {
           "title": "Words that hint a note's type",
-          "description": "A note that uses these words gets this type, if its folder doesn't set one.",
+          "description": "A note with these words gets this type, unless its folder sets one. Name types like TASK.",
           "type": "object",
           "additionalProperties": {
             "type": "array",
@@ -663,10 +663,11 @@
         },
         "auth": {
           "title": "Sign-in",
-          "description": "The names of the server settings that hold your credentials. The values go in backend.env, never here.",
+          "description": "The names of the server settings that hold your credentials. The values go in the backend's .env, never here.",
           "x-essential": true,
           "x-question": "How should Knotlore sign in?",
           "x-example": "ADO_USERNAME and ADO_PASSWORD",
+          "x-kind": "sign-in",
           "x-default-text": "nothing, so only recorded sample data can be read",
           "oneOf": [
             {

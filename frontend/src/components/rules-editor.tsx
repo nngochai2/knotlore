@@ -67,7 +67,7 @@ import {
   type Step,
 } from "@/lib/config-settings";
 import { sampleFileExtension, sourceLabel } from "@/lib/registry";
-import { editorScope, leavingLosesEdits } from "@/lib/rules-page";
+import { editorScope, leavingLosesEdits, stepKey } from "@/lib/rules-page";
 import { cn, plural } from "@/lib/utils";
 
 const UPLOAD = "__upload__";
@@ -112,7 +112,7 @@ export function RulesEditor({
   const [draft, setDraft] = useState<ConfigData>(saved.data);
   // Page state, per config (#141). The draft above isn't: see the header.
   const scope = editorScope(saved.id, isNew);
-  const [step, setStep] = usePageState<Step>(`${scope}.step`, initialStep(isNew));
+  const [step, setStep] = usePageState<Step>(stepKey(scope), initialStep(isNew));
   const [openKey, setOpenKey] = usePageState<string | null>(`${scope}.openKey`, null);
   const [sample, setSample] = usePageState<Sample | null>(`${scope}.sample`, null);
   const [selection, setSelection] = useState<GraphSelection>(null);
@@ -369,7 +369,8 @@ export function RulesEditor({
           )}
           <Button
             size="sm"
-            disabled={!dirty || errors.length > 0 || saveMutation.isPending}
+            // Saving is from the summary, where the whole config can be read.
+            disabled={asking !== null || !dirty || errors.length > 0 || saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
           >
             {saveMutation.isPending ? "Saving…" : "Save"}

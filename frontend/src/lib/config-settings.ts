@@ -13,7 +13,7 @@
 import { readPattern } from "@/lib/pattern-reading";
 import { newRuleId, RULE_LISTS, type RuleList } from "@/lib/rule-ids";
 
-export { RULE_LISTS, type RuleList };
+export { type RuleList };
 
 export type JsonSchema = {
   type?: string;
@@ -171,10 +171,12 @@ export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
   if (Array.isArray(value)) {
     return (value as ConfigData[]).map((item) => {
       const pattern = text(item.pattern);
+      const key = typeof item.id === "string" ? ruleKey(setting.key, item.id) : setting.key;
+      if (pattern === "") return { key, text: "New rule, not filled in yet" };
       const values = Object.fromEntries(Object.entries(item).map(([k, v]) => [k, plain(v)]));
       if (pattern !== undefined) values.pattern = readPattern(pattern) ?? pattern;
       return {
-        key: typeof item.id === "string" ? ruleKey(setting.key, item.id) : setting.key,
+        key,
         text: fill(line, values),
         ...(pattern ? { pattern } : {}),
       };
@@ -182,23 +184,25 @@ export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
   }
   return Object.entries(value).map(([key, v]) => ({
     key: setting.key,
-    text: fill(line, { key, value: Array.isArray(v) ? v.join(", ") : words(String(v)) }).replace(
-      // The key is a type where the value is its list of words.
-      key,
-      Array.isArray(v) ? words(key) : key,
-    ),
+    // Where the value is a list of words, the key is the type they hint.
+    text: fill(line, Array.isArray(v) ? { key: words(key), value: v.join(", ") } : { key, value: words(String(v)) }),
   }));
 }
 
 /** An object's fields, labelled with their titles. */
 function objectText(schema: JsonSchema, value: ConfigData): string {
+  // Values the schema takes from a list of types are worded.
+  const isType = (property?: JsonSchema) => Boolean(property?.["x-choices"] ?? property?.items?.enum);
   return Object.entries(value)
     .map(([key, v]) => {
       const property = schema.properties?.[key];
+      const worded = isType(property) || isType(schema.additionalProperties as JsonSchema | undefined);
       const inner =
         v !== null && typeof v === "object" && !Array.isArray(v)
           ? objectText(property ?? {}, v as ConfigData)
-          : plain(v);
+          : worded
+            ? plain(Array.isArray(v) ? v.map((item) => words(String(item))) : words(String(v)))
+            : plain(v);
       return `${text(property?.title) ?? key}: ${inner}`;
     })
     .join(" · ");
@@ -207,6 +211,8 @@ function objectText(schema: JsonSchema, value: ConfigData): string {
 /** A setting's value as short readable text; `text` is null when unset. */
 export function shownValue(setting: Setting, data: ConfigData): { text: string | null; pattern?: string } {
   const value = valueAt(data, setting.path);
+  // An emptied list with a default isn't the default: it is nothing at all.
+  if (Array.isArray(value) && value.length === 0 && setting.schema.default !== undefined) return { text: "none" };
   if (!isSet(value)) return { text: null };
   const kind = setting.schema["x-kind"];
   if (kind === "pattern") return { text: readPattern(String(value)) ?? String(value), pattern: String(value) };
@@ -216,8 +222,8 @@ export function shownValue(setting: Setting, data: ConfigData): { text: string |
     const mb = bytes / (1024 * 1024);
     return { text: mb >= 1 ? `${Number(mb.toFixed(1))} MB` : `${bytes} bytes` };
   }
-  if (setting.schema.oneOf) {
-    // Sign-in: the variables it names, not the method.
+  if (kind === "sign-in") {
+    // The variables it names, not the method.
     const { scheme: _scheme, ...names } = value as ConfigData;
     return { text: Object.values(names).join(" and ") };
   }
@@ -236,7 +242,7 @@ function editorSchema(property: JsonSchema): JsonSchema {
   return offerChoices(rest) as JsonSchema;
 }
 
-function offerChoices(node: unknown): unknown {
+export function offerChoices(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(offerChoices);
   if (node === null || typeof node !== "object") return node;
   const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === "enum" ? v : offerChoices(v)]));

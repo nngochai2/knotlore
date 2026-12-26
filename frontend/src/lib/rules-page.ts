@@ -6,10 +6,15 @@ export function editorScope(configId: string, isNew: boolean): string {
   return isNew ? `rules:new:${configId}` : `rules:${configId}`;
 }
 
+/** Where an editor keeps which guided question it is on. */
+export function stepKey(scope: string): string {
+  return `${scope}.step`;
+}
+
 /** Makes the config's editor open on the first guided question (#155): for a
  * config just made from the default rules, or just suggested. */
 export function startGuided(configId: string, isNew: boolean, store: PageStateStore = pageState): void {
-  store.set(`${editorScope(configId, isNew)}.step`, 0);
+  store.set(stepKey(editorScope(configId, isNew)), 0);
 }
 
 /** What the Rules page shows before its editor (#75). The configs list is

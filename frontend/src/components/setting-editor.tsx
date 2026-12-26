@@ -23,8 +23,9 @@ export function SettingEditor({
   setting?: Setting;
 }) {
   const value = entry.read(form.data);
+  const leaf = setting?.path.at(-1) ?? "pattern";
   const isPattern = setting ? setting.schema["x-kind"] === "pattern" : entry.rule !== null;
-  const pattern = isPattern ? value[setting ? setting.path[setting.path.length - 1]! : "pattern"] : undefined;
+  const pattern = isPattern ? value[leaf] : undefined;
   const reading = typeof pattern === "string" ? readPattern(pattern) : null;
 
   return (
@@ -37,7 +38,7 @@ export function SettingEditor({
         </p>
       )}
       {setting?.example && <p className="text-xs text-[var(--ink-faint)]">For example: {setting.example}</p>}
-      {setting?.defaultText && entry.read(form.data)[setting.path[setting.path.length - 1]!] === undefined && (
+      {setting?.defaultText && value[leaf] === undefined && (
         <p className="mt-1 text-xs text-[var(--ink-faint)]">Using the default: {setting.defaultText}</p>
       )}
     </div>

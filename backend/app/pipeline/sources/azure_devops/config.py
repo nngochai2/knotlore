@@ -127,11 +127,12 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
             "title": "Sign-in",
             "description": (
                 "The names of the server settings that hold your credentials. "
-                "The values go in backend.env, never here."
+                "The values go in the backend's .env, never here."
             ),
             "x-essential": True,
             "x-question": "How should Knotlore sign in?",
             "x-example": "ADO_USERNAME and ADO_PASSWORD",
+            "x-kind": "sign-in",
             "x-default-text": "nothing, so only recorded sample data can be read",
             "oneOf": [
                 {
@@ -164,7 +165,8 @@ AZURE_DEVOPS_CONFIG_SCHEMA: dict[str, Any] = {
                             "Name of the environment variable that holds the password (e.g. ADO_PASSWORD). "
                             "Put the password itself in the backend's .env, not here.",
                         ),
-                        "scheme": {"title": "Sign-in method",
+                        "scheme": {
+                            "title": "Sign-in method",
                             "description": "NTLM for a Windows account, or basic.",
                             "enum": ["ntlm", "basic"],
                             "default": "ntlm",

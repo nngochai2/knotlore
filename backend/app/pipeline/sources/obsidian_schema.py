@@ -117,7 +117,7 @@ OBSIDIAN_CONFIG_SCHEMA: dict[str, Any] = {
         },
         "type_signals": {
             "title": "Words that hint a note's type",
-            "description": "A note that uses these words gets this type, if its folder doesn't set one.",
+            "description": "A note with these words gets this type, unless its folder sets one. Name types like TASK.",
             "type": "object",
             "additionalProperties": {
                 "type": "array",

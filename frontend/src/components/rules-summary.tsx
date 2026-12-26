@@ -58,7 +58,8 @@ export function RulesSummary({
                   key={j}
                   settingKey={part.key}
                   title={part.title}
-                  {...chips}
+                  openKey={chips.openKey}
+                  onOpen={chips.onOpen}
                   hasError={chips.errorKeys.has(part.key)}
                 >
                   {shownValue(part, data).text ?? part.defaultText ?? "not set"}
@@ -98,7 +99,7 @@ function RestSetting({
       <span className="mr-1.5 text-[var(--ink-muted)]">{setting.title}:</span>
       {lines.length === 0 && (
         <>
-          <Chip settingKey={setting.key} title={setting.title} {...chips} hasError={chips.errorKeys.has(setting.key)}>
+          <Chip settingKey={setting.key} title={setting.title} openKey={chips.openKey} onOpen={chips.onOpen} hasError={chips.errorKeys.has(setting.key)}>
             {value.text ?? "Using the default"}
           </Chip>
           {value.text === null && setting.defaultText && (
@@ -114,7 +115,8 @@ function RestSetting({
                 settingKey={line.key}
                 title={setting.title}
                 raw={line.pattern}
-                {...chips}
+                openKey={chips.openKey}
+                onOpen={chips.onOpen}
                 hasError={chips.errorKeys.has(line.key)}
               >
                 {line.text}
@@ -145,13 +147,12 @@ function Chip({
   openKey,
   onOpen,
   children,
-}: Omit<Chips, "errorKeys"> & {
+}: Pick<Chips, "openKey" | "onOpen"> & {
   settingKey: string;
   title: string;
   /** A rule's pattern as written, on hover. */
   raw?: string;
   hasError: boolean;
-  errorKeys?: Set<string>;
   children: React.ReactNode;
 }) {
   return (

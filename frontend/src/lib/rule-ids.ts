@@ -5,8 +5,8 @@
  * later can't make the id look stale. */
 
 export const RULE_LISTS = [
-  { list: "category_signals", group: "Category signals", prefix: "cs" },
-  { list: "named_extractions", group: "Named extractions", prefix: "ne" },
+  { list: "category_signals", prefix: "cs" },
+  { list: "named_extractions", prefix: "ne" },
 ] as const;
 
 export type RuleList = (typeof RULE_LISTS)[number]["list"];

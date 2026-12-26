@@ -127,9 +127,33 @@ describe("the summary", () => {
     const lines = (key: string) => valueLines(setting(obsidian.schema, key), obsidian.template).map((l) => l.text);
     expect(lines("rel_keywords")[0]).toBe("“depends on [[…]]” → depends on");
     expect(lines("type_signals")[0]).toBe("bug, fix, ticket, todo → Task");
+    const data = { type_signals: { NOTE: ["NOTE"] } };
+    expect(valueLines(setting(obsidian.schema, "type_signals"), data)[0]!.text).toBe("NOTE → Note");
     expect(valueLines(setting(obsidian.schema, "subfolder_type_map"), { subfolder_type_map: { adr: "DECISION" } })[0]!.text).toBe(
       "adr/ → Decision",
     );
+  });
+});
+
+describe("values that could mislead", () => {
+  it("says an emptied list is none, not the default: no attachment is read then", () => {
+    expect(shownValue(setting(azure.schema, "diff_globs"), { diff_globs: [] }).text).toBe("none");
+  });
+
+  it("words the types inside a group", () => {
+    const data = { frontmatter: { type_key: "kind", type_map: { adr: "DECISION" } } };
+    expect(shownValue(setting(obsidian.schema, "frontmatter"), data).text).toContain("adr: Decision");
+  });
+
+  it("says a rule just added is still to be filled in", () => {
+    const { data } = addRule(docx.template, "category_signals", () => 0);
+    expect(valueLines(setting(docx.schema, "category_signals"), data).at(-1)!.text).toBe("New rule, not filled in yet");
+  });
+
+  it("marks a type that isn't one, as saving would refuse it", () => {
+    const data = { ...obsidian.template, type_signals: { Taks: ["bug"] } };
+    const errors = configErrors(obsidian.schema, data);
+    expect([...settingKeysWithErrors(obsidian.schema, data, errors)]).toEqual(["type_signals"]);
   });
 });
 
