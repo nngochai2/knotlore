@@ -49,6 +49,7 @@ _FENCE_RE = re.compile(r"^[ \t]*(?:```|~~~)")
 _THEMATIC_BREAK_RE = re.compile(r"^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 _LINK_OR_EMBED_RE = re.compile(r"!?\[\[[^\]]*\]\]")
 _TAB_COLUMNS = 4
+_HEADER_SCAN_LINES = 25
 
 
 @dataclass(frozen=True)
@@ -363,13 +364,19 @@ def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
     """Parse custom Obsidian header (non-YAML).
 
     Returns (created_at, status, tag_links, body_start_line_index).
+
+    Header lines are a date, `Status:`, `Tags:` and the tag links under it:
+    lines starting `[[` or indented. The first other line closes that block,
+    and once there has been a `Tags:` line, the first other line with text
+    starts the body for good (#157, ADR-0007 amendment).
     """
     created_at = ""
     status = ""
     tag_links: list[_WikiLink] = []
     in_tags_block = False
+    seen_tags = False
     last_i = -1  # index of the last recognised header line; -1 = none found
-    for i, line in enumerate(lines[:25]):
+    for i, line in enumerate(lines[:_HEADER_SCAN_LINES]):
         stripped = line.strip()
         if not created_at:
             m = _DATE_LINE_RE.match(stripped)
@@ -392,7 +399,7 @@ def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
                 continue
         m = _TAGS_START_RE.match(line)
         if m:
-            in_tags_block = True
+            in_tags_block = seen_tags = True
             last_i = i
             inline = m.group(1).strip()
             if inline:
@@ -401,11 +408,24 @@ def parse_header(lines: list[str]) -> tuple[str, str, list[_WikiLink], int]:
         if in_tags_block:
             if stripped.startswith("[[") or (line.startswith((" ", "\t")) and stripped):
                 tag_links.extend(extract_wikilinks_from_text(stripped, {}, is_tag_section=True))
-            last_i = i
-            continue
-        else:
+                last_i = i
+                continue
             in_tags_block = False
+        if seen_tags and stripped:
+            break
     return created_at, status, tag_links, last_i + 1
+
+
+def _content_hash(raw: str) -> str:
+    """What a re-ingest compares to decide whether to skip a note.
+
+    Before #157 a `Tags:` line made every scanned line header. Those notes'
+    text is unchanged, so their hash is salted to have them read again."""
+    _frontmatter, lines = split_frontmatter(raw.splitlines())
+    scanned = lines[:_HEADER_SCAN_LINES]
+    if any(map(_TAGS_START_RE.match, scanned)) and parse_header(lines)[3] < len(scanned):
+        raw += "\0header-157"
+    return hashlib.md5(raw.encode()).hexdigest()
 
 
 def classify_note(
@@ -550,7 +570,7 @@ class ObsidianSourceAdapter:
                 content_hash = hashlib.md5(f.stem.encode()).hexdigest()
             else:
                 raw = f.read_text(encoding="utf-8", errors="replace")
-                content_hash = hashlib.md5(raw.encode()).hexdigest()
+                content_hash = _content_hash(raw)
 
             docs.append(
                 SourceDoc(

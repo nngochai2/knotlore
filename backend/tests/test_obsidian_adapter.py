@@ -1,3 +1,9 @@
+import hashlib
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
 from app.pipeline.sources.obsidian import ObsidianSourceAdapter, ObsidianSourceConfig
 
 CONFIG = ObsidianSourceConfig(
@@ -173,3 +179,52 @@ def test_discovered_notes_are_labelled_with_their_vault_relative_path(tmp_path):
     [found] = ObsidianSourceAdapter(CONFIG).discover(str(vault))
 
     assert found.label == "Project/Architecture/API Gateway.md"
+
+
+# The note from #157: everything after `Tags:` used to be read as header.
+SHORT_NOTE = (
+    "Status: #Started\nTags: [[Java]]\n\n# OOP\nInheritance lets [[Classes]] extend others.\n\n"
+    "## References\n- [[Effective Java]]\n"
+)
+
+
+def test_links_below_a_tags_line_reach_the_graph(tmp_path):
+    vault = tmp_path / "vault"
+    _write(vault, "Project/Inheritance.md", SHORT_NOTE)
+    _write(vault, "Project/Classes.md", "")
+    _write(vault, "Project/Effective Java.md", "")
+    _write(vault, "Tags/Java.md", "")
+    config = replace(CONFIG, rel_keywords={"references": "REFERENCES"})
+    adapter = ObsidianSourceAdapter(config)
+    docs = adapter.discover(str(vault))
+    ids = {Path(d.path).stem: d.doc_id for d in docs}
+
+    result = _extract_for(adapter, docs, "Inheritance.md")
+
+    assert {(r.to_id, r.type) for r in result.relationships} == {
+        (ids["Java"], "TAGGED_WITH"),
+        (ids["Classes"], "LINKS_TO"),
+        (ids["Effective Java"], "REFERENCES"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "read_differently_before"),
+    [
+        (SHORT_NOTE, True),
+        ("Status: #Started\nTags:\n  [[Java]]\n", False),
+        ("Status: #Started\n\nSee [[Classes]].\n", False),
+        ("No header, just [[Classes]].\n", False),
+    ],
+)
+def test_content_hash_changes_only_for_notes_the_header_fix_reads_differently(
+    tmp_path, text, read_differently_before
+):
+    """A re-ingest skips a note whose hash is unchanged, and earlier releases
+    recorded the md5 of the file's text (#157)."""
+    vault = tmp_path / "vault"
+    _write(vault, "Project/Note.md", text)
+
+    (doc,) = ObsidianSourceAdapter(CONFIG).discover(str(vault))
+
+    assert (doc.content_hash != hashlib.md5(text.encode()).hexdigest()) is read_differently_before
