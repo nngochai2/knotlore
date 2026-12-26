@@ -17,6 +17,7 @@ import {
   type GraphNode,
   type RelationshipType,
 } from "@/lib/graph-view";
+import { entityTypeName, relationshipTypeName } from "@/lib/type-names";
 import { cn } from "@/lib/utils";
 
 const CARD = "rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-lg";
@@ -72,27 +73,38 @@ export function SearchCard({ onPick }: { onPick: (node: GraphNode) => void }) {
           ) : query.data.nodes.length === 0 ? (
             <p className="px-2 py-1.5 text-[var(--ink-muted)]">Nothing matches.</p>
           ) : (
-            <ul>
-              {query.data.nodes.map((node) => (
-                <li key={node.id}>
-                  <button
-                    type="button"
-                    className="flex w-full cursor-pointer items-baseline justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]"
-                    onClick={() => {
-                      setOpen(false);
-                      onPick(node);
-                    }}
-                  >
-                    <span className="truncate">{node.name}</span>
-                    <span className="shrink-0 text-[11px] text-[var(--ink-faint)]">{node.type}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SearchResults
+              nodes={query.data.nodes}
+              onPick={(node) => {
+                setOpen(false);
+                onPick(node);
+              }}
+            />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+export function SearchResults({ nodes, onPick }: { nodes: GraphNode[]; onPick: (node: GraphNode) => void }) {
+  return (
+    <ul>
+      {nodes.map((node) => (
+        <li key={node.id}>
+          <button
+            type="button"
+            className="flex w-full cursor-pointer items-baseline justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--surface-2)]"
+            onClick={() => onPick(node)}
+          >
+            <span className="truncate">{node.name}</span>
+            <span className="shrink-0 text-[11px] text-[var(--ink-faint)]">
+              {node.type !== null && entityTypeName(node.type)}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -113,7 +125,7 @@ function TypeSelect({
       <SelectContent>
         {relationshipTypes.map((type) => (
           <SelectItem key={type} value={type}>
-            {type}
+            {relationshipTypeName(type)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -140,7 +152,7 @@ export function EdgePanel({
 }) {
   const [type, setType] = useState(edge.type as RelationshipType);
   const rows = [
-    ["Relationship", edge.type],
+    ["Relationship", relationshipTypeName(edge.type)],
     ["From", from],
     ["To", to],
     ["origin", edge.origin],
@@ -211,7 +223,7 @@ export function SelectionBar({
       {nodes.length === 1 ? (
         <>
           <span className="truncate font-semibold">{first.name}</span>
-          <span className="text-[var(--ink-faint)]">{first.type}</span>
+          <span className="text-[var(--ink-faint)]">{first.type !== null && entityTypeName(first.type)}</span>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => onExpand(first)}>
             Expand
           </Button>
@@ -284,7 +296,7 @@ export function Legend({
         {[...colors].map(([type, color]) => (
           <li key={type} className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-            {type}
+            {entityTypeName(type)}
           </li>
         ))}
       </ul>

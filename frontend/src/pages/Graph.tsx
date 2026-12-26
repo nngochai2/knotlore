@@ -20,6 +20,7 @@ import { toast } from "@/hooks/use-toast";
 import { createGraphLoader } from "@/lib/graph-load";
 import { pageState } from "@/lib/page-state";
 import {
+  edgeSentence,
   graphErrorMessage,
   mergeSubgraph,
   overviewNotice,
@@ -131,7 +132,7 @@ export function Graph() {
   async function confirmDelete(target: GraphEdge) {
     const confirmed = await confirm({
       title: "Delete this relationship?",
-      description: `${nameOf(target.from_id)} ${target.type} ${nameOf(target.to_id)}. Re-ingestion won't bring it back.`,
+      description: `${edgeSentence(nameOf(target.from_id), target, nameOf(target.to_id))}. Re-ingestion won't bring it back.`,
       confirmLabel: "Delete",
     });
     if (confirmed) remove.mutate(target);

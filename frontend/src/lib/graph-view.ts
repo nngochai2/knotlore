@@ -4,6 +4,7 @@
 import openapi from "../../openapi.json";
 import { ApiError, apiErrorMessage, type Schemas } from "@/api/http";
 import { docLabel } from "@/lib/job-status";
+import { relationshipTypeName } from "@/lib/type-names";
 
 export type GraphNode = Schemas["GraphNodeOut"];
 export type GraphEdge = Schemas["GraphRelationshipOut"];
@@ -26,6 +27,16 @@ function byId<T extends { id: string }>(current: T[], next: T[]): T[] {
  * came from no document. */
 export function sourceDocName({ source_doc, source_label }: GraphEdge): string | null {
   return source_doc === null ? null : docLabel({ doc_id: source_doc, label: source_label });
+}
+
+/** An edge as the canvas draws it: labelled with its type's plain name. */
+export function edgeData({ id, from_id, to_id, type }: GraphEdge) {
+  return { id, source: from_id, target: to_id, label: relationshipTypeName(type) };
+}
+
+/** "Login depends on Accounts", for naming an edge in a sentence. */
+export function edgeSentence(from: string, { type }: GraphEdge, to: string): string {
+  return `${from} ${relationshipTypeName(type)} ${to}`;
 }
 
 export function mergeSubgraph(view: GraphView, subgraph: { nodes: GraphNode[]; relationships: GraphEdge[] }): GraphView {
