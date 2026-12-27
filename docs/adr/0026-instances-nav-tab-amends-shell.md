@@ -1,7 +1,7 @@
 # 0026 — Instances page: fourth persistent nav tab, amends ADR-0013
 
 ## Status
-Accepted. Amended below: the Graph tab was hidden (2026-12-15) until the graph page shipped (#13).
+Accepted. Amended below: the Graph tab was hidden (2026-12-15) until the graph page shipped (#13). Amended by [ADR-0047](0047-responsive-workspace-navigation.md) (2026-12-27): the tab is the Sources destination, and the UI calls an Instance a Source.
 
 ## Context
 ADR-0013 fixed the persistent top nav at exactly three tabs (Ingest/Rules/Graph), sized for a desktop-only, single-user tool. ADR-0025 introduces "Instance" as a catalog concept that needs a home for *returning to* existing work — distinct from Landing (ADR-0023), which is specifically for *starting new* work and deliberately sits outside the shell with no persistent nav. Resolved via `/grill-with-docs`.

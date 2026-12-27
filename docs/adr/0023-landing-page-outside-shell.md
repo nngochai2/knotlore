@@ -1,7 +1,7 @@
 # 0023 — Landing page: pre-shell entry point, not a fourth nav tab
 
 ## Status
-Accepted. Amended below (2026-12-06, #21) for Knotlore and v0.1.
+Accepted. Amended below (2026-12-06, #21) for Knotlore and v0.1. Amended by [ADR-0047](0047-responsive-workspace-navigation.md) (2026-12-27): Home sits inside the shared shell.
 
 ## Context
 A landing/home page was proposed: navbar + hero + three cards (Obsidian→Graph, Documents→Graph, Documents→Vector) as an entry point ahead of the Ingest page. This appears to collide with ADR-0013 (persistent top nav with exactly three tabs: Ingest/Rules/Graph) and with spec §9's Ingest page, which is a single form (source picker × sink checkboxes), not three separate destinations. Resolved via `/grilling`.
