@@ -110,14 +110,14 @@ export function RulesPanel({
               }
             />
           ) : detailQuery.isError ? (
-            <p className="text-sm text-[var(--fail)]">
+            <p className="p-4 text-sm text-[var(--fail)]">
               Couldn&apos;t load this config: {apiErrorMessage(detailQuery.error)}{" "}
               <button type="button" className="cursor-pointer underline" onClick={() => void detailQuery.refetch()}>
                 Retry
               </button>
             </p>
           ) : (
-            <p className="text-sm text-[var(--ink-faint)]">Loading…</p>
+            <p className="p-4 text-sm text-[var(--ink-faint)]">Loading…</p>
           )}
         </div>
       </DialogPrimitive.Content>

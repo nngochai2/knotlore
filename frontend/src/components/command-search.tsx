@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { listConfigs } from "@/api/configs";
 import { listInstances } from "@/api/instances";
 import { useGraphSearch } from "@/hooks/use-graph-search";
-import { workspaceCommands, type Command } from "@/lib/workspace";
+import { searchShortcut, workspaceCommands, type Command } from "@/lib/workspace";
 
 export function CommandSearch() {
   const [open, setOpen] = useState(false);
@@ -15,22 +15,20 @@ export function CommandSearch() {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
-      const modified = event.ctrlKey || event.metaKey;
-      const toggle = modified && !event.shiftKey && event.key.toLowerCase() === "k";
-      if (open) {
-        if (toggle) {
-          event.preventDefault();
-          setOpen(false);
-        }
+      const target = event.target;
+      const action = searchShortcut(event, {
+        searchOpen: open,
+        inField: target instanceof HTMLElement && (
+          target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], [role="combobox"]') !== null
+        ),
+        overlayOpen: document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]') !== null,
+      });
+      if (action === null) return;
+      if (action === "close") {
+        event.preventDefault();
+        setOpen(false);
         return;
       }
-      if (!toggle && (modified || event.key !== "/")) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (
-        target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], [role="combobox"]')
-      )) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]')) return;
       event.preventDefault();
       returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOpen(true);

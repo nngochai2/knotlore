@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 
-import { drawView, rememberLayout, type Layout } from "@/lib/graph-draw";
+import { drawView, needsRefit, PHONE_WIDTH, rememberLayout, type Layout } from "@/lib/graph-draw";
 import { graphStyle, onColorSchemeChange, syncEdgeNames, themeColors } from "@/lib/graph-style";
 import { bringIntoView, fitInside, sameViewport, type GraphView, type Viewport } from "@/lib/graph-view";
 import { layoutPreview } from "@/lib/preview-layout";
@@ -18,7 +18,7 @@ const BESIDE_PANEL = { ...OVERLAYS, right: 344 };
 // On phones use the width above the legend instead of taking a
 // desktop-sized margin out of an already narrow workspace.
 function overlays(cy: cytoscape.Core) {
-  if (cy.width() >= 640) return OVERLAYS;
+  if (cy.width() >= PHONE_WIDTH) return OVERLAYS;
   return { top: Math.min(112, cy.height() * 0.25), right: 20, bottom: Math.min(300, cy.height() * 0.42), left: 20 };
 }
 
@@ -86,14 +86,14 @@ export function GraphCanvas({
     const stopWatching = onColorSchemeChange(() => cy.style(style(themeColors(element))));
     graph.current = cy;
 
-    let width = element.clientWidth;
-    let height = element.clientHeight;
+    let size = { width: element.clientWidth, height: element.clientHeight };
     const resize = new ResizeObserver(() => {
-      if (element.clientWidth === width && element.clientHeight === height) return;
-      width = element.clientWidth;
-      height = element.clientHeight;
+      const next = { width: element.clientWidth, height: element.clientHeight };
+      if (next.width === size.width && next.height === size.height) return;
+      const previous = size;
+      size = next;
       cy.resize();
-      if (cy.nodes().nonempty()) fit(cy);
+      if (needsRefit(cy, previous, next)) fit(cy);
     });
     resize.observe(element);
 
@@ -160,7 +160,7 @@ export function GraphCanvas({
     if (ends.empty()) return;
     const size = { width: cy.width(), height: cy.height() };
     // On small screens the edge panel sits below the graph.
-    const insets = size.width < 640
+    const insets = size.width < PHONE_WIDTH
       ? { ...overlays(cy), bottom: size.height * 0.5 }
       : BESIDE_PANEL;
     const next = bringIntoView(ends.renderedBoundingBox(), current, size, insets);

@@ -40,11 +40,38 @@ describe("drawView", () => {
     expect(rememberLayout(cy, 1)).toEqual(remembered);
   });
 
-  it("refits after a workspace resize without moving the user's nodes", () => {
-    const remembered = left();
+  // The window was resized while the user was away, or is being resized now.
+  const desktop = { width: 1200, height: 700 };
+  const restoredAt = (size: { width: number; height: number }, from = desktop) => {
+    const remembered = { ...left(), ...from };
     const cy = canvas();
-    expect(drawView(cy, view, { ...remembered, width: remembered.width + 500 })).toBe("fit");
-    expect(rememberLayout(cy, 1).positions).toEqual(remembered.positions);
+    return { next: drawView(cy, view, remembered, size), cy, remembered };
+  };
+
+  it("keeps the user's zoom and pan when the canvas size changes a little", () => {
+    const { next, cy, remembered } = restoredAt({ width: 1190, height: 690 });
+    expect(next).toBeNull();
+    expect(cy.zoom()).toBe(remembered.zoom);
+    expect(cy.pan()).toEqual(remembered.pan);
+  });
+
+  it("refits for a phone-sized canvas, and back, without moving the nodes", () => {
+    const phone = { width: 390, height: 650 };
+    for (const [from, to] of [[desktop, phone], [phone, desktop]]) {
+      const { next, cy, remembered } = restoredAt(to!, from);
+      expect(next).toBe("fit");
+      expect(rememberLayout(cy, 1).positions).toEqual(remembered.positions);
+    }
+  });
+
+  // At zoom 0.5 the nodes are drawn at (12, 19) and (157, -11).
+  it("refits when the new size would leave no node in view", () => {
+    expect(restoredAt({ width: 1200, height: 10 }).next).toBe("fit");
+  });
+
+  it("leaves a view the user had panned off the graph where it is", () => {
+    const remembered = { ...left(), ...desktop, pan: { x: -5000, y: -5000 } };
+    expect(drawView(canvas(), view, remembered, { width: 1190, height: 700 })).toBeNull();
   });
 
   it("leaves the known nodes where they were when newer data adds one", () => {

@@ -59,3 +59,22 @@ export function workspaceCommands(
   }
   return matches.sort((a, b) => rank(a) - rank(b));
 }
+
+export type ShortcutKey = Pick<
+  KeyboardEvent,
+  "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "repeat" | "isComposing" | "defaultPrevented"
+>;
+
+/** What a key press does to workspace search: Ctrl/Cmd K or `/`. In a field
+ * `/` is text, while Ctrl/Cmd K still opens it. */
+export function searchShortcut(
+  event: ShortcutKey,
+  { searchOpen, inField, overlayOpen }: { searchOpen: boolean; inField: boolean; overlayOpen: boolean },
+): "open" | "close" | null {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return null;
+  const modified = event.ctrlKey || event.metaKey;
+  const toggle = modified && !event.shiftKey && event.key.toLowerCase() === "k";
+  if (searchOpen) return toggle ? "close" : null;
+  if (!toggle && (modified || event.key !== "/")) return null;
+  return overlayOpen || (inField && !toggle) ? null : "open";
+}

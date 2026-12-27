@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Segoe UI", Arial, sans-serif;
+  --font-sans: "Segoe UI", system-ui, Arial, sans-serif;
 }
 
 :root {

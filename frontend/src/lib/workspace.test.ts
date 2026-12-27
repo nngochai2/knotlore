@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workspaceCommands } from "@/lib/workspace";
+import { searchShortcut, workspaceCommands, type ShortcutKey } from "@/lib/workspace";
 
 const instances = [{ id: "one", name: "Billing spec", source_type: "docx", source_path: "/private" }];
 const configs = [{ id: "with#fragment", title: "Billing requirements" }];
@@ -25,5 +25,43 @@ describe("workspace commands", () => {
   it("keeps server hits for identifiers absent from the name, even for untyped nodes", () => {
     const results = workspaceCommands("#42", [], [], [{ ...nodes[0], type: null }]);
     expect(results).toMatchObject([{ name: "Dashboard", hint: "Node", to: "/graph", nodeId: "1" }]);
+  });
+});
+
+describe("the search shortcuts", () => {
+  const press = (key: string, more: Partial<ShortcutKey> = {}): ShortcutKey => ({
+    key,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+    repeat: false,
+    isComposing: false,
+    defaultPrevented: false,
+    ...more,
+  });
+  const page = { searchOpen: false, inField: false, overlayOpen: false };
+  const field = { ...page, inField: true };
+
+  it("opens on Ctrl K, Cmd K and / from the page", () => {
+    for (const event of [press("k", { ctrlKey: true }), press("K", { metaKey: true }), press("/")]) {
+      expect(searchShortcut(event, page)).toBe("open");
+    }
+  });
+
+  it("opens on Ctrl/Cmd K from inside a field, where / is typed", () => {
+    expect(searchShortcut(press("k", { ctrlKey: true }), field)).toBe("open");
+    expect(searchShortcut(press("k", { metaKey: true }), field)).toBe("open");
+    expect(searchShortcut(press("/"), field)).toBeNull();
+  });
+
+  it("stays out of the way of a dialog or an open list", () => {
+    expect(searchShortcut(press("k", { ctrlKey: true }), { ...page, overlayOpen: true })).toBeNull();
+  });
+
+  it("closes on Ctrl K once open, and takes / as text", () => {
+    const open = { searchOpen: true, inField: true, overlayOpen: true };
+    expect(searchShortcut(press("k", { ctrlKey: true }), open)).toBe("close");
+    expect(searchShortcut(press("/"), open)).toBeNull();
   });
 });
