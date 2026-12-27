@@ -65,7 +65,7 @@ export function InstanceDetail() {
       setRenameOpen(false);
       queryClient.invalidateQueries({ queryKey: ["instance", instanceId] });
       queryClient.invalidateQueries({ queryKey: ["instances"] });
-      toast({ title: "Instance renamed" });
+      toast({ title: "Source renamed" });
     },
     onError: () => toast({ variant: "destructive", title: "Rename failed" }),
   });
@@ -74,7 +74,7 @@ export function InstanceDetail() {
     mutationFn: () => deleteInstance(instanceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["instances"] });
-      toast({ title: "Instance deleted" });
+      toast({ title: "Source deleted" });
       navigate("/instances");
     },
     onError: () => toast({ variant: "destructive", title: "Delete failed" }),
@@ -82,10 +82,10 @@ export function InstanceDetail() {
 
   const handleDelete = async () => {
     const confirmed = await confirm({
-      title: "Delete this instance?",
+      title: "Delete this source?",
       description:
-        "This removes the instance and its job history only — graph/vector data already written by its runs is left exactly as-is.",
-      confirmLabel: "Delete instance",
+        "This removes the source and its job history only — graph/vector data already written by its runs is left exactly as-is.",
+      confirmLabel: "Delete source",
     });
     if (confirmed) deleteMutation.mutate();
   };
@@ -95,16 +95,16 @@ export function InstanceDetail() {
     if (name !== "" && !renameMutation.isPending) renameMutation.mutate(name);
   };
 
-  if (instanceQuery.isPending) return <p className="text-sm text-[var(--ink-faint)]">Loading instance…</p>;
+  if (instanceQuery.isPending) return <p className="text-sm text-[var(--ink-faint)]">Loading source…</p>;
   if (!instance) {
     const notFound = instanceQuery.error instanceof ApiError && instanceQuery.error.status === 404;
     return (
       <div className="pb-10">
         <Link to="/instances" className="mb-3.5 inline-block text-[12.5px] text-[var(--accent)]">
-          ← All instances
+          ← All sources
         </Link>
         <p className="text-sm text-[var(--ink-muted)]">
-          {notFound ? "This instance doesn't exist — it may have been deleted." : "Couldn't load this instance."}
+          {notFound ? "This source doesn't exist — it may have been deleted." : "Couldn't load this source."}
         </p>
         {!notFound && (
           <Button variant="outline" className="mt-3" onClick={() => instanceQuery.refetch()}>
@@ -118,7 +118,7 @@ export function InstanceDetail() {
   return (
     <div className="pb-10">
       <Link to="/instances" className="mb-3.5 inline-block text-[12.5px] text-[var(--accent)]">
-        ← All instances
+        ← All sources
       </Link>
 
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3 [overflow-wrap:anywhere]">
@@ -186,7 +186,7 @@ export function InstanceDetail() {
           </tbody>
         </table>
         {jobsQuery.isError && (
-          <p className="mt-3 text-sm text-[var(--fail)]">Couldn't load this instance's job history.</p>
+          <p className="mt-3 text-sm text-[var(--fail)]">Couldn't load this source's job history.</p>
         )}
         {jobsQuery.data?.jobs.length === 0 && (
           <p className="mt-3 text-sm text-[var(--ink-faint)]">No runs yet.</p>
@@ -211,7 +211,7 @@ export function InstanceDetail() {
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rename instance</DialogTitle>
+            <DialogTitle>Rename source</DialogTitle>
           </DialogHeader>
           <form
             id="rename-instance"

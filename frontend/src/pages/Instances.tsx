@@ -24,14 +24,14 @@ export function Instances() {
   return (
     <div className="pb-10">
       <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-[var(--ink)]">Instances</h1>
+        <h1 className="text-lg font-semibold text-[var(--ink)]">Sources</h1>
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {instancesQuery.isPending && <p className="text-sm text-[var(--ink-faint)]">Loading instances…</p>}
+        {instancesQuery.isPending && <p className="text-sm text-[var(--ink-faint)]">Loading sources…</p>}
         {instancesQuery.isError && (
           <p className="text-sm text-[var(--fail)]">
-            Couldn't load instances.{" "}
+            Couldn't load sources.{" "}
             <button type="button" className="cursor-pointer underline" onClick={() => instancesQuery.refetch()}>
               Retry
             </button>
@@ -39,14 +39,14 @@ export function Instances() {
         )}
         {instances.length === 0 && instancesQuery.isSuccess && (
           <p className="text-sm text-[var(--ink-faint)]">
-            No instances yet — start one from the Ingest page.
+            No sources yet — use Add source to add one.
           </p>
         )}
         {instances.length > 0 && (
           // The transparent border keeps the headings on the rows' columns.
           <div className={cn(COLUMNS, "hidden lg:grid border border-transparent text-xs font-semibold text-[var(--ink-faint)]")}>
             <div>Name</div>
-            <div>Source</div>
+            <div>Type and path</div>
             <div>Destination and config</div>
             <div>Runs</div>
             <div className="text-right">Last run</div>

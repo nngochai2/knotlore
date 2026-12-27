@@ -26,13 +26,13 @@ export function folderChangeProblem(error: unknown): FolderChangeProblem | null 
   const conflict = errorDetail(error, 409);
   if (typeof conflict === "string") {
     return {
-      message: "A job is running for this instance. Change the folder once it has finished.",
+      message: "A job is running for this source. Change the folder once it has finished.",
       existingInstanceId: null,
     };
   }
   if (conflict) {
     return {
-      message: "Another instance already uses that folder with the same destination.",
+      message: "Another source already uses that folder with the same destination.",
       existingInstanceId: duplicateInstanceId(error),
     };
   }

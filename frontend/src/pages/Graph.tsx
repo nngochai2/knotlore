@@ -246,7 +246,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
 
       {view && view.nodes.length === 0 && !load.isPending && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--ink-muted)]">
-          {overview ? "The graph is empty. Ingest a source to fill it." : "Nothing to draw here. Search for a node."}
+          {overview ? "The graph is empty. Add a source to fill it." : "Nothing to draw here. Search for a node."}
         </p>
       )}
 

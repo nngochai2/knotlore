@@ -528,7 +528,7 @@ class InstanceStore:
         """Names the Instance that has the folder, and how to point it at another
         one, since a failed first run leaves it behind (#139). Called with the
         lock held."""
-        message = f"An instance for {source_type!r} at {source_path!r} with sinks {sorted(sinks)!r} already exists"
+        message = f"A source for {source_type!r} at {source_path!r} with sinks {sorted(sinks)!r} already exists"
         row = (
             self._conn.execute("SELECT name FROM instances WHERE id = ?", (twin,)).fetchone()
             if twin is not None
@@ -657,7 +657,7 @@ class InstanceStore:
                     (instance_id, source_path),
                 ).fetchone()
                 raise DuplicateInstanceError(
-                    f"An instance for {source_path!r} with the same source type and sinks already exists",
+                    f"A source for {source_path!r} with the same type and sinks already exists",
                     existing[0] if existing else None,
                 ) from exc
 
@@ -672,7 +672,7 @@ class InstanceStore:
         twin = self._at_same_folder(mine[0], source_path, mine[2], excluding=instance_id)
         if twin is not None:
             raise DuplicateInstanceError(
-                f"An instance for {source_path!r} with the same source type and sinks already exists", twin
+                f"A source for {source_path!r} with the same type and sinks already exists", twin
             )
 
     def _move_key(self, source_type: str, old_path: str, new_path: str, key: str) -> None:

@@ -48,7 +48,7 @@ export function ChangeFolderDialog({ instance, onClose }: { instance: Instance; 
     if (path === null || change.isPending) return;
     setProblem(null);
     const confirmed = await confirm({
-      title: "Change this instance's folder?",
+      title: "Change this source's folder?",
       description: `Documents that aren't in the new folder will be removed from the graph on the next run. New folder: ${path}`,
       confirmLabel: "Change folder",
     });

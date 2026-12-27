@@ -92,7 +92,7 @@ describe("Ingest", () => {
     const { render } = await boot();
     const { Ingest } = await import("@/pages/Ingest");
     const html = render(<Ingest />, "/ingest", seed);
-    expect(html).toContain("Step 1 — Source");
+    expect(html).toContain("Step 1 — Type");
   });
 
   it("opens a new Run again link on its instance, not on the wizard the user left", async () => {

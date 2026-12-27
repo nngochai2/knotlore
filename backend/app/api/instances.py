@@ -134,25 +134,25 @@ def create_instances_router(
     async def get_instance(instance_id: str) -> InstanceOut:
         row = instances.get_instance(instance_id)
         if row is None:
-            raise HTTPException(404, "Instance not found")
+            raise HTTPException(404, "Source not found")
         return _to_instance_out(row)
 
     @router.patch("/{instance_id}", response_model=InstanceOut)
     async def update_instance(instance_id: str, payload: UpdateInstanceRequest) -> InstanceOut:
         current = instances.get_instance(instance_id)
         if current is None:
-            raise HTTPException(404, "Instance not found")
+            raise HTTPException(404, "Source not found")
         if payload.name is None and payload.source_path is None:
             raise HTTPException(422, "Give a name, a source_path or both")
         source_path = payload.source_path
         if source_path is not None and source_path != current.source_path:
             if current.source_type not in FOLDER_SOURCES:
-                raise HTTPException(422, f"The path of a {current.source_type!r} instance can't be changed")
+                raise HTTPException(422, f"The path of a {current.source_type!r} source can't be changed")
             if not source_path.strip():
                 raise HTTPException(422, "source_path can't be blank")
             # No await from here to the write, so no job can start in between.
             if runner.is_busy(instance_id):
-                raise HTTPException(409, "A job is running for this instance")
+                raise HTTPException(409, "A job is running for this source")
         try:
             instances.update_instance(instance_id, now_iso(), name=payload.name, source_path=source_path)
         except DuplicateInstanceError as exc:
@@ -166,7 +166,7 @@ def create_instances_router(
     @router.delete("/{instance_id}", status_code=204)
     async def delete_instance(instance_id: str) -> None:
         if instances.get_instance(instance_id) is None:
-            raise HTTPException(404, "Instance not found")
+            raise HTTPException(404, "Source not found")
         instances.delete_instance(instance_id)
 
     return router

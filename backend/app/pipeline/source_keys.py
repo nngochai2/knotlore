@@ -37,7 +37,7 @@ def source_key_for(
         == (source.source_type, canonical_path(source_path))
     ):
         raise SplitPendingError(
-            "A split of this Instance's ids is unfinished. Run `cli.py split-ids --apply` to finish it."
+            "A split of this source's ids is unfinished. Run `cli.py split-ids --apply` to finish it."
         )
     # One decision at a time, so two can't adopt the same content.
     with keys.deciding:
@@ -82,7 +82,7 @@ def _decide(
                     owned = lookup(list(doc_ids))
                 except Exception as exc:
                     raise GraphLookupError(
-                        "Couldn't read the graph to decide this Instance's source key, "
+                        "Couldn't read the graph to decide this source's key, "
                         f"so nothing was ingested: {exc}"
                     ) from exc
                 for doc_id, hashes in owned.items():

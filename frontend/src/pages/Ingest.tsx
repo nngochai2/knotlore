@@ -35,7 +35,7 @@ import {
 /** The query parameters a link opens the wizard with. */
 const LINK_PARAMS = ["instance_id", "source_type", "source_path", "sinks"];
 
-const STEPS = ["Source", "Destination", "Path & config", "Review & run"] as const;
+const STEPS = ["Type", "Destination", "Path & config", "Review & run"] as const;
 const NEW_INSTANCE = "__new__";
 
 /** A picked choice's accent fill, on a button or a summary alike. */
@@ -242,7 +242,7 @@ export function Ingest() {
       }
       const message =
         error instanceof ApiError && error.status === 409
-          ? "An instance with this source and sink(s) already exists."
+          ? "A source with this path and sink(s) already exists."
           : "Failed to start the job.";
       toast({ variant: "destructive", title: "Run failed", description: message });
     },
@@ -276,9 +276,9 @@ export function Ingest() {
 
   async function runEmpty(failed: Job) {
     const confirmed = await confirm({
-      title: "Remove every document from this instance?",
+      title: "Remove every document from this source?",
       description:
-        "The folder was found empty, so the run will remove everything this instance recorded from the graph. " +
+        "The folder was found empty, so the run will remove everything this source recorded from the graph. " +
         "Do this only if the folder really is empty now: in Docker, an empty folder can mean the host folder isn't mounted.",
       confirmLabel: "Remove and run",
     });
@@ -338,11 +338,11 @@ export function Ingest() {
     if (confirmed) cancelMutation.mutate();
   };
 
-  const instanceChipLabel = isExisting ? selectedInstance?.name ?? "…" : "New instance";
+  const instanceChipLabel = isExisting ? selectedInstance?.name ?? "…" : "New source";
 
   return (
     <div className="pb-10">
-      <h1 className="mb-4 text-lg font-semibold text-[var(--ink)]">Ingest</h1>
+      <h1 className="mb-4 text-lg font-semibold text-[var(--ink)]">{isExisting ? "Run again" : "Add source"}</h1>
 
       <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <div className="grid min-h-[420px] md:grid-cols-[210px_1fr]">
@@ -378,10 +378,10 @@ export function Ingest() {
           <div className="min-w-0 p-4 sm:p-7">
             <Select value={isExisting ? selectedInstanceId : NEW_INSTANCE} onValueChange={pickInstance}>
               <SelectTrigger className="mb-4 h-auto w-fit gap-1.5 rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)]">
-                <span>Instance: {instanceChipLabel}</span>
+                <span>Source: {instanceChipLabel}</span>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NEW_INSTANCE}>+ New instance</SelectItem>
+                <SelectItem value={NEW_INSTANCE}>+ New source</SelectItem>
                 {instancesQuery.data?.instances.map((instance) => (
                   <SelectItem key={instance.id} value={instance.id}>
                     {instance.name}
@@ -392,7 +392,7 @@ export function Ingest() {
 
             {wizardStep === 1 && (
               <div>
-                <h2 className="mb-4 text-base font-semibold">Step 1 — Source</h2>
+                <h2 className="mb-4 text-base font-semibold">Step 1 — Type</h2>
                 <div className="flex flex-wrap gap-2.5">
                   {SOURCE_TYPES.map((s) => (
                     <OptionCard
@@ -501,8 +501,8 @@ export function Ingest() {
               <div className="max-w-md">
                 <h2 className="mb-4 text-base font-semibold">Step 4 — Review & run</h2>
                 {[
-                  ["Instance", instanceChipLabel],
-                  ["Source", sourceLabel(draft.sourceType)],
+                  ["Source", instanceChipLabel],
+                  ["Type", sourceLabel(draft.sourceType)],
                   ["Destination", sinkLabel(draft.sinks)],
                   ["Path", draft.sourcePath || "—"],
                   ["Config", configTitle(availableConfigs, configId)],
@@ -518,9 +518,9 @@ export function Ingest() {
                     className="mt-4 rounded-md border border-[var(--fail)] bg-[var(--surface)] p-3 text-sm"
                   >
                     <p>
-                      This source and destination already belong to{" "}
-                      {duplicateInstance.name ? <strong>{duplicateInstance.name}</strong> : "an existing instance"}.
-                      Run that instance instead, or change the path. If its folder was wrong, use{" "}
+                      This path and destination already belong to{" "}
+                      {duplicateInstance.name ? <strong>{duplicateInstance.name}</strong> : "an existing source"}.
+                      Run that source instead, or change the path. If its folder was wrong, use{" "}
                       <strong>Change folder</strong> on it.
                     </p>
                     <div className="mt-2.5 flex gap-2.5">
@@ -673,7 +673,7 @@ export function Ingest() {
               to={`/instances/${job.instance_id}`}
               className="mt-4 inline-block text-sm font-medium text-[var(--accent-ink)] underline"
             >
-              View instance
+              View source
             </Link>
           )}
 
