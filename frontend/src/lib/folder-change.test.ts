@@ -30,21 +30,21 @@ describe("folderChangeProblem", () => {
 
   it("names the instance that already has the folder", () => {
     expect(refused(409, { message: "An instance for '/a' already exists", existing_instance_id: "abc" })).toEqual({
-      message: "Another instance already uses that folder with the same destination.",
+      message: "Another source already uses that folder with the same destination.",
       existingInstanceId: "abc",
     });
   });
 
   it("still reports the clash when the server can't say which instance", () => {
     expect(refused(409, { message: "An instance for '/a' already exists", existing_instance_id: null })).toEqual({
-      message: "Another instance already uses that folder with the same destination.",
+      message: "Another source already uses that folder with the same destination.",
       existingInstanceId: null,
     });
   });
 
   it("says to wait while a job is running", () => {
     expect(refused(409, "A job is running for this instance")).toEqual({
-      message: "A job is running for this instance. Change the folder once it has finished.",
+      message: "A job is running for this source. Change the folder once it has finished.",
       existingInstanceId: null,
     });
   });

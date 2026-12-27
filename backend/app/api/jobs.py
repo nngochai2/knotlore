@@ -121,7 +121,7 @@ def create_jobs_router(runner: JobRunner, configs: ConfigsStore) -> APIRouter:
     async def create_job(payload: CreateJobRequest) -> CreateJobResponse:
         instance = runner.instances.get_instance(payload.instance_id)
         if instance is None:
-            raise HTTPException(404, f"Instance not found: {payload.instance_id!r}")
+            raise HTTPException(404, f"Source not found: {payload.instance_id!r}")
         validate_source_and_sinks(runner.sources, runner.sinks, instance.source_type, instance.sinks)
         not_found = HTTPException(404, f"Config not found: {payload.config_id!r}")
         try:

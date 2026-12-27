@@ -141,7 +141,7 @@ export function Plugins() {
           const missing = plugin.missing_credentials;
           return (
             <div key={plugin.id} className="rounded-lg border border-[var(--border)] bg-[var(--surface)]">
-              <div className="grid grid-cols-[1.6fr_0.6fr_0.8fr_0.8fr_19rem] items-center gap-3.5 px-4.5 py-3.5">
+              <div className="grid lg:grid-cols-[1.6fr_0.6fr_0.8fr_0.8fr_19rem] items-center gap-3.5 px-4.5 py-3.5">
                 <div>
                   <div className="text-sm font-bold">{plugin.label}</div>
                   {plugin.description && (
@@ -174,7 +174,7 @@ export function Plugins() {
                     </button>
                   )}
                 </div>
-                <div className="flex justify-end gap-1.5">
+                <div className="flex flex-wrap lg:justify-end gap-1.5">
                   {plugin.kind === "local" &&
                     (isRunning ? (
                       <Button

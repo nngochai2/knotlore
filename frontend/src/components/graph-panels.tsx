@@ -1,13 +1,12 @@
 /** The Graph page's overlays (#13): the search card, the selected edge's
  * panel, the bar for the selected nodes, and the legend. */
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
-import { searchNodes } from "@/api/graph";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useGraphSearch } from "@/hooks/use-graph-search";
 import { usePageState } from "@/hooks/use-page-state";
 import {
   graphErrorMessage,
@@ -25,13 +24,8 @@ const CARD = "rounded-lg border border-[var(--border)] bg-[var(--surface)] shado
 export function SearchCard({ onPick }: { onPick: (node: GraphNode) => void }) {
   // Page state (#141): the search is still there when the user comes back.
   const [text, setText] = usePageState("graph.search", "");
-  const [term, setTerm] = useState(() => text.trim());
+  const query = useGraphSearch(text);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setTerm(text.trim()), 200);
-    return () => clearTimeout(timer);
-  }, [text]);
 
   // Not on blur: Cytoscape keeps the input focused when the canvas is clicked.
   const card = useRef<HTMLDivElement>(null);
@@ -43,14 +37,8 @@ export function SearchCard({ onPick }: { onPick: (node: GraphNode) => void }) {
     return () => document.removeEventListener("pointerdown", closeOutside, true);
   }, []);
 
-  const query = useQuery({
-    queryKey: ["graph-search", term],
-    queryFn: () => searchNodes(term),
-    enabled: term !== "",
-  });
-
   return (
-    <div ref={card} className={cn(CARD, "absolute top-3 left-3 z-20 w-80 p-2")}>
+    <div ref={card} className={cn(CARD, "absolute top-3 left-3 z-20 w-80 max-w-[calc(100%-1.5rem)] p-2")}>
       <Input
         aria-label="Search the graph"
         placeholder="Name, requirement ID or work item"
@@ -62,7 +50,7 @@ export function SearchCard({ onPick }: { onPick: (node: GraphNode) => void }) {
         onFocus={() => setOpen(true)}
         onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
       />
-      {open && term !== "" && (
+      {open && text.trim() !== "" && (
         <div className="mt-1 max-h-72 overflow-y-auto text-sm">
           {query.isError ? (
             <p role="alert" className="px-2 py-1.5 text-[var(--fail)]">
@@ -161,7 +149,7 @@ export function EdgePanel({
   ];
 
   return (
-    <aside aria-label="Edge" className={cn(CARD, "absolute top-3 right-3 z-20 w-80")}>
+    <aside aria-label="Edge" className={cn(CARD, "absolute right-3 z-20 w-80 max-w-[calc(100%-1.5rem)] overflow-auto max-sm:bottom-3 max-sm:max-h-[46%] sm:top-3 sm:max-h-[95%]")}>
       <div className="flex items-center border-b border-[var(--border)] px-3 py-1.5">
         <span className="text-xs font-semibold">Edge</span>
         <Button variant="ghost" size="icon" title="Close" className="ml-auto text-[var(--ink-faint)]" onClick={onClose}>
@@ -217,7 +205,7 @@ export function SelectionBar({
       role="group"
       className={cn(
         CARD,
-        "absolute bottom-3 left-1/2 z-10 flex w-max max-w-[65%] -translate-x-1/2 items-center gap-3 px-3 py-2 text-xs",
+        "absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center md:max-w-[65%] gap-3 px-3 py-2 text-xs",
       )}
     >
       {nodes.length === 1 ? (
@@ -291,7 +279,7 @@ export function Legend({
   onShowNames: (show: boolean) => void;
 }) {
   return (
-    <div aria-label="Legend" role="group" className={cn(CARD, "absolute bottom-3 left-3 z-10 px-3 py-2 text-[11px]")}>
+    <div aria-label="Legend" role="group" className={cn(CARD, "absolute bottom-3 left-3 z-10 max-h-[40%] overflow-y-auto px-3 py-2 text-[11px]")}>
       <ul className="max-h-48 overflow-y-auto">
         {[...colors].map(([type, color]) => (
           <li key={type} className="flex items-center gap-1.5">

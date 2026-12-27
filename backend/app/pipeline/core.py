@@ -123,7 +123,7 @@ class Pipeline:
             previously_seen = store.doc_ids_for_instance(instance_id)
             if not docs and previously_seen and not allow_empty_source:
                 raise EmptySourceError(
-                    f"Found no documents in '{source_path}', but this instance has "
+                    f"Found no documents in '{source_path}', but this source has "
                     f"{len(previously_seen)} recorded. Nothing was removed. If the source is "
                     "really empty now, run it again and confirm that they should be removed."
                 )

@@ -1,7 +1,7 @@
 # 0033 — Frontend: ADRs 0013–0017 apply product-wide, plus an OpenAPI-generated API client
 
 ## Status
-Accepted (2026-11-25). Extends ADR-0013 to 0017.
+Accepted (2026-11-25). Extends ADR-0013 to 0017. Amended by [ADR-0047](0047-responsive-workspace-navigation.md) (2026-12-27): the top nav became a header and rail.
 
 ## Context
 NAA's UI is one large hand-written `index.html` plus one large `app.js` calling an untyped API. It breaks easily because nothing checks that the frontend and backend agree. ADRs 0013–0017 already settle Loom's frontend: a desktop-only top-nav shell with react-router, shadcn/ui on Radix and Tailwind, TanStack Query for server state, and conventions for toasts, confirm dialogs and graph edges. ADRs 0023–0026 add the Landing page, the Rules-page graph preview and the Instances tab on the same stack. The merged product (ADR-0028) adds pages Loom didn't plan: MCP/plugin status and management, and settings.

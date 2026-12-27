@@ -84,7 +84,7 @@ export function RulesPanel({
             <X size={16} />
           </Button>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col p-4">
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
           {detail ? (
             <RulesEditor
               key={detail.id}
@@ -92,7 +92,7 @@ export function RulesPanel({
               configs={configs}
               onSaved={onSaved}
               onDirtyChange={onDirtyChange}
-              className="h-auto min-h-0 flex-1"
+              className="h-auto min-h-0 flex-1 max-md:flex-none"
               isNew={suggested !== undefined}
               folder={suggested?.sourcePath}
               beside={
@@ -110,14 +110,14 @@ export function RulesPanel({
               }
             />
           ) : detailQuery.isError ? (
-            <p className="text-sm text-[var(--fail)]">
+            <p className="p-4 text-sm text-[var(--fail)]">
               Couldn&apos;t load this config: {apiErrorMessage(detailQuery.error)}{" "}
               <button type="button" className="cursor-pointer underline" onClick={() => void detailQuery.refetch()}>
                 Retry
               </button>
             </p>
           ) : (
-            <p className="text-sm text-[var(--ink-faint)]">Loading…</p>
+            <p className="p-4 text-sm text-[var(--ink-faint)]">Loading…</p>
           )}
         </div>
       </DialogPrimitive.Content>

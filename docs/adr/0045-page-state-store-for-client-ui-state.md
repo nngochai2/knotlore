@@ -1,7 +1,7 @@
 # 0045 — Page state: client UI state kept in memory until a reload
 
 ## Status
-Accepted (2026-12-26). Implements #141. Sits beside ADR-0015, which covers server state.
+Accepted (2026-12-26). Implements #141. Sits beside ADR-0015, which covers server state. Amended by [ADR-0047](0047-responsive-workspace-navigation.md) (2026-12-27): the Graph page reads a restored view again (#164) and keeps its node positions, zoom and pan, and a theme override is page state.
 
 ## Context
 Each page kept what the user chose or typed in component `useState`. React Router unmounts a page when the user moves to another tab, so coming back started it over: a half-filled Ingest wizard, the Graph page's view and search, the Rules page's config and preview. Server data already survived in the TanStack Query cache (ADR-0015); the user's own state didn't. #141 decided to keep that state until a reload, and nothing in `sessionStorage` or `localStorage`.

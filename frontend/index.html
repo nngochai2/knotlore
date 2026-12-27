@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Knotlore</title>
+    <!-- Before anything paints, or a dark device gets a light page while the
+         app loads. The theme switch takes over from here (ADR-0047). -->
+    <script>
+      document.documentElement.dataset.theme = window.matchMedia?.("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,7 +1,16 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, isRouteErrorResponse, Link, Outlet, RouterProvider, useRouteError } from "react-router-dom";
+import {
+  createBrowserRouter,
+  isRouteErrorResponse,
+  Link,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useNavigationType,
+  useRouteError,
+} from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TopNav } from "@/components/nav";
+import { WorkspaceNav } from "@/components/nav";
 import { Toaster } from "@/components/ui/toaster";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 import { Ingest } from "@/pages/Ingest";
@@ -31,7 +40,7 @@ const router = createBrowserRouter([
     // React Router's bare default error screen.
     errorElement: <Layout error />,
     children: [
-      { path: "/ingest", element: <Ingest /> },
+      { index: true, element: <Landing /> },
       {
         path: "/rules/:configId?",
         element: (
@@ -44,26 +53,41 @@ const router = createBrowserRouter([
         path: "/graph",
         element: (
           <Suspense fallback={null}>
-            <Graph />
+            <GraphRoute />
           </Suspense>
         ),
       },
-      { path: "/instances", element: <Instances /> },
-      { path: "/instances/:id", element: <InstanceDetail /> },
-      { path: "/plugins", element: <Plugins /> },
+      {
+        element: (
+          <div className="mx-auto max-w-[1180px] px-4 pt-5 sm:px-6">
+            <Outlet />
+          </div>
+        ),
+        children: [
+          { path: "/ingest", element: <Ingest /> },
+          { path: "/instances", element: <Instances /> },
+          { path: "/instances/:id", element: <InstanceDetail /> },
+          { path: "/plugins", element: <Plugins /> },
+        ],
+      },
     ],
   },
-  // Outside the shell: no top nav (ADR-0023).
-  { path: "/", element: <Landing />, errorElement: <Layout error /> },
 ]);
+
+// Only a new command opens a neighbourhood. History visits restore the
+// current view and refetch it, and a reload starts on the overview (#164).
+function GraphRoute() {
+  const { state, key } = useLocation();
+  const jump = useNavigationType() === "PUSH" && typeof state?.nodeId === "string";
+  return <Graph jump={jump ? { key, nodeId: state.nodeId } : undefined} />;
+}
 
 function Layout({ error = false }: { error?: boolean }) {
   return (
-    <>
-      {/* Desktop-only persistent top nav (ADR-0013), tabs per ADR-0026 and ADR-0033 */}
-      <TopNav />
-      <main className="mx-auto max-w-[1180px] px-6 pt-5">{error ? <RouteError /> : <Outlet />}</main>
-    </>
+    <div className="workspace">
+      <WorkspaceNav />
+      <main>{error ? <RouteError /> : <Outlet />}</main>
+    </div>
   );
 }
 
@@ -71,7 +95,7 @@ function RouteError() {
   const error = useRouteError();
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
-    <div className="pt-4">
+    <div className="p-6">
       <h1 className="text-lg font-semibold text-[var(--ink)]">{notFound ? "Page not found" : "Something went wrong"}</h1>
       <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
         {notFound
