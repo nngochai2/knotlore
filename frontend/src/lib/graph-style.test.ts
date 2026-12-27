@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { graphStyle, onColorSchemeChange } from "@/lib/graph-style";
+import { onDeviceThemeChange } from "@/lib/workspace";
 
 type Listener = () => void;
 
@@ -21,11 +22,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("onColorSchemeChange", () => {
+describe("onDeviceThemeChange", () => {
   it("calls back when the device switches between light and dark", () => {
     const media = fakeMatchMedia();
     const redraw = vi.fn();
-    onColorSchemeChange(redraw);
+    onDeviceThemeChange(redraw);
     expect(media.matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
     media.flip();
     expect(redraw).toHaveBeenCalledOnce();
@@ -34,7 +35,7 @@ describe("onColorSchemeChange", () => {
   it("stops listening once cleaned up", () => {
     const media = fakeMatchMedia();
     const redraw = vi.fn();
-    const stop = onColorSchemeChange(redraw);
+    const stop = onDeviceThemeChange(redraw);
     stop();
     media.flip();
     expect(redraw).not.toHaveBeenCalled();
@@ -43,8 +44,24 @@ describe("onColorSchemeChange", () => {
 
   it("does nothing where matchMedia is missing", () => {
     vi.stubGlobal("matchMedia", undefined);
-    expect(() => onColorSchemeChange(vi.fn())()).not.toThrow();
+    expect(() => onDeviceThemeChange(vi.fn())()).not.toThrow();
   });
+});
+
+it("redraws on applied theme changes and disconnects with the canvas", () => {
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  const redraw = vi.fn();
+  vi.stubGlobal("document", { documentElement: {} });
+  vi.stubGlobal("MutationObserver", class {
+    observe = observe;
+    disconnect = disconnect;
+    constructor(callback: () => void) { expect(callback).toBe(redraw); }
+  });
+  const stop = onColorSchemeChange(redraw);
+  expect(observe).toHaveBeenCalledWith(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  stop();
+  expect(disconnect).toHaveBeenCalledOnce();
 });
 
 describe("graphStyle", () => {

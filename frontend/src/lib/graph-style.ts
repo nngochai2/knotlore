@@ -8,14 +8,12 @@ export function themeColors(element: Element): (name: string) => string {
   return (name) => css.getPropertyValue(name).trim();
 }
 
-/** Calls `redraw` whenever the device switches between light and dark (#140),
- * since colours resolved for a canvas don't update with the CSS. Returns the
- * cleanup. */
+/** Observe the applied theme so both device changes and manual overrides
+ * recolour the canvas in place, after the new CSS variables take effect. */
 export function onColorSchemeChange(redraw: () => void): () => void {
-  if (typeof globalThis.matchMedia !== "function") return () => {};
-  const query = globalThis.matchMedia("(prefers-color-scheme: dark)");
-  query.addEventListener("change", redraw);
-  return () => query.removeEventListener("change", redraw);
+  const observer = new MutationObserver(redraw);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
 }
 
 export function graphStyle(color: (name: string) => string): cytoscape.StylesheetJsonBlock[] {

@@ -40,6 +40,13 @@ describe("drawView", () => {
     expect(rememberLayout(cy, 1)).toEqual(remembered);
   });
 
+  it("refits after a workspace resize without moving the user's nodes", () => {
+    const remembered = left();
+    const cy = canvas();
+    expect(drawView(cy, view, { ...remembered, width: remembered.width + 500 })).toBe("fit");
+    expect(rememberLayout(cy, 1).positions).toEqual(remembered.positions);
+  });
+
   it("leaves the known nodes where they were when newer data adds one", () => {
     const remembered = left();
     const cy = canvas();

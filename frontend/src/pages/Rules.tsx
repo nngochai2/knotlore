@@ -109,7 +109,7 @@ export function Rules() {
     return (
       <>
         <Message>No rule configs yet. Suggest some from a folder, or add a YAML file to the configs folder.</Message>
-        <div className="mt-3">{suggestButton}</div>
+        <div className="px-4">{suggestButton}</div>
         {suggesting}
       </>
     );
@@ -145,13 +145,13 @@ export function Rules() {
 }
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <p className="pt-4 text-sm text-[var(--ink-faint)]">{children}</p>;
+  return <p className="p-4 text-sm text-[var(--ink-faint)]">{children}</p>;
 }
 
 /** A load failure with Retry, styled like the Instances page's. */
 function ErrorMessage({ children, onRetry }: { children: React.ReactNode; onRetry: () => void }) {
   return (
-    <p className="pt-4 text-sm text-[var(--fail)]">
+    <p className="p-4 text-sm text-[var(--fail)]">
       {children}{" "}
       <button type="button" className="cursor-pointer underline" onClick={onRetry}>
         Retry

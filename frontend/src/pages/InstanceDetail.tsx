@@ -121,7 +121,7 @@ export function InstanceDetail() {
         ← All instances
       </Link>
 
-      <div className="mb-4 flex items-start justify-between">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 [overflow-wrap:anywhere]">
         <div>
           <h1 className="mb-1 text-lg font-semibold text-[var(--ink)]">{instance.name}</h1>
           <div className="text-xs text-[var(--ink-muted)]">
@@ -131,7 +131,7 @@ export function InstanceDetail() {
             <span className="font-mono">{configTitle(configsQuery.data?.configs ?? [], instance.last_config_id)}</span>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate(`/ingest?instance_id=${instance.id}`)}>
             Run again
           </Button>
@@ -159,7 +159,7 @@ export function InstanceDetail() {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 overflow-x-auto">
         <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--ink-faint)]">
           Job history ({instance.job_count})
         </h2>

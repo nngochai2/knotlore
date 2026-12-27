@@ -276,9 +276,9 @@ export function RulesEditor({
   const uploadExtension = sampleFileExtension(saved.source_type);
 
   return (
-    <div className={cn("flex h-[calc(100vh-6.5rem)] flex-col", className)}>
+    <div className={cn("flex h-[var(--workspace-height)] flex-col p-4 max-md:h-auto", className)}>
       {/* Toolbar */}
-      <div className="mb-3 flex items-center gap-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         {onSwitchConfig ? (
           <Select value={saved.id} onValueChange={switchConfig}>
             <SelectTrigger className="w-60" aria-label="Rule config">
@@ -297,7 +297,7 @@ export function RulesEditor({
         )}
         <span className="text-xs text-[var(--ink-faint)]">{sourceLabel(saved.source_type)}</span>
 
-        <div className="ml-4 flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:ml-4">
           {isNew ? (
             <Select
               value={folderDocument ?? preview?.folder?.document ?? ""}
@@ -358,7 +358,7 @@ export function RulesEditor({
           </Button>
         </div>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3">
           {toolbarEnd}
           {errors.length > 0 ? (
             <span className="text-xs text-[var(--fail)]">{plural(errors.length, "error")} to fix before saving</span>
@@ -378,9 +378,9 @@ export function RulesEditor({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+      <div className="flex min-h-0 flex-1 overflow-hidden max-md:flex-col rounded-lg border border-[var(--border)] bg-[var(--surface)]">
         {/* The rules: guided questions, or the summary */}
-        <div className="w-[min(440px,40%)] shrink-0 overflow-y-auto border-r border-[var(--border)]">
+        <div className="md:w-[min(440px,40%)] shrink-0 overflow-y-auto border-r border-[var(--border)]">
           {asking !== null ? (
             <GuidedQuestions questions={questions} step={asking} onStep={setStep} errorKeys={errorKeys} {...form} />
           ) : (
@@ -397,7 +397,7 @@ export function RulesEditor({
         </div>
 
         {/* Graph, with the slide-over, inspect panel and table drawer over it */}
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+        <div className="relative min-w-0 flex-1 overflow-hidden max-md:min-h-[28rem]">
           {/* Kept clear of the slide-over and the drawer's bar, so neither hides part of the graph (#79). */}
           <div className={cn("h-full", openEntry && "pl-[min(400px,100%)]", preview && "pb-[33px]")}>
             {graph ? (

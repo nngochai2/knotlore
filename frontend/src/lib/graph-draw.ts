@@ -5,11 +5,11 @@ import { edgeData, placeNewNodes, typeColors, type GraphView, type Position, typ
 import { edgeStyle } from "@/lib/preview-graph";
 
 /** Where the user left the canvas of one view (by the page's canvas key). */
-export type Layout = Viewport & { key: number; positions: Record<string, Position> };
+export type Layout = Viewport & { key: number; width: number; height: number; positions: Record<string, Position> };
 
 export function rememberLayout(cy: cytoscape.Core, key: number): Layout {
   const positions = Object.fromEntries(cy.nodes().map((n) => [n.id(), { ...n.position() }]));
-  return { key, positions, zoom: cy.zoom(), pan: { ...cy.pan() } };
+  return { key, positions, width: cy.width(), height: cy.height(), zoom: cy.zoom(), pan: { ...cy.pan() } };
 }
 
 /** Applies `view` to the canvas, leaving nodes already drawn where they are.
@@ -62,6 +62,9 @@ export function drawView(cy: cytoscape.Core, view: GraphView, remembered: Layout
   });
 
   if (drawn.size === 0) return "layout";
+  // A desktop pan can leave the entire graph outside a phone's viewport.
+  // Keep the node positions, but fit them to the new workspace.
+  if (restored && (restored.width !== cy.width() || restored.height !== cy.height())) return "fit";
   if (restored) cy.viewport({ zoom: restored.zoom, pan: { ...restored.pan } });
   return fresh.length > 0 ? "fit" : null;
 }

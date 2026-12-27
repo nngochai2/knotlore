@@ -15,9 +15,16 @@ const OVERLAYS = { top: 72, right: 40, bottom: 72, left: 170 };
 /** The same, with the edge panel (320px wide, 12px in from the right) open. */
 const BESIDE_PANEL = { ...OVERLAYS, right: 344 };
 
+// On phones use the width above the legend instead of taking a
+// desktop-sized margin out of an already narrow workspace.
+function overlays(cy: cytoscape.Core) {
+  if (cy.width() >= 640) return OVERLAYS;
+  return { top: Math.min(112, cy.height() * 0.25), right: 20, bottom: Math.min(300, cy.height() * 0.42), left: 20 };
+}
+
 function fit(cy: cytoscape.Core) {
   const size = { width: cy.width(), height: cy.height() };
-  cy.viewport(fitInside(cy.elements().boundingBox(), size, OVERLAYS, 1.5));
+  cy.viewport(fitInside(cy.elements().boundingBox(), size, overlays(cy), 1.5));
 }
 
 export function GraphCanvas({
@@ -79,6 +86,17 @@ export function GraphCanvas({
     const stopWatching = onColorSchemeChange(() => cy.style(style(themeColors(element))));
     graph.current = cy;
 
+    let width = element.clientWidth;
+    let height = element.clientHeight;
+    const resize = new ResizeObserver(() => {
+      if (element.clientWidth === width && element.clientHeight === height) return;
+      width = element.clientWidth;
+      height = element.clientHeight;
+      cy.resize();
+      if (cy.nodes().nonempty()) fit(cy);
+    });
+    resize.observe(element);
+
     cy.on("tap", "node", (event) => {
       const { ctrlKey, metaKey, shiftKey } = event.originalEvent as MouseEvent;
       handlers.current.onTapNode(event.target.id(), ctrlKey || metaKey || shiftKey);
@@ -89,6 +107,7 @@ export function GraphCanvas({
     });
 
     return () => {
+      resize.disconnect();
       stopWatching();
       if (cy.nodes().nonempty()) layout.current = rememberLayout(cy, layoutKey);
       cy.destroy();
@@ -102,9 +121,10 @@ export function GraphCanvas({
     const remembered = layout.current?.key === layoutKey ? layout.current : null;
     const next = drawView(cy, view, remembered);
     if (next === "layout") {
+      const { top, right, bottom, left } = overlays(cy);
       layoutPreview(cy, {
-        width: cy.width() - OVERLAYS.left - OVERLAYS.right,
-        height: cy.height() - OVERLAYS.top - OVERLAYS.bottom,
+        width: cy.width() - left - right,
+        height: cy.height() - top - bottom,
       });
     }
     if (next) fit(cy);
@@ -139,7 +159,11 @@ export function GraphCanvas({
     const ends = cy.getElementById(selectedEdge).connectedNodes();
     if (ends.empty()) return;
     const size = { width: cy.width(), height: cy.height() };
-    const next = bringIntoView(ends.renderedBoundingBox(), current, size, BESIDE_PANEL);
+    // On small screens the edge panel sits below the graph.
+    const insets = size.width < 640
+      ? { ...overlays(cy), bottom: size.height * 0.5 }
+      : BESIDE_PANEL;
+    const next = bringIntoView(ends.renderedBoundingBox(), current, size, insets);
     if (!next) return;
     moved.current = { from: moved.current?.from ?? current, to: next };
     cy.viewport(next);

@@ -1,64 +1,87 @@
-import { Link, NavLink } from "react-router-dom";
-import { cn } from "@/lib/utils";
+import { useLayoutEffect, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { CircleHelp, Moon, Plus, Sun } from "lucide-react";
+import { CommandSearch } from "@/components/command-search";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { onDeviceThemeChange, pages } from "@/lib/workspace";
+import { usePageState } from "@/hooks/use-page-state";
+import "./nav.css";
 
-/** Persistent top nav shell (ADR-0013), amended to 4 tabs by ADR-0026 and
- * grown to MCP/Plugins by ADR-0033. The Graph tab returned with the graph
- * page (#13).
- * Colors match the validated prototype's vB-nav (prototype/loom-ui-flow). */
-const TABS = [
-  { to: "/ingest", label: "Ingest" },
-  { to: "/rules", label: "Rules" },
-  { to: "/graph", label: "Graph" },
-  { to: "/instances", label: "Instances" },
-  { to: "/plugins", label: "MCP / Plugins" },
-];
+// The short segments cross over the continuous strand with a panel-coloured gap.
+function strand(from: number, to: number) {
+  return Array.from({ length: 101 }, (_, i) => {
+    const t = from + ((to - from) * i) / 100;
+    const x = 20 + 5.62 * (Math.sin(t) + 2 * Math.sin(2 * t));
+    const y = 21.7 + 5.62 * (Math.cos(t) - 2 * Math.cos(2 * t));
+    return `${i ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
+}
 
-/** The "Knotlore" wordmark, in the shell's nav and the Landing page's
- * branding-only navbar (ADR-0023). In the shell it links back to `/`. */
-export function Wordmark({ linked = false }: { linked?: boolean }) {
-  const className =
-    "text-sm font-bold tracking-tight text-[var(--ink)] no-underline";
-  return linked ? (
-    <Link to="/" className={className}>
-      Knotlore
-    </Link>
-  ) : (
-    <span className={className}>Knotlore</span>
+const mark = (
+  <svg width="36" height="37" viewBox="0 0 40 40" fill="none" aria-hidden="true" strokeWidth="4" stroke="var(--accent)">
+    <path d={strand(0, 2 * Math.PI) + "Z"} />
+    {[0, 120, 240].map((angle) => (
+      <g key={angle} transform={`rotate(${angle} 20 21.7)`}>
+        <path d={strand(0.11, 0.5)} stroke="var(--surface)" strokeWidth="7" />
+        <path d={strand(0.06, 0.56)} />
+      </g>
+    ))}
+  </svg>
+);
+
+function ThemeSwitch() {
+  const [override, setOverride] = usePageState<boolean | null>("workspace.dark", null);
+  const [deviceDark, setDeviceDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
+  const dark = override ?? deviceDark;
+
+  useLayoutEffect(() => onDeviceThemeChange(setDeviceDark), []);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+
+  return (
+    <button className="theme-switch" aria-label="Toggle theme" aria-pressed={dark} onClick={() => setOverride(!dark)}>
+      {dark ? <Sun /> : <Moon />}
+    </button>
   );
 }
 
-/** The header bar both navbars share. */
-export function HeaderBar({ children }: { children: React.ReactNode }) {
-  return (
-    <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="flex h-14 items-center gap-8 px-6">{children}</div>
-    </header>
-  );
-}
+export function WorkspaceNav() {
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    // Reset before each page restores its own recorded scroll position.
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
-export function TopNav() {
   return (
-    <HeaderBar>
-      {/* Back to the Landing page (ADR-0023 as amended) */}
-      <Wordmark linked />
-      <nav className="flex h-full gap-1">
-        {TABS.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center border-b-2 px-3 text-sm font-medium transition-colors",
-                isActive
-                  ? "border-[var(--accent)] text-[var(--ink)] font-semibold"
-                  : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]",
-              )
-            }
-          >
-            {tab.label}
-          </NavLink>
+    <>
+      <header className="workspace-header">
+        <Link to="/" className="brand">{mark}Knotlore</Link>
+        <span className="workspace-name" title={window.location.host}>{window.location.host}</span>
+        <CommandSearch />
+        <ThemeSwitch />
+        <NavLink className="add-source" to="/ingest" aria-label="Add source">
+          <Plus /><span>Add source</span>
+        </NavLink>
+      </header>
+      <nav className="workspace-rail" aria-label="Workspace">
+        {pages.map(({ to, name, Icon }) => (
+          <NavLink key={to} to={to}><Icon />{name}</NavLink>
         ))}
+        <Dialog>
+          <DialogTrigger className="workspace-help"><CircleHelp />Help</DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Shortcuts</DialogTitle>
+            <DialogDescription className="mt-3">
+              Press Ctrl K, ⌘ K or / to search the workspace. Use ↑ and ↓ to move, Enter to open a result and Esc to close.
+            </DialogDescription>
+            <p className="mt-3 text-sm">
+              In Graph, drag to pan or move a node. Select a relationship to inspect or correct it.
+              Ctrl/Cmd-click a second node to connect the two.
+            </p>
+          </DialogContent>
+        </Dialog>
       </nav>
-    </HeaderBar>
+    </>
   );
 }

@@ -345,8 +345,8 @@ export function Ingest() {
       <h1 className="mb-4 text-lg font-semibold text-[var(--ink)]">Ingest</h1>
 
       <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-        <div className="grid min-h-[420px] grid-cols-[210px_1fr]">
-          <div className="border-r border-[var(--border)] py-5">
+        <div className="grid min-h-[420px] md:grid-cols-[210px_1fr]">
+          <div className="hidden border-r border-[var(--border)] py-5 md:block">
             {STEPS.map((label, i) => {
               const n = i + 1;
               const done = n < wizardStep;
@@ -375,7 +375,7 @@ export function Ingest() {
             })}
           </div>
 
-          <div className="p-7">
+          <div className="min-w-0 p-4 sm:p-7">
             <Select value={isExisting ? selectedInstanceId : NEW_INSTANCE} onValueChange={pickInstance}>
               <SelectTrigger className="mb-4 h-auto w-fit gap-1.5 rounded-full border-0 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)]">
                 <span>Instance: {instanceChipLabel}</span>
@@ -393,7 +393,7 @@ export function Ingest() {
             {wizardStep === 1 && (
               <div>
                 <h2 className="mb-4 text-base font-semibold">Step 1 — Source</h2>
-                <div className="flex gap-2.5">
+                <div className="flex flex-wrap gap-2.5">
                   {SOURCE_TYPES.map((s) => (
                     <OptionCard
                       key={s.value}
@@ -423,7 +423,7 @@ export function Ingest() {
                     </p>
                   </div>
                 ) : (
-                  <div className="flex gap-2.5">
+                  <div className="flex flex-wrap gap-2.5">
                     {SINK_OPTIONS.map((sink) => (
                       <OptionCard
                         key={sink.value}

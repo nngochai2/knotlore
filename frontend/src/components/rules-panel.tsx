@@ -84,7 +84,7 @@ export function RulesPanel({
             <X size={16} />
           </Button>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col p-4">
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
           {detail ? (
             <RulesEditor
               key={detail.id}
@@ -92,7 +92,7 @@ export function RulesPanel({
               configs={configs}
               onSaved={onSaved}
               onDirtyChange={onDirtyChange}
-              className="h-auto min-h-0 flex-1"
+              className="h-auto min-h-0 flex-1 max-md:flex-none"
               isNew={suggested !== undefined}
               folder={suggested?.sourcePath}
               beside={

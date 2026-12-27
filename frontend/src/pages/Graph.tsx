@@ -37,7 +37,7 @@ import {
   type RelationshipType,
 } from "@/lib/graph-view";
 
-export function Graph() {
+export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
   const confirm = useConfirm();
   const [view, setView] = usePageState<GraphView | null>("graph.view", null);
   const [truncated, setTruncated] = usePageState("graph.truncated", false);
@@ -122,11 +122,16 @@ export function Graph() {
     onError: failed("Couldn't refresh the view"),
   });
 
-  // The page opens on the overview, unless the user is coming back to a view.
-  const opened = useRef(false);
+  // A search command takes precedence over restoring or opening the overview.
+  const opened = useRef<string | null>(null);
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
+    if (jump && opened.current !== jump.key) {
+      opened.current = jump.key;
+      open(jump.nodeId);
+      return;
+    }
+    if (opened.current !== null) return;
+    opened.current = "initial";
     if (view) refresh.mutate({ view, key: canvasKey });
     else open(null);
   });
@@ -187,7 +192,7 @@ export function Graph() {
   }
 
   return (
-    <div className="fixed inset-x-0 top-[57px] bottom-0 bg-[var(--bg)]">
+    <div className="relative h-[var(--workspace-height)] overflow-hidden bg-[var(--canvas)]">
       {view && (
         <GraphCanvas
           key={canvasKey}
@@ -214,7 +219,7 @@ export function Graph() {
         <Button
           size="sm"
           variant="outline"
-          className="absolute top-3 left-[21.5rem] z-20 bg-[var(--surface)]"
+          className="absolute top-[4.75rem] left-3 z-10 bg-[var(--surface)] sm:top-3 sm:left-[21.5rem]"
           disabled={load.isPending}
           onClick={() => open(null)}
         >

@@ -30,7 +30,7 @@ const FIXED_COLOUR =
 
 function blocks(css: string): { light: string; dark: string } {
   const light = /^:root\s*\{([^}]*)\}/m.exec(css)?.[1] ?? "";
-  const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  const dark = /^:root\[data-theme="dark"\]\s*\{([^}]*)\}/m.exec(css)?.[1] ?? "";
   return { light, dark };
 }
 
@@ -51,24 +51,25 @@ describe("the theme", () => {
     expect(hits).toEqual([]);
   });
 
-  it("tells the browser it supports both schemes, so native controls follow the device", () => {
-    expect(indexCss).toMatch(/color-scheme:\s*light dark;/);
+  it("keeps native controls in the applied scheme, including manual overrides", () => {
+    const { light, dark } = blocks(indexCss);
+    expect(light).toMatch(/color-scheme:\s*light;/);
+    expect(dark).toMatch(/color-scheme:\s*dark;/);
   });
 
-  it("gives every variable a dark value too", () => {
+  it("defines the same palette variables in light and dark", () => {
     const { light, dark } = blocks(indexCss);
     expect(declared(light).size).toBeGreaterThan(0);
-    expect([...declared(light)].filter((name) => !declared(dark).has(name))).toEqual([]);
+    expect(declared(light)).toEqual(declared(dark));
   });
 
   it("declares every theme variable the app uses", () => {
-    const { light } = blocks(indexCss);
-    const known = declared(light);
+    // Include shared derived colours and workspace dimensions.
+    const known = declared(indexCss);
     const used = new Set<string>();
     for (const text of Object.values(sources)) {
       for (const m of text.matchAll(/var\((--[\w-]+)\)|color\("(--[\w-]+)"\)/g)) used.add(m[1] ?? m[2]);
     }
-    used.delete("--font-sans"); // Tailwind's @theme, not the palette.
     expect([...used].filter((name) => !known.has(name))).toEqual([]);
   });
 });
