@@ -13,8 +13,8 @@ export function getSubgraph(centerId: string) {
 }
 
 /** The most-connected nodes, capped by the server (#142). */
-export function getOverview() {
-  return unwrap(api.GET("/api/graph/overview", {}));
+export function getOverview(limit?: number) {
+  return unwrap(api.GET("/api/graph/overview", { params: { query: { limit } } }));
 }
 
 export function createRelationship(fromId: string, toId: string, type: RelationshipType) {

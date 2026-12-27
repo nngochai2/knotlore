@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { displaySourcePath, sourceLabel, sourcePathHint, sourcePathPlaceholder } from "./registry";
 
 describe("sourceLabel", () => {
-  it("calls the docx source by the Landing page's name", () => {
+  it("calls the docx source Spec documents in the wizard", () => {
     expect(sourceLabel("docx")).toBe("Spec documents");
   });
 });
