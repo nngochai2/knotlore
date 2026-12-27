@@ -26,3 +26,11 @@ Knotlore's positioning (ADR-0027) and the v0.1 scope (ADR-0034) changed what the
 - **A secondary row for someone who isn't starting an ingestion:** after `docker compose up` the sample project is already ingested, so plain links go to Instances ("See what the sample project ingested") and MCP / Plugins ("Connect your AI assistant").
 - **Not one-time:** `/` always shows the landing page, with nothing stored to skip it, and the shell's "Knotlore" wordmark links back to it.
 - **Pre-fill uses the query parameters Ingest already reads:** `/ingest?source_type=…&sinks=…`.
+
+## Amendment (2026-12-27, Thread Home)
+
+Home now shares the responsive shell (ADR-0047). The header's **Add source** replaces the extra blank-form link. **View all sources** moves beside the cards and **Connect assistant** moves to the hero. Keep the registered type order and prefill contract. Home uses the short card titles **Azure DevOps**, **Word documents** and **Obsidian vault**. The wizard keeps its existing type names.
+
+The knot renders in Cobalt, remains complete while paused and starts still under reduced motion. Its links come from a small graph overview and use the same node navigation as workspace search. Prefer a requirement, a commit and a source file, with other named nodes filling any gaps. A missing preview leaves all other navigation available.
+
+Use **Explore sample** only when the graph has nodes and every saved source is under the runtime's bundled sample directory. Use **Explore graph** for mixed or unknown workspaces and **Add source** when the graph is empty. The deployment host remains the workspace label.
