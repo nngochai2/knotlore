@@ -1,0 +1,291 @@
+{
+  "documents": {
+    "Community radio scheduling.docx": {
+      "language": "en",
+      "layout": "id-later",
+      "requirements": [
+        {
+          "id": "CR-REQ-01",
+          "text": "A show is booked in half-hour slots."
+        },
+        {
+          "id": "CR-REQ-02",
+          "text": "Two shows cannot hold the same slot."
+        },
+        {
+          "id": "CR-REQ-03",
+          "text": "A presenter can ask for cover for one show."
+        },
+        {
+          "id": "CR-REQ-04",
+          "text": "Recordings are kept for 90 days."
+        }
+      ]
+    },
+    "Dog licensing.docx": {
+      "language": "en",
+      "layout": "merged-cells",
+      "requirements": [
+        {
+          "id": "DL-1",
+          "text": "An owner applies once for each dog."
+        },
+        {
+          "id": "DL-2",
+          "text": "The chip number is checked against the register.\nA chip already registered is referred to an officer."
+        },
+        {
+          "id": "DL-3",
+          "text": "A licence is renewed every year."
+        },
+        {
+          "id": "DL-4",
+          "text": "A second notice goes out after 30 days."
+        }
+      ]
+    },
+    "Escape room bookings.docx": {
+      "language": "en",
+      "layout": "table-per-requirement",
+      "requirements": [
+        {
+          "id": "UC-1",
+          "text": "A team books one room for a 60-minute slot."
+        },
+        {
+          "id": "UC-2",
+          "text": "The team size can be changed until the day before."
+        },
+        {
+          "id": "UC-3",
+          "text": "A voucher pays for one booking and gives no change."
+        }
+      ]
+    },
+    "Farm shop till.docx": {
+      "language": "en",
+      "layout": "no-header",
+      "requirements": [
+        {
+          "id": "S-10",
+          "text": "Weighed goods are priced from the scale."
+        },
+        {
+          "id": "S-11",
+          "text": "A box scheme member pays no delivery fee."
+        },
+        {
+          "id": "S-12",
+          "text": "Egg sales are counted against the day's collection."
+        },
+        {
+          "id": "S-13",
+          "text": "The till works without a network."
+        }
+      ]
+    },
+    "Locker rental.docx": {
+      "language": "en",
+      "layout": "lists",
+      "requirements": [
+        {
+          "id": "LK-1",
+          "text": "A locker is rented by the month."
+        },
+        {
+          "id": "LK-2",
+          "text": "The code changes with every new renter."
+        },
+        {
+          "id": "LK-3",
+          "text": "An overdue locker is not opened for 14 days."
+        },
+        {
+          "id": "LK-4",
+          "text": "Contents removed by staff are listed."
+        }
+      ]
+    },
+    "Marathon registration.docx": {
+      "language": "en",
+      "layout": "numbered-paragraphs",
+      "requirements": [
+        {
+          "id": "4.1.1",
+          "text": "A runner must be 18 on race day."
+        },
+        {
+          "id": "4.1.2",
+          "text": "A runner must give an emergency contact."
+        },
+        {
+          "id": "4.2.1",
+          "text": "Race numbers must be posted two weeks before the race."
+        },
+        {
+          "id": "4.2.2",
+          "text": "A number can be transferred once."
+        }
+      ]
+    },
+    "Observatory tours.docx": {
+      "language": "en",
+      "layout": "inline-ids",
+      "requirements": [
+        {
+          "id": "OBS-4",
+          "text": "Each tour takes at most twelve visitors (OBS-4)."
+        },
+        {
+          "id": "OBS-5",
+          "text": "As set out in OBS-5, a cancelled tour is refunded in full."
+        },
+        {
+          "id": "OBS-6",
+          "text": "The guide confirms the weather by 4 pm [OBS-6]."
+        }
+      ]
+    },
+    "Planetarium shows.docx": {
+      "language": "en",
+      "layout": "two-layouts",
+      "requirements": [
+        {
+          "id": "PL-20",
+          "text": "A school can book the whole dome."
+        },
+        {
+          "id": "PL-21",
+          "text": "Latecomers are not admitted once the lights are down."
+        },
+        {
+          "id": "PL-22",
+          "text": "Each show lists its suitable age."
+        },
+        {
+          "id": "PL-30",
+          "text": "Six places are kept for wheelchair users."
+        },
+        {
+          "id": "PL-31",
+          "text": "An induction loop covers every seat."
+        }
+      ]
+    },
+    "Réservation de salles.docx": {
+      "language": "fr",
+      "layout": "headings",
+      "requirements": [
+        {
+          "id": "EXG-12",
+          "text": "Durée maximale\nUne salle est réservée au plus quatre heures d'affilée."
+        },
+        {
+          "id": "EXG-13",
+          "text": "Annulation\nUne réservation peut être annulée jusqu'à la veille.\nLa salle redevient alors disponible."
+        },
+        {
+          "id": "EXG-14",
+          "text": "Badge\nLa porte s'ouvre avec le badge de la personne qui a réservé."
+        }
+      ]
+    },
+    "Ski lift passes.docx": {
+      "language": "en",
+      "layout": "number-column",
+      "requirements": [
+        {
+          "id": "LIFT0001",
+          "text": "A day pass is valid on every lift."
+        },
+        {
+          "id": "LIFT0002",
+          "text": "A pass is checked at the turnstile."
+        },
+        {
+          "id": "LIFT0003",
+          "text": "Children under six ride free."
+        },
+        {
+          "id": "LIFT0004",
+          "text": "A lost season pass can be blocked."
+        }
+      ]
+    },
+    "Till error codes.docx": {
+      "language": "en",
+      "layout": "no-requirements",
+      "requirements": []
+    },
+    "Toll road billing.docx": {
+      "language": "en",
+      "layout": "several-prefixes",
+      "requirements": [
+        {
+          "id": "TOLL-F-01",
+          "text": "A passage is billed to the plate's owner."
+        },
+        {
+          "id": "TOLL-F-02",
+          "text": "Electric vehicles pay the reduced rate."
+        },
+        {
+          "id": "TOLL-S-01",
+          "text": "Plate images are deleted once the bill is paid."
+        },
+        {
+          "id": "TOLL-S-02",
+          "text": "Staff see only the last bill unless they open a dispute."
+        },
+        {
+          "id": "TOLL-P-01",
+          "text": "A passage is billed within a day."
+        }
+      ]
+    },
+    "Tool library loans.docx": {
+      "language": "en",
+      "layout": "id-first",
+      "requirements": [
+        {
+          "id": "TL-01",
+          "text": "A tool is lent for one week."
+        },
+        {
+          "id": "TL-02",
+          "text": "Power tools need a safety briefing first."
+        },
+        {
+          "id": "TL-03",
+          "text": "A deposit is held for tools worth over 100."
+        },
+        {
+          "id": "TL-04",
+          "text": "Damage is noted when the tool comes back."
+        }
+      ]
+    },
+    "Water sports rental.docx": {
+      "language": "en",
+      "layout": "empty-cells",
+      "requirements": [
+        {
+          "id": "WS1",
+          "text": "A board is booked by the hour."
+        },
+        {
+          "id": "WS2",
+          "text": "A life jacket comes with every rental."
+        },
+        {
+          "id": "WS3",
+          "text": ""
+        },
+        {
+          "id": "WS4",
+          "text": "Rentals stop when the wind warning flag is up."
+        }
+      ]
+    }
+  }
+}
