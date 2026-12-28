@@ -10,6 +10,15 @@ Amends [ADR-0030](0030-traceability-sources-git-history-and-issue-tracker.md) (b
 
 The behaviour of Git that this ADR relies on was tried on throwaway repositories with Git 2.39.5 (Debian 12), 2.43.0 and 2.47.3 (Debian 13, what the backend image would install). All three agreed. The results are listed at the end.
 
+## For the maintainer to decide
+Everything below is a proposal. These need the most judgement:
+
+1. **Open: should changing `ref`, `since` or `max_commits` read every commit again?** As #172 is built it does, though these settings decide which commits are in the graph and never what one says. Recommended: leave them out of the config fingerprint, so only commits that enter or leave the range are touched. That needs a way for an adapter to name such settings, which #172 doesn't have. Until then section 1 holds.
+2. **Branch keys come from the branch name only** (section 4), not from the rest of a merge commit's message, where a pull request's title sits.
+3. **The defaults** of 10,000 commits and 200 files (sections 6 and 8).
+4. **Whether writing to the graph must get faster before v0.3 ships** (Consequences).
+5. **Additions the issue didn't ask for:** the `ref` setting, refusing partial clones, and warnings for a whole run.
+
 ## Decision
 
 The source type is `git`. It reads a local clone or a bare repository, never writes to it and never uses the network. It needs no new entity or relationship type: `COMMIT`, `SOURCE_FILE` and `CHANGES` as they are.
@@ -21,7 +30,9 @@ Each commit is a document that owns its `COMMIT` node and that commit's `CHANGES
 - a shallow clone's oldest commits gain a parent, and so a different file list, after `git fetch --unshallow`;
 - a commit gains a branch key (section 4) when a later run sees the merge that brought it in, for example after the checked-out branch changes.
 
-So the hash is the SHA, followed by a digest of those derived values when there are any. Changes to the config are covered by [#172](https://github.com/nngochai2/knotlore/issues/172)'s config fingerprint, which the adapter relies on. Changing any setting but the name, `ref` and `since` included, reads every commit again.
+So the hash is the SHA, followed by a digest of those derived values when there are any.
+
+The config is covered by the **config fingerprint** of [#172](https://github.com/nngochai2/knotlore/issues/172) (ADR-0020's amendment), without which an edited `issue_keys` pattern would never reach commits already read. It is the parsed config without its `name`, plus the adapter's `parser_version`. So every commit in range is read again when any other setting changes, when a release raises `parser_version`, and when a release adds a setting. The cost is under Consequences.
 
 ### 2. Repository identity: the source key
 A Git Instance stores a source key as folder sources do (ADR-0044), so moving the clone and changing the Instance's path keeps every id.
