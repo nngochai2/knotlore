@@ -512,6 +512,11 @@ class Layout:
     id_format: str = "{}"
     id_flags: str = ""
 
+    @property
+    def takes_more(self) -> bool:
+        """Whether a requirement's text runs on into the paragraphs below."""
+        return False
+
 
 @dataclass(frozen=True, kw_only=True)
 class TableLayout(Layout):
@@ -538,6 +543,10 @@ class CardLayout(Layout):
 class HeadingLayout(Layout):
     """A heading that starts with the ID, and what is under it."""
 
+    @property
+    def takes_more(self) -> bool:
+        return True
+
 
 @dataclass(frozen=True, kw_only=True)
 class ParagraphLayout(Layout):
@@ -545,6 +554,10 @@ class ParagraphLayout(Layout):
     the paragraphs below it."""
 
     reads_on: bool = False
+
+    @property
+    def takes_more(self) -> bool:
+        return self.reads_on
 
 
 @dataclass(frozen=True)

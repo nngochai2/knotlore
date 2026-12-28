@@ -490,3 +490,36 @@ def test_every_kind_of_layout_is_valid():
 def test_a_layout_with_the_wrong_settings_cannot_be_saved(layout):
     with pytest.raises(ValidationError):
         validate_rule_file(_rules(layout))
+
+
+# --- Edges ---------------------------------------------------------------------
+
+
+def test_an_empty_heading_paragraph_still_ends_a_section_and_reading_on(tmp_path):
+    def build(document: Document) -> None:
+        document.add_heading("FR-1 Unlock", 1)
+        document.add_heading("", 1)
+        document.add_paragraph("Another chapter.")
+        document.add_paragraph("FR-2: Lock it.")
+        document.add_heading("", 3)
+        document.add_paragraph("Ordinary text.")
+
+    result, content = _load(_save(tmp_path, build), _rules(HEADING, READS_ON))
+
+    assert _texts(result) == [("FR-1", "Unlock"), ("FR-2", "Lock it.")]
+    assert content == "Another chapter.\n\nOrdinary text."
+
+
+def test_a_line_with_only_an_id_that_takes_more_is_titled_by_its_id(tmp_path):
+    def build(document: Document) -> None:
+        document.add_heading("FR-1", 1)
+        document.add_paragraph("A rider unlocks it.")
+        document.add_paragraph("FR-2")
+        document.add_paragraph("A rider locks it.")
+
+    result = _read(_save(tmp_path, build), _rules(HEADING, READS_ON))
+
+    assert [(e.name, e.properties["body"]) for e in result.entities] == [
+        ("FR-1", "A rider unlocks it."),
+        ("FR-2", "A rider locks it."),
+    ]

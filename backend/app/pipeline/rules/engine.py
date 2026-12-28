@@ -137,6 +137,9 @@ class Requirement:
     # The layout's place in the list, which decides between repeated IDs.
     rank: int
     rule_id: str
+    # Of a requirement that takes the paragraphs below: what its own line says
+    # after the ID, which alone can title it.
+    own_line: str | None = None
 
 
 @dataclass(frozen=True)
@@ -303,28 +306,26 @@ class RuleEngine:
                     found.extend(in_table)
                 continue
             text = block.text.strip()
-            if not text:
-                continue
-            started = self._requirement_starting(Line(text, block.level))
+            started = self._requirement_starting(Line(text, block.level)) if text else None
             if started is not None:
                 close()
-                requirement, takes_more = started
-                found.append(requirement)
+                found.append(started)
                 used.add(at)
-                if takes_more:
-                    parts, level = [requirement.body], block.level
+                if started.own_line is not None:
+                    parts, level = [started.body], block.level
             elif parts is not None:
+                # An empty paragraph with an outline level is a heading too.
                 if block.level is not None and (level is None or block.level <= level):
                     close()
-                else:
+                elif text:
                     parts.append(text)
                     used.add(at)
         close()
         return Reading(tuple(found), frozenset(used))
 
-    def _requirement_starting(self, line: Line) -> tuple[Requirement, bool] | None:
+    def _requirement_starting(self, line: Line) -> Requirement | None:
         """The requirement the paragraph starts, by the first layout of its
-        sort that finds an ID there, and whether it takes what is below."""
+        sort that finds an ID there."""
         layouts = self._paragraph_layouts if line.level is None else self._heading_layouts
         for layout in layouts:
             text = line.text
@@ -337,9 +338,8 @@ class RuleEngine:
                 continue
             after = _AFTER_ID.match(text, match.end())
             body = text[after.end() if after else match.end() :].strip()
-            spec = layout.spec
-            takes_more = isinstance(spec, HeadingLayout) or (isinstance(spec, ParagraphLayout) and spec.reads_on)
-            return layout.requirement(match, body, match.group(0)), takes_more
+            requirement = layout.requirement(match, body, match.group(0))
+            return replace(requirement, own_line=body) if layout.spec.takes_more else requirement
         return None
 
     def requirements_in(self, rows: Sequence[TableRow]) -> tuple[Requirement, ...] | None:
@@ -497,7 +497,9 @@ class RuleEngine:
         return Entity(
             id=node_id,
             type=self._rule_file.node_label,
-            name=self._extract_title(body, fallback=requirement.id_text),
+            name=self._extract_title(
+                body if requirement.own_line is None else requirement.own_line, fallback=requirement.id_text
+            ),
             origin="extracted",
             rule_id=requirement.rule_id,
             properties={
