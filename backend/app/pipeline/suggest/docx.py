@@ -40,10 +40,12 @@ ID_MIN_ROWS = 2
 @dataclass(frozen=True)
 class DocxTables:
     """A Word document: its path relative to the folder, with `/`, and its
-    tables, each a list of rows of cell text."""
+    tables, each a list of rows of cell text. `skipped` is how many empty
+    leading columns each table was read without, when any were."""
 
     path: str
     tables: tuple[tuple[tuple[str, ...], ...], ...]
+    skipped: tuple[int, ...] = ()
 
 
 @dataclass
@@ -83,7 +85,8 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
     prefixes: dict[str, _Prefix] = defaultdict(_Prefix)
     elsewhere: dict[str, int] = Counter()  # ID-like columns that aren't the first, by header
     for doc in sorted(documents, key=lambda d: d.path):
-        for table in doc.tables:
+        for index, table in enumerate(doc.tables):
+            skipped = doc.skipped[index] if doc.skipped else 0
             width = max((len(row) for row in table), default=0)
             first = _id_column(table, 0)
             for match in first or ():
@@ -97,7 +100,7 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
             for column in range(1, width):
                 if _id_column(table, column):
                     header = table[0][column] if len(table[0]) > column else ""
-                    elsewhere[header or f"column {column + 1}"] += 1
+                    elsewhere[header or f"column {skipped + column + 1}"] += 1
                     break
 
     chosen = min(prefixes, key=lambda p: (-prefixes[p].rows, p), default=None)

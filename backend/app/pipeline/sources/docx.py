@@ -2,9 +2,10 @@
 
 Owns all python-docx-specific mechanics — opening a `.docx` file, walking
 its body for paragraphs vs. tables, and reading each table row as one text
-per cell (`row_cells`). Row matching and extraction
-(id/title/category/named-extraction logic) is delegated to `pipeline/rules/engine.py`, ported from NAA's
-`DocxRuleParser` (`NAA/webapp/src/docx_generic_parser.py`, ADR-0001).
+per cell (`read_table`). Row matching and extraction
+(id/title/category/named-extraction logic) is delegated to
+`pipeline/rules/engine.py`, ported from NAA's `DocxRuleParser`
+(`NAA/webapp/src/docx_generic_parser.py`, ADR-0001).
 
 Only the generic parent-link path is lifted: a requirement item may carry
 one optional `parent_node_id` (see `RuleEngine.apply`). This adapter
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from docx import Document as DocxDocument
-from docx.table import Table, _Row
+from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
@@ -34,14 +35,25 @@ from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 load_config = load_rule_file
 
 
-def row_cells(row: _Row) -> tuple[str, ...]:
-    """One text per cell of a table row, empty cells included, so a cell's
-    position says which column it is in (#179). python-docx lists a merged cell
-    once for every grid column it spans: those are the same underlying cell and
-    are read once. Separate cells with equal text stay separate."""
+def read_table(table: Table) -> tuple[int, list[tuple[str, ...]]]:
+    """(how many leading columns were left out, one text per cell of each row).
+
+    Empty cells are kept, so a cell's position says which column it is in
+    (#179). Only leading columns that are empty in every row are left out: a
+    spacer before the IDs, which no text can shift out of."""
+    rows = [row.cells for row in table.rows]
+    leading = (next((i for i, cell in enumerate(cells) if cell.text.strip()), None) for cells in rows)
+    skipped = min((i for i in leading if i is not None), default=0)
+    return skipped, [_cell_texts(cells[skipped:]) for cells in rows]
+
+
+def _cell_texts(cells: tuple[_Cell, ...]) -> tuple[str, ...]:
+    """python-docx lists a merged cell once for every grid column it spans:
+    those are the same underlying cell and are read once. Separate cells with
+    equal text stay separate."""
     texts: list[str] = []
     previous = None
-    for cell in row.cells:
+    for cell in cells:
         if cell._tc is not previous:
             texts.append(cell.text.strip())
         previous = cell._tc
@@ -97,6 +109,7 @@ class DocxSourceAdapter:
 
         context_parts: list[str] = []
         rows: list[TableRow] = []
+        unread_ids: list[str] = []
 
         for child in docx_document.element.body:
             tag = _element_tag(child)
@@ -108,11 +121,13 @@ class DocxSourceAdapter:
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
-                table_rows = [TableRow(cells=row_cells(row)) for row in table.rows]
+                table_rows = [TableRow(cells=cells) for cells in read_table(table)[1]]
 
                 if self._engine.table_contains_id_row(table_rows):
                     rows.extend(table_rows)
-                elif self.rule_file.context.include_non_br_tables:
+                    continue
+                unread_ids.extend(self._columns_with_unread_ids(table))
+                if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                     if rows_text:
                         context_parts.append("\n".join(rows_text))
@@ -120,8 +135,20 @@ class DocxSourceAdapter:
         return LoadedDoc(
             doc=doc,
             content="\n\n".join(context_parts),
-            metadata={"rows": tuple(rows)},
+            metadata={"rows": tuple(rows), "unread_ids": tuple(dict.fromkeys(unread_ids))},
         )
+
+    def _columns_with_unread_ids(self, table: Table) -> list[str]:
+        """What to call each column holding IDs, in a table whose first column
+        has none, so nothing in it was read."""
+        rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
+        found: list[str] = []
+        for column in range(1, max((len(row) for row in rows), default=0)):
+            if any(len(row) > column and self._engine.row_matches_id(row[column]) for row in rows):
+                header = rows[0][column] if len(rows[0]) > column else ""
+                named = header and not self._engine.row_matches_id(header)
+                found.append(f'column {column + 1} ("{header}")' if named else f"column {column + 1}")
+        return found
 
     def extract(self, loaded: LoadedDoc, config: Any) -> ExtractionResult:
         # `config` is unused: this adapter's rule file is bound at
@@ -137,6 +164,16 @@ class DocxSourceAdapter:
         )
         # Before prose extraction adds its own: these are the table rows'.
         textless = dict.fromkeys(str(e.properties["req_id"]) for e in entities if not e.properties["body"])
+
+        remarks: list[str] = []
+        unread_ids = loaded.metadata["unread_ids"]
+        assert isinstance(unread_ids, tuple)
+        if unread_ids:
+            remarks.append(
+                f"IDs in {', '.join(unread_ids)} weren't read: requirement IDs are read from the first column."
+            )
+        if textless:
+            remarks.append(f"No text for {', '.join(textless)}.")
 
         warning: str | None = None
         prose_extraction = self.rule_file.context.prose_extraction
@@ -163,5 +200,5 @@ class DocxSourceAdapter:
             entities=entities,
             relationships=relationships,
             warning=warning,
-            document_warning=f"No text for {', '.join(textless)}." if textless else None,
+            document_warning=" ".join(remarks) or None,
         )

@@ -19,7 +19,7 @@ from typing import Any
 
 from docx import Document as DocxDocument
 
-from app.pipeline.sources.docx import row_cells
+from app.pipeline.sources.docx import read_table
 from app.pipeline.sources.files import find_files
 from app.pipeline.suggest.docx import DocxTables, suggest_docx
 from app.pipeline.suggest.obsidian import NoteFile, suggest_obsidian
@@ -77,10 +77,14 @@ def suggest_config(
             except Exception:  # noqa: BLE001 - a broken file is reported, not fatal
                 unreadable.append(relative(path))
                 continue
-            tables = tuple(
-                tuple(row_cells(row) for row in table.rows) for table in document.tables
+            tables = [read_table(table) for table in document.tables]
+            documents.append(
+                DocxTables(
+                    relative(path),
+                    tuple(tuple(rows) for _, rows in tables),
+                    skipped=tuple(skipped for skipped, _ in tables),
+                )
             )
-            documents.append(DocxTables(relative(path), tables))
         proposal = suggest_docx(documents)
         if unreadable:
             proposal = Proposal(
