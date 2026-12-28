@@ -3,6 +3,7 @@ import pytest
 
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
+from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.sources.base import EmptySourceError
 from app.pipeline.types import (
     DeleteReport,
@@ -73,6 +74,12 @@ def _doc(doc_id: str) -> SourceDoc:
 @pytest.fixture()
 def store() -> HashStore:
     return HashStore(connect(":memory:"))
+
+
+def _ingested(store: HashStore, doc_id: str, content_hash: str, **fields: str) -> None:
+    """A row as an earlier run with these tests' config, `None`, left it."""
+    fingerprint = config_fingerprint(None, 0)
+    store.set_hash("fake", doc_id, content_hash, "t0", config_fingerprint=fingerprint, **fields)
 
 
 def test_run_loads_extracts_and_writes_every_discovered_doc():
@@ -191,7 +198,7 @@ def test_run_with_a_store_processes_a_never_before_seen_doc_as_updated_and_recor
 
 
 def test_run_with_a_store_skips_an_unchanged_doc_with_zero_loads_and_zero_writes(store):
-    store.set_hash("fake", "a", "hash-a", "t0")
+    _ingested(store, "a", "hash-a")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -213,8 +220,8 @@ def test_run_with_a_store_skips_an_unchanged_doc_with_zero_loads_and_zero_writes
 
 
 def test_run_with_a_store_only_reprocesses_the_doc_whose_hash_changed(store):
-    store.set_hash("fake", "a", "hash-a", "t0")
-    store.set_hash("fake", "b", "stale-hash-for-b", "t0")  # differs from ScriptedSource's "hash-b"
+    _ingested(store, "a", "hash-a")
+    _ingested(store, "b", "stale-hash-for-b")  # differs from ScriptedSource's "hash-b"
     source = ScriptedSource([_doc("a"), _doc("b")])
     sink = RecordingSink()
 
@@ -236,7 +243,7 @@ def test_run_with_a_store_only_reprocesses_the_doc_whose_hash_changed(store):
 
 
 def test_run_with_a_store_deletes_non_curated_before_writing_a_changed_doc(store):
-    store.set_hash("fake", "a", "stale-hash", "t0")
+    _ingested(store, "a", "stale-hash")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -288,7 +295,7 @@ def test_run_with_a_store_needs_the_instance_its_hash_rows_belong_to(store):
 
 def test_a_run_that_finds_no_documents_removes_none_unless_told(store):
     """An empty folder can be a Docker mount whose host folder is gone (#139)."""
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "gone", "old-hash")
     sink = RecordingSink()
 
     with pytest.raises(EmptySourceError, match="Nothing was removed"):
@@ -307,7 +314,7 @@ def test_a_run_that_finds_no_documents_removes_none_unless_told(store):
 
 
 def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as_removed(store):
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "gone", "old-hash")
     source = ScriptedSource([])  # "gone" is no longer discovered
     sink = RecordingSink()
 
@@ -328,7 +335,7 @@ def test_run_with_a_store_treats_a_previously_seen_doc_missing_from_discovery_as
 
 
 def test_run_with_a_store_removal_cleanup_runs_against_every_sink(store):
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "gone", "old-hash")
     source = ScriptedSource([])
     sink1, sink2 = RecordingSink(), RecordingSink()
 
@@ -348,8 +355,8 @@ def test_run_with_a_store_removal_cleanup_runs_against_every_sink(store):
 
 
 def test_run_with_a_store_leaves_hashes_for_docs_that_are_still_present(store):
-    store.set_hash("fake", "a", "hash-a", "t0")
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "a", "hash-a")
+    _ingested(store, "gone", "old-hash")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -368,7 +375,7 @@ def test_run_with_a_store_leaves_hashes_for_docs_that_are_still_present(store):
 
 
 def test_run_with_a_store_collects_orphan_flags_raised_by_a_sinks_delete(store):
-    store.set_hash("fake", "a", "stale-hash", "t0")
+    _ingested(store, "a", "stale-hash")
     orphan = OrphanFlag(edge_id="4:abc:1", reason="endpoint gone")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink(orphans_by_doc={"a": (orphan,)})
@@ -387,7 +394,7 @@ def test_run_with_a_store_collects_orphan_flags_raised_by_a_sinks_delete(store):
 
 
 def test_run_with_a_store_collects_orphan_flags_raised_by_doc_removal(store):
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "gone", "old-hash")
     orphan = OrphanFlag(edge_id="4:abc:2", reason="endpoint gone via removal")
     source = ScriptedSource([])
     sink = RecordingSink(orphans_by_doc={"gone": (orphan,)})
@@ -415,7 +422,7 @@ def test_run_with_a_store_collects_orphan_flags_raised_by_doc_removal(store):
 def test_run_with_no_extraction_version_behaves_like_content_hash_alone(store):
     # A source/config with no LLM-extraction concept (extraction_version
     # left at its default None) is completely unaffected by this feature.
-    store.set_hash("fake", "a", "hash-a", "t0")
+    _ingested(store, "a", "hash-a")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -433,7 +440,7 @@ def test_run_with_no_extraction_version_behaves_like_content_hash_alone(store):
 
 
 def test_run_reprocesses_an_unchanged_doc_when_seen_for_the_first_time_with_a_version(store):
-    store.set_hash("fake", "a", "hash-a", "t0")  # previously written with no version tracked
+    _ingested(store, "a", "hash-a")  # previously written with no version tracked
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -457,7 +464,7 @@ def test_run_reprocesses_an_unchanged_doc_when_seen_for_the_first_time_with_a_ve
 
 
 def test_run_skips_an_unchanged_doc_when_prompt_version_and_model_also_match(store):
-    store.set_hash("fake", "a", "hash-a", "t0", prompt_version="1", model="llama3.1")
+    _ingested(store, "a", "hash-a", prompt_version="1", model="llama3.1")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -479,7 +486,7 @@ def test_run_skips_an_unchanged_doc_when_prompt_version_and_model_also_match(sto
 
 
 def test_run_reprocesses_an_unchanged_doc_when_prompt_version_bumped(store):
-    store.set_hash("fake", "a", "hash-a", "t0", prompt_version="1", model="llama3.1")
+    _ingested(store, "a", "hash-a", prompt_version="1", model="llama3.1")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -503,7 +510,7 @@ def test_run_reprocesses_an_unchanged_doc_when_prompt_version_bumped(store):
 
 
 def test_run_reprocesses_an_unchanged_doc_when_model_changed(store):
-    store.set_hash("fake", "a", "hash-a", "t0", prompt_version="1", model="llama3.1")
+    _ingested(store, "a", "hash-a", prompt_version="1", model="llama3.1")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink()
 
@@ -528,7 +535,7 @@ def test_run_curated_edges_survive_a_version_triggered_reextraction(store):
     # Same reuse of delete_non_curated_for_doc as a content change already
     # gets (§6.2) -- RecordingSink's fake delete never touches curated
     # edges by construction, same as the real sinks' Cypher does.
-    store.set_hash("fake", "a", "hash-a", "t0", prompt_version="1", model="llama3.1")
+    _ingested(store, "a", "hash-a", prompt_version="1", model="llama3.1")
     curated_orphan = OrphanFlag(edge_id="curated-edge-1", reason="endpoint gone")
     source = ScriptedSource([_doc("a")])
     sink = RecordingSink(orphans_by_doc={"a": (curated_orphan,)})
@@ -728,7 +735,7 @@ def test_run_stops_before_a_doc_once_should_cancel_returns_true():
 
 
 def test_run_with_a_store_honors_should_cancel_before_removal_cleanup(store):
-    store.set_hash("fake", "gone", "old-hash", "t0")
+    _ingested(store, "gone", "old-hash")
     source = ScriptedSource([])
     sink = RecordingSink()
 
@@ -857,7 +864,7 @@ def test_a_tombstoned_edge_is_not_written():
 
 
 def test_an_orphan_flag_the_rewrite_resolved_is_dropped_from_the_result(store):
-    store.set_hash("fake", "a", "stale-hash", "t0")
+    _ingested(store, "a", "stale-hash")
     kept = OrphanFlag(edge_id="4:abc:1", reason="endpoint gone")
     restored = OrphanFlag(edge_id="4:abc:2", reason="endpoint gone")
     sink = RecordingSink(orphans_by_doc={"a": (kept, restored)}, resolved=("4:abc:2",))

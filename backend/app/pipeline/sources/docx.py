@@ -60,6 +60,8 @@ class DocxSourceAdapter:
     per-row cell dedup."""
 
     source_type = "docx"
+    # Raise when the same file and config give different output (#172).
+    parser_version = 1
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
     source_key = ""
 

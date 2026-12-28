@@ -14,6 +14,10 @@ class SourceAdapter(Protocol):
     # new one, so only set it where that is cheap and calls no model. Such a
     # relationship's `to_id` must be the target's `doc_id`.
 
+    # An adapter also declares `parser_version`, an int raised in a release that
+    # reads the same file and config differently. The pipeline then reads its
+    # unchanged documents again once (#172).
+
     def discover(self, source_path: str) -> list[SourceDoc]:
         """Enumerate documents under `source_path`."""
         ...
