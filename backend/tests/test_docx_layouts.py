@@ -141,6 +141,23 @@ def test_a_row_with_no_text_under_its_header_is_still_a_requirement(tmp_path):
     assert result.document_warning == "No text for BR-1."
 
 
+@pytest.mark.parametrize("layout", [BY_HEADER, {"text_column": 2}], ids=["by-header", "by-number"])
+def test_a_note_merged_across_the_id_and_text_columns_is_not_a_requirement(tmp_path, layout):
+    document = DocxDocument()
+    table = document.add_table(rows=3, cols=2)
+    for j, text in enumerate(["ID", "Requirement"]):
+        table.cell(0, j).text = text
+    table.cell(1, 0).text = "BR-1"
+    table.cell(1, 1).text = "Charge a fee."
+    table.cell(2, 0).merge(table.cell(2, 1)).text = "BR-1 is reviewed yearly."
+    document.save(str(tmp_path / "spec.docx"))
+
+    result = _read(tmp_path / "spec.docx", _rules([layout], id_pattern=r"^BR-\d+"))
+
+    assert _texts(result) == [("BR-1", "Charge a fee.")]
+    assert result.document_warning is None
+
+
 # --- Choosing a layout ------------------------------------------------------
 
 
@@ -224,6 +241,7 @@ def test_named_parts_keep_several_prefixes_apart(tmp_path):
         (r"(?P<prefix>BR)?-?(?P<number>\d+)", "{prefix:s}-{number}", "7", "7"),
         (r"(?P<prefix>BR)-(?P<number>\d+)", "{prefix}{number}", "BR-007", "BR7"),
         (r"BR(\d+)", "BR{:02d}", "BR7", "BR07"),
+        (r"(?P<prefix>[A-Z]+-)?(?P<number>\d+)", "{prefix}{number:02d}", "7", "7"),
     ],
 )
 def test_format_with_named_parts(pattern, id_format, text, expected):
