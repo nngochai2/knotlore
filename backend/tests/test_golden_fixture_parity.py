@@ -99,6 +99,13 @@ _KNOWN_EDGE_DIVERGENCES = {
 }
 
 
+# Docx (#179, ADR-0007 amendment): NAA drops a row's empty cells and equal
+# neighbours before reading columns by position, so `BR03 | (empty) | Ann` is a
+# requirement titled "Ann". Loom keeps every cell (test_docx_cells.py). No
+# fixture document has such a row, so the docx snapshot has no entry to adjust;
+# test_no_docx_fixture_has_a_row_loom_reads_differently fails if one ever does.
+
+
 def _apply_known_divergences(edges: list[dict]) -> list[dict]:
     expected = [dict(e) for e in edges]
     for (from_id, to_id, naa_type), loom_type in _KNOWN_EDGE_DIVERGENCES.items():
@@ -158,3 +165,11 @@ def test_docx_golden_snapshot_covers_every_fixture_file():
     assert golden["plain_prose.docx"]["entities"] == []
     assert golden["zero_extraction.docx"]["entities"] == []
     assert len(golden["with_tables.docx"]["entities"]) == 2
+
+
+def test_no_docx_fixture_has_a_row_loom_reads_differently():
+    documents = DocxSourceAdapter(load_rule_file(str(DOCX_RULE_PATH))).discover(str(DOCS_DIR))
+
+    assert documents
+    # The adapter gives a former hash only to a document with such a row.
+    assert [d.label for d in documents if d.former_hash] == []

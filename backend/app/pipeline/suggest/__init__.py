@@ -19,7 +19,7 @@ from typing import Any
 
 from docx import Document as DocxDocument
 
-from app.pipeline.sources.docx import _dedup_merged_cells
+from app.pipeline.sources.docx import row_cells
 from app.pipeline.sources.files import find_files
 from app.pipeline.suggest.docx import DocxTables, suggest_docx
 from app.pipeline.suggest.obsidian import NoteFile, suggest_obsidian
@@ -78,7 +78,7 @@ def suggest_config(
                 unreadable.append(relative(path))
                 continue
             tables = tuple(
-                tuple(_dedup_merged_cells(row) for row in table.rows) for table in document.tables
+                tuple(row_cells(row) for row in table.rows) for table in document.tables
             )
             documents.append(DocxTables(relative(path), tables))
         proposal = suggest_docx(documents)

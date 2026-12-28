@@ -34,3 +34,11 @@ NAA counts every line after `Tags:`, up to a note's 25th, as header, so the link
 - **The suggester** (ADR-0046) takes the header's end from the same `parse_header`.
 - **Existing graphs:** the hash a re-ingest compares was always of the file's text, so fixing the parser alone would leave affected notes skipped. Their hash is salted, so the next run of an Instance reads them again; other notes are still skipped. Taking over an older graph (ADR-0044) also accepts the unsalted hash, so it doesn't mistake those notes for changed ones.
 - The fixture vault has no `Tags:` line, so its snapshot and the sample seed graph are unchanged.
+
+## Amendment (2026-12-28, #179): a cell's position is its column
+NAA drops a table row's empty cells and consecutive equal texts, then reads the ID from the first of what is left and the text from the second, so `BR03 | (empty) | Ann` is a requirement titled "Ann". Loom now keeps every cell, and reads a merged cell once by telling it apart by the underlying cell, not by equal text.
+- **A requirement with no text** keeps its ID, is named by it, and is a warning in the job result. Unlike a prose-extraction warning (ADR-0022), it doesn't make the next run retry: the document would say the same.
+- **A row whose first cell is empty** is no longer a requirement, even when the second holds an ID. IDs are read from the first column (ADR-0046), so a table with an empty spacer column before them was read before and isn't now.
+- **The suggester** reads rows the same way, and ignores blank rows when judging whether a column holds IDs.
+- **Existing graphs:** as for #157, a document with a row that is now read differently has its hash salted, so the next run of an Instance reads it again; others are still skipped. Telling them apart means opening every Word file at each discovery (about 35 ms for a 100-row table).
+- The fixture documents and the sample spec have no such row, so the golden snapshot and sample seed graph are unchanged.

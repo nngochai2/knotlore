@@ -63,8 +63,9 @@ def _slug(text: str) -> str:
 
 
 def _id_column(table: Sequence[Sequence[str]], column: int) -> list[re.Match[str]] | None:
-    """The ID matches in `column`, if it is ID-like; the first row may be a header."""
-    cells = [row[column] for row in table if len(row) > column]
+    """The ID matches in `column`, if it is ID-like; the first row may be a header.
+    Blank rows, as a template leaves them, don't count."""
+    cells = [row[column] for row in table if len(row) > column and any(row)]
     body = cells[1:] if cells and not _ID_RE.match(cells[0]) else cells
     matches = [m for m in (_ID_RE.match(c) for c in body) if m]
     if len(matches) < ID_MIN_ROWS or len(matches) < ID_MIN_SHARE * len(body):
@@ -95,7 +96,8 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
                 continue
             for column in range(1, width):
                 if _id_column(table, column):
-                    elsewhere[table[0][column] if len(table[0]) > column else f"column {column + 1}"] += 1
+                    header = table[0][column] if len(table[0]) > column else ""
+                    elsewhere[header or f"column {column + 1}"] += 1
                     break
 
     chosen = min(prefixes, key=lambda p: (-prefixes[p].rows, p), default=None)

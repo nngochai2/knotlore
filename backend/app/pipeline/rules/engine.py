@@ -59,7 +59,8 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
 
 @dataclass(frozen=True)
 class TableRow:
-    """One table row's non-empty, merged-cell-deduplicated cell texts."""
+    """One table row's cell texts in column order: empty cells are kept, and a
+    merged cell appears once."""
 
     cells: tuple[str, ...]
 

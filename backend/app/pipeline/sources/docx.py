@@ -1,10 +1,9 @@
 """Docx source adapter (spec §4.1, §7; ADR-0001, ADR-0006).
 
 Owns all python-docx-specific mechanics — opening a `.docx` file, walking
-its body for paragraphs vs. tables, and deduplicating the duplicate
-adjacent cell text python-docx reports for merged table cells. Row
-matching and extraction (id/title/category/named-extraction logic) is
-delegated to `pipeline/rules/engine.py`, ported from NAA's
+its body for paragraphs vs. tables, and reading each table row as one text
+per cell (`row_cells`). Row matching and extraction
+(id/title/category/named-extraction logic) is delegated to `pipeline/rules/engine.py`, ported from NAA's
 `DocxRuleParser` (`NAA/webapp/src/docx_generic_parser.py`, ADR-0001).
 
 Only the generic parent-link path is lifted: a requirement item may carry
@@ -18,6 +17,8 @@ the rule-config level instead.
 from __future__ import annotations
 
 import hashlib
+import io
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -35,16 +36,48 @@ from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 load_config = load_rule_file
 
 
-def _dedup_merged_cells(row: _Row) -> tuple[str, ...]:
-    """Merged table cells appear as duplicate adjacent text in
-    python-docx. Keep only the first occurrence of each consecutive
-    duplicate, then drop empty cells entirely."""
-    deduped: list[str] = []
+def row_cells(row: _Row) -> tuple[str, ...]:
+    """One text per cell of a table row, empty cells included, so a cell's
+    position says which column it is in (#179). python-docx lists a merged cell
+    once for every grid column it spans: those are the same underlying cell and
+    are read once. Separate cells with equal text stay separate."""
+    texts: list[str] = []
+    previous = None
     for cell in row.cells:
-        text = cell.text.strip()
-        if not deduped or text != deduped[-1]:
-            deduped.append(text)
-    return tuple(c for c in deduped if c)
+        if cell._tc is not previous:
+            texts.append(cell.text.strip())
+        previous = cell._tc
+    return tuple(texts)
+
+
+def _read_differently_before_179(cells: tuple[str, ...]) -> bool:
+    """Whether dropping empty cells and equal neighbours, as earlier releases
+    did, changed what is read from this row: its first two cells (ID and text),
+    or a repeated value in the context."""
+    if not any(cells):
+        return False
+    return "" in cells[:2] or any(a == b != "" for a, b in pairwise(cells))
+
+
+def _content_hashes(path: Path) -> tuple[str, str]:
+    """(what a re-ingest compares to decide whether to skip a document, what an
+    earlier release recorded for the same file where that differs, else "").
+
+    A file with a row that is now read differently is itself unchanged, so its
+    hash is salted to have it read again (ADR-0007, #179 amendment)."""
+    data = path.read_bytes()
+    plain = hashlib.md5(data).hexdigest()
+    try:
+        affected = any(
+            _read_differently_before_179(row_cells(row))
+            for table in DocxDocument(io.BytesIO(data)).tables
+            for row in table.rows
+        )
+    except Exception:  # noqa: BLE001 - not readable as Word: `load` reports it
+        return plain, ""
+    if not affected:
+        return plain, ""
+    return hashlib.md5(data + b"\0cells-179").hexdigest(), plain
 
 
 def _element_tag(child: Any) -> str:
@@ -57,7 +90,7 @@ class DocxSourceAdapter:
     `discover`/`load`/`extract` per the `SourceAdapter` protocol. `load()`
     does one pass over the document body (NAA does two — a context pass
     and an items pass) since both need the same per-table id-row check and
-    per-row cell dedup."""
+    per-row cell reading."""
 
     source_type = "docx"
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
@@ -77,13 +110,14 @@ class DocxSourceAdapter:
             # .as_posix() (not str()) so doc_id is stable across OSes, same
             # reasoning as ObsidianSourceAdapter.discover().
             doc_id = document_id(self.source_key, relative_path.as_posix())
-            content_hash = hashlib.md5(f.read_bytes()).hexdigest()
+            content_hash, former_hash = _content_hashes(f)
             docs.append(
                 SourceDoc(
                     doc_id=doc_id,
                     path=str(f),
                     content_hash=content_hash,
                     label=relative_path.as_posix(),
+                    former_hash=former_hash,
                 )
             )
         return docs
@@ -104,12 +138,12 @@ class DocxSourceAdapter:
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
-                table_rows = [TableRow(cells=_dedup_merged_cells(row)) for row in table.rows]
+                table_rows = [TableRow(cells=row_cells(row)) for row in table.rows]
 
                 if self._engine.table_contains_id_row(table_rows):
                     rows.extend(table_rows)
                 elif self.rule_file.context.include_non_br_tables:
-                    rows_text = ["  ".join(row.cells) for row in table_rows if row.cells]
+                    rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                     if rows_text:
                         context_parts.append("\n".join(rows_text))
 
@@ -131,6 +165,8 @@ class DocxSourceAdapter:
             doc_id=loaded.doc.doc_id,
             source_file=source_file,
         )
+        # Before prose extraction adds its own: these are the table rows'.
+        textless = dict.fromkeys(str(e.properties["req_id"]) for e in entities if not e.properties["body"])
 
         warning: str | None = None
         prose_extraction = self.rule_file.context.prose_extraction
@@ -157,4 +193,5 @@ class DocxSourceAdapter:
             entities=entities,
             relationships=relationships,
             warning=warning,
+            document_warning=f"No text for {', '.join(textless)}." if textless else None,
         )
