@@ -227,6 +227,8 @@ def connect(
 
 class AzureDevOpsSourceAdapter:
     source_type = "azure_devops"
+    # Raise when the same file and config give different output (#172).
+    parser_version = 1
 
     def __init__(self, config: AzureDevOpsConfig, transport: Transport | None = None) -> None:
         """`transport` overrides httpx's for a live `source_path` (tests);

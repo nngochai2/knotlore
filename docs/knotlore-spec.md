@@ -131,7 +131,8 @@ class Pipeline:
     def run(self, source: SourceAdapter, source_path: str,
             sinks: list[SinkAdapter], config: ParsingConfig,
             progress: ProgressCallback) -> JobResult:
-        # 1. discover docs; compare content_hash against SQLite → skip unchanged
+        # 1. discover docs; compare content_hash and config fingerprint against
+        #    SQLite → skip unchanged (§6.1)
         # 2. per changed doc: load → extract → apply rules
         # 3. per sink: delete_non_curated_for_doc(doc) → write(result)
         # 4. diff discovered doc_ids against SQLite's previously-seen set;
@@ -218,7 +219,7 @@ Adding new entity/relationship types (or new shared entity types) later is a sch
 ## 6. Behavioral invariants (the rules that keep this sane)
 
 ### 6.1 Incremental by default
-Every job computes `content_hash` per discovered document and compares against SQLite, among the running Instance's own rows (§6.6). Unchanged docs are **skipped** and reported as such. Every other doc is processed: `delete_non_curated_for_doc` then `write`, including one with no hash row, which the graph may already hold. The nodes about to be written again are kept (stripped of their old properties), so other documents' edges into them survive. A document removed from the source entirely (no longer found by `discover()`) is treated the same way — `delete_non_curated_for_doc` runs against it and its SQLite hash-table row is dropped (see ADR-0008). There is no separate "full re-ingest" button in v1; deleting the SQLite hash table is the escape hatch for a from-scratch rebuild.
+Every job computes `content_hash` per discovered document and compares against SQLite, among the running Instance's own rows (§6.6). A doc is **skipped**, and reported as such, when its content and the rules it was read with are both unchanged: its `content_hash`, its **config fingerprint** (the source's parsed config without the config's own `name`, and the adapter's parser version) and, with prose extraction, the model and prompt version all match its row (ADR-0020). Every other doc is processed: `delete_non_curated_for_doc` then `write`, including one with no hash row, which the graph may already hold. The nodes about to be written again are kept (stripped of their old properties), so other documents' edges into them survive. A document removed from the source entirely (no longer found by `discover()`) is treated the same way — `delete_non_curated_for_doc` runs against it and its SQLite hash-table row is dropped (see ADR-0008). There is no separate "full re-ingest" button in v1; deleting the SQLite hash table is the escape hatch for a from-scratch rebuild.
 
 One write reaches into skipped documents (#109, ADR-0008). When a run records a document the Instance had no hash row for, and the source resolves links against the other documents found (Obsidian), the unchanged documents are read again and only their links into the new ones are written, after the run's other writes and through the tombstone filter. They are still reported as skipped. If that pass fails or is cancelled, the next run completes it; a failure shows as a warning on the document it couldn't read or write.
 

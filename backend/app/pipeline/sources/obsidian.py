@@ -525,6 +525,8 @@ class ObsidianSourceAdapter:
     """
 
     source_type = "obsidian"
+    # Raise when the same file and config give different output (#172).
+    parser_version = 1
     # A wikilink or tag only becomes an edge if its target note is there (#109).
     links_resolve_against_other_documents = True
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
