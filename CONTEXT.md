@@ -58,6 +58,9 @@ A named, saved recipe of **source type + source path + sink(s)** — not the rul
 ## Source (UI name for an Instance)
 The UI calls an [[instance]] a **Source**: the Sources page, "Add source", "Delete this source?". **Instance** stays the term in code, the API, URLs (`/instances`), stored data and these documents. Where a screen means the kind of thing read (Obsidian, Word, Azure DevOps), it says **Type**, so the two aren't confused. See ADR-0047.
 
+## Run warning
+Something about a whole job run that a user should know, such as that a limit left part of the source out. A [[source]] adapter reports it on every run while it applies, even when every document is skipped, and the run still succeeds. Distinct from a warning on one document, which is lost when that document is next skipped as unchanged.
+
 ## Issue
 A tracker item imported **read-only** as an `ISSUE` node, with `tracker` (e.g. `azure-devops`) and `kind` (Bug, Task, PBI…). In Azure DevOps it's called a **work item**, and that's the only tracker in v0.1. It holds title, state, iteration/area, estimate, description and acceptance criteria. It also holds `requirement_ids`, the requirement IDs it cites, which MCP tools join to `REQUIREMENT.req_id` at query time: a property, not an edge (ADR-0036). Work item links (`parent_id`, `related_ids`) and attachments (`attachment_names`, `attachment_md5s`) are query-time properties for the same reason (ADR-0037). Its document's content hash is the work item's revision number, `rev:<n>`. Write actions (creating or updating items) belong to the optional Azure DevOps MCP plugin, not to ingestion. See ADR-0030, ADR-0035, ADR-0036, ADR-0037.
 

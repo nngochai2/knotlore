@@ -498,3 +498,32 @@ def test_a_hash_awaiting_links_reads_as_the_plain_hash_until_marked_linked():
     assert hashes.doc_ids_awaiting_links("i") == set()
     assert (hashes.get_hash("i", "new"), hashes.get_hash("i", "old")) == ("h1", "h2")
     assert hashes.doc_ids_awaiting_links("other") == {"new"}
+
+
+def test_job_store_keeps_a_results_run_warnings(conn: sqlite3.Connection, instance_id: str):
+    store = JobStore(conn)
+    store.create_job("job1", instance_id, "obsidian", "/vault", ["neo4j"], "default.yml", "t0")
+    result = JobResult(doc_statuses=[DocStatus("a.md", "skipped")], warnings=["History was cut."])
+
+    store.complete_job("job1", "completed", result, "t2")
+
+    row = store.get_job("job1")
+    assert row is not None
+    assert row.result == result
+
+
+def test_job_store_loads_a_result_saved_without_run_warnings(
+    conn: sqlite3.Connection, instance_id: str
+):
+    store = JobStore(conn)
+    store.create_job("job1", instance_id, "obsidian", "/vault", ["neo4j"], "default.yml", "t0")
+    # As a release before #196 saved it.
+    saved = '{"doc_statuses": [{"doc_id": "a.md", "outcome": "updated"}], "orphans": []}'
+    with conn:
+        conn.execute("UPDATE jobs SET status = 'completed', result = ?", (saved,))
+
+    row = store.get_job("job1")
+
+    assert row is not None and row.result is not None
+    assert row.result.warnings == []
+    assert [s.doc_id for s in row.result.doc_statuses] == ["a.md"]

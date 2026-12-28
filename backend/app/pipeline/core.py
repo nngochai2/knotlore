@@ -30,7 +30,7 @@ from app.jobs.store import HashStore, SourceKeyStore
 from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.source_keys import source_key_for
-from app.pipeline.sources.base import EmptySourceError, KeyedSource, SourceAdapter
+from app.pipeline.sources.base import EmptySourceError, KeyedSource, SourceAdapter, WarningSource
 from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult, SourceDoc
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
@@ -123,6 +123,8 @@ class Pipeline:
         previously_seen: set[str] = set()
         awaiting: set[str] = set()
         result = JobResult()
+        if isinstance(source, WarningSource):
+            result.warnings.extend(source.run_warnings())
         total = len(docs)
 
         if store is not None and instance_id is not None:

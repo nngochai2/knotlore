@@ -835,6 +835,8 @@ export interface components {
             status: "pending" | "running" | "completed" | "failed" | "cancelled";
             /** Updated At */
             updated_at: string;
+            /** Warnings */
+            warnings: string[];
         };
         /** ManifestErrorOut */
         ManifestErrorOut: {

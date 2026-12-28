@@ -895,3 +895,65 @@ def test_a_source_that_doesnt_opt_in_never_has_unchanged_docs_read_again(store):
     assert second.loaded == ["b"]
     assert [doc_id for doc_id, _ in sink.writes] == ["b"]
     assert store.doc_ids_awaiting_links("fake") == set()
+
+
+# Warnings about the whole run (#196).
+
+
+class WarningSource(ScriptedSource):
+    def __init__(self, docs: list[SourceDoc], about_the_run: list[str]):
+        super().__init__(docs)
+        self.about_the_run = about_the_run
+        self.discovered = False
+
+    def discover(self, source_path: str) -> list[SourceDoc]:
+        self.discovered = True
+        return super().discover(source_path)
+
+    def run_warnings(self) -> list[str]:
+        # An adapter only knows these once it has looked at the source.
+        return self.about_the_run if self.discovered else []
+
+
+def _run_source(source: ScriptedSource, store: HashStore, **options: object):
+    return Pipeline().run(
+        source=source,
+        source_path="/vault",
+        sinks=[RecordingSink()],
+        config=None,
+        progress=lambda *_: None,
+        store=store,
+        instance_id="inst",
+        **options,  # type: ignore[arg-type]
+    )
+
+
+def test_run_collects_the_adapters_run_warnings(store: HashStore):
+    result = _run_source(WarningSource([_doc("a")], ["History was cut."]), store)
+
+    assert result.warnings == ["History was cut."]
+    assert [(s.outcome, s.warning) for s in result.doc_statuses] == [("updated", None)]
+
+
+def test_run_warnings_show_on_every_run_though_every_document_is_skipped(store: HashStore):
+    source = WarningSource([_doc("a"), _doc("b")], ["History was cut."])
+    _run_source(source, store)
+
+    result = _run_source(source, store)
+
+    assert [s.outcome for s in result.doc_statuses] == ["skipped", "skipped"]
+    assert result.warnings == ["History was cut."]
+
+
+def test_run_keeps_the_run_warnings_of_a_cancelled_run(store: HashStore):
+    _ingested(store, "gone", "hash-gone")
+
+    result = _run_source(
+        WarningSource([_doc("a")], ["History was cut."]), store, should_cancel=lambda: True
+    )
+
+    assert result.warnings == ["History was cut."]
+
+
+def test_run_has_no_run_warnings_for_an_adapter_that_reports_none(store: HashStore):
+    assert _run_source(ScriptedSource([_doc("a")]), store).warnings == []

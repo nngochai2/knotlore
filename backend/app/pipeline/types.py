@@ -183,3 +183,5 @@ class DocStatus:
 class JobResult:
     doc_statuses: list[DocStatus] = field(default_factory=list)
     orphans: list[OrphanFlag] = field(default_factory=list)
+    # About the run as a whole, from the source adapter (`WarningSource`).
+    warnings: list[str] = field(default_factory=list)

@@ -70,6 +70,8 @@ class JobOut(ResponseModel):
     progress: float
     doc_statuses: list[DocStatusOut]
     orphans: list[OrphanFlagOut]
+    # About the run as a whole. A document's own warning is on its status.
+    warnings: list[str]
     error: str | None
     # Set for the failures the UI offers a way on from (#139).
     error_code: JobErrorCode | None
@@ -87,6 +89,7 @@ class JobListResponse(ResponseModel):
 def _to_job_out(row: JobRow) -> JobOut:
     doc_statuses = row.result.doc_statuses if row.result is not None else []
     orphans = row.result.orphans if row.result is not None else []
+    warnings = row.result.warnings if row.result is not None else []
     return JobOut(
         id=row.id,
         instance_id=row.instance_id,
@@ -107,6 +110,7 @@ def _to_job_out(row: JobRow) -> JobOut:
             for s in doc_statuses
         ],
         orphans=[OrphanFlagOut(edge_id=o.edge_id, reason=o.reason) for o in orphans],
+        warnings=warnings,
         error=row.error,
         error_code=row.error_code,
         created_at=row.created_at,
