@@ -550,8 +550,10 @@ def test_built_in_heading_styles_are_headings_without_an_outline_level(tmp_path)
         ("FR-1", "Unlock\nWith a card.\nErrors"),
         ("FR-2", "Lock"),
         ("FR-3", "Charge a fee."),
+        # Level 9 makes it body text, for the paragraph layout.
+        ("FR-4", "Body text"),
     ]
-    assert [e.rule_id for e in result.entities] == ["ly-1", "ly-1", "ly-2"]
+    assert [e.rule_id for e in result.entities] == ["ly-1", "ly-1", "ly-2", "ly-2"]
 
 
 def test_an_outline_level_wins_over_a_heading_style_name(tmp_path):

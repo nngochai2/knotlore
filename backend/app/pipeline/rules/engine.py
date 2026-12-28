@@ -79,7 +79,11 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
         except ValueError:
             return match.group(0)
     try:
-        return id_format.format(int(match.group(1)))
+        first = match.group(1)
+        # An optional group the ID doesn't have.
+        if first is None:
+            return match.group(0)
+        return id_format.format(int(first))
     except (IndexError, ValueError):
         return id_format.format(match.group(0))
 

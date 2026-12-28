@@ -18,6 +18,7 @@ the rule-config level instead.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,9 @@ def _element_tag(child: Any) -> str:
 
 # The outline level Word gives to text that is not a heading.
 _BODY_TEXT = 9
+# Word's own heading styles are headings even where a file leaves their
+# outline level out; the number in the name then says it (ADR-0049).
+_HEADING_STYLE = re.compile(r"heading ([1-9])", re.IGNORECASE)
 
 
 def _outline_level(element: Any) -> int | None:
@@ -91,23 +95,28 @@ def _outline_level(element: Any) -> int | None:
 
 def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
     """(whether the paragraph's style is a table of contents one, the outline
-    level the style or one it is based on sets)."""
+    level the style or one it is based on sets, or else the level of a built-in
+    heading style among them)."""
     try:
         style: Any = paragraph.style
         if style is None:
             return False, None
         contents = (style.name or "").lower().startswith("toc")
         level: int | None = None
+        named: int | None = None
         seen: set[str] = set()
         while style is not None and level is None and style.style_id not in seen:
             seen.add(style.style_id)
             level = _outline_level(style.element)
+            heading = _HEADING_STYLE.fullmatch(style.name or "")
+            if heading and named is None:
+                named = int(heading.group(1)) - 1
             style = style.base_style
     except Exception:
         # A file with a styles part python-docx can't use raises here, and
         # whatever it raises, the document's paragraphs can still be read.
         return False, None
-    return contents, level
+    return contents, named if level is None else level
 
 
 def _line(paragraph: Paragraph) -> Line:
