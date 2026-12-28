@@ -109,6 +109,10 @@ class ExtractionResult:
     unreachable/timed-out Ollama or an unusable response, while `entities`/
     `relationships` still carry whatever *did* succeed (the regex engine's
     output). `None` means nothing degraded.
+
+    `document_warning` is about what the document itself says, such as a
+    requirement with no text. Reading it again would say the same, so unlike
+    `warning` it doesn't make the next run retry.
     """
 
     doc_id: str
@@ -116,6 +120,7 @@ class ExtractionResult:
     entities: tuple[Entity, ...] = ()
     relationships: tuple[Relationship, ...] = ()
     warning: str | None = None
+    document_warning: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,10 +161,11 @@ class DeleteReport:
 
 @dataclass(frozen=True)
 class DocStatus:
-    """`warning` (ADR-0022) carries a non-fatal degradation for an
-    otherwise-`updated` doc (a prose-extraction failure whose regex output
-    still wrote) — distinct from `error`, which only ever accompanies
-    `outcome="failed"`. Surfaced the same way `JobResult.orphans` is meant
+    """`warning` carries what a person should look at in an otherwise-`updated`
+    doc: a non-fatal degradation (ADR-0022, a prose-extraction failure whose
+    regex output still wrote) or something missing from the document itself
+    (a requirement with no text) — distinct from `error`, which only ever
+    accompanies `outcome="failed"`. Surfaced the same way `JobResult.orphans` is meant
     to be: expandable per-row detail in the Ingest results table, not a
     reason to treat the whole doc as failed.
 

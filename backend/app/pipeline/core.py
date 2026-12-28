@@ -212,8 +212,11 @@ class Pipeline:
                         and (doc.doc_id not in previously_seen or doc.doc_id in awaiting),
                     )
 
+                warnings = (extraction.document_warning, extraction.warning)
                 result.doc_statuses.append(
-                    DocStatus(doc.doc_id, "updated", warning=extraction.warning, label=label)
+                    DocStatus(
+                        doc.doc_id, "updated", warning=" ".join(filter(None, warnings)) or None, label=label
+                    )
                 )
             except Exception as exc:
                 result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))

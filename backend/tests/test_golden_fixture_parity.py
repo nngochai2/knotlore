@@ -99,6 +99,12 @@ _KNOWN_EDGE_DIVERGENCES = {
 }
 
 
+# Docx (#179, ADR-0007 amendment): NAA drops a row's empty cells and equal
+# neighbours before reading columns by position, so `BR03 | (empty) | Ann` is a
+# requirement titled "Ann". Loom keeps every cell (test_docx_cells.py). No
+# fixture document has such a row, so the docx snapshot has no entry to adjust.
+
+
 def _apply_known_divergences(edges: list[dict]) -> list[dict]:
     expected = [dict(e) for e in edges]
     for (from_id, to_id, naa_type), loom_type in _KNOWN_EDGE_DIVERGENCES.items():

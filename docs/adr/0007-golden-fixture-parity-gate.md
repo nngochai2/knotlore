@@ -34,3 +34,13 @@ NAA counts every line after `Tags:`, up to a note's 25th, as header, so the link
 - **The suggester** (ADR-0046) takes the header's end from the same `parse_header`.
 - **Existing graphs:** the hash a re-ingest compares was always of the file's text, so fixing the parser alone would leave affected notes skipped. Their hash is salted, so the next run of an Instance reads them again; other notes are still skipped. Taking over an older graph (ADR-0044) also accepts the unsalted hash, so it doesn't mistake those notes for changed ones.
 - The fixture vault has no `Tags:` line, so its snapshot and the sample seed graph are unchanged.
+
+## Amendment (2026-12-28, #179): a cell's position is its column
+NAA drops a table row's empty cells and consecutive equal texts, then reads the ID from the first of what is left and the text from the second, so `BR03 | (empty) | Ann` is a requirement titled "Ann". Loom now keeps every cell, and reads a merged cell once by telling it apart by the underlying cell, not by equal text.
+- **A requirement with no text** keeps its ID, is named by it, and is a warning in the job result. Unlike a prose-extraction warning (ADR-0022), it doesn't make the next run retry: the document would say the same.
+- **A row whose first cell is empty** is no longer a requirement, even when the second holds an ID. IDs are read from the first column (ADR-0046), so a table with such a column of its own before them was read before and isn't now, unless it is covered next.
+- **Leading columns empty in every row** of a table are left out, so a spacer column before the IDs still works. No text can shift into a requirement this way: there is none in those columns.
+- **IDs that aren't read** are a warning in the job result naming the column, where a table's first column holds none and a later one does: a spacer column with a title or numbers, but also a table that only refers to requirements. A table whose IDs are read from the first column says nothing about others beside them. On the re-read below, requirements no longer read leave the graph; one holding a curated edge is kept and the edge flagged orphaned (spec §6.3).
+- **The suggester** reads rows the same way, and ignores blank rows when judging whether a column holds IDs.
+- **Existing graphs:** the Word adapter's `parser_version` is 2 ([ADR-0020](0020-model-prompt-version-triggers-re-extraction.md), #172 amendment), so the next run of an Instance reads every Word document again once, including the LLM pass where prose extraction is on.
+- The fixture documents and the sample spec have no such row, so the golden snapshot and sample seed graph are unchanged.
