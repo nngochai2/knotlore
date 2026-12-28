@@ -8,6 +8,7 @@ import {
   folderPreviewKey,
   folderPreviewSummary,
   instanceNameFor,
+  newInstanceRequest,
   newConfigId,
   previewDocumentFor,
   rulesSaved,
@@ -50,6 +51,18 @@ describe("configStepReady", () => {
     expect(configStepReady({ ...draft, sourcePath: "  " })).toBe(false);
     expect(configStepReady({ ...draft, sinks: [] })).toBe(false);
     expect(configStepReady({ ...draft, sourceType: "" })).toBe(false);
+  });
+});
+
+describe("newInstanceRequest", () => {
+  it("sends the path without the spaces around it", () => {
+    const draft = { name: " ", sourceType: "obsidian", sourcePath: " /sources/My Vault ", sinks: ["neo4j"] };
+    expect(newInstanceRequest(draft)).toEqual({
+      name: undefined,
+      source_type: "obsidian",
+      source_path: "/sources/My Vault",
+      sinks: ["neo4j"],
+    });
   });
 });
 

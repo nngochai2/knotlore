@@ -62,6 +62,17 @@ export function instanceNameFor(draft: { name: string; sourceType: string; sourc
   return `${AUTO_NAME_LABELS[draft.sourceType] ?? draft.sourceType} — ${base}`;
 }
 
+/** The request that creates the Instance. The path is trimmed, as the preview
+ * and suggestions trim it: a pasted space would name a folder that isn't there. */
+export function newInstanceRequest(draft: { name: string; sourceType: string; sourcePath: string; sinks: string[] }) {
+  return {
+    name: draft.name.trim() || undefined,
+    source_type: draft.sourceType,
+    source_path: draft.sourcePath.trim(),
+    sinks: draft.sinks,
+  };
+}
+
 /** A config id (the YAML file's name) from `name`, not one in `taken`. */
 export function newConfigId(name: string, taken: string[]): string {
   const base =

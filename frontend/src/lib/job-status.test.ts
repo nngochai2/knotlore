@@ -64,8 +64,12 @@ describe("completedSummary", () => {
     expect(completedSummary(counts({ updated: 2 }))).toEqual({ tone: "ok", counts: "2 updated", failed: null });
   });
 
-  it("says so when the job touched no document", () => {
-    expect(completedSummary(counts())).toEqual({ tone: "ok", counts: "no changes", failed: null });
+  it("warns when the job found no documents", () => {
+    expect(completedSummary(counts())).toEqual({ tone: "empty", counts: "no documents found", failed: null });
+  });
+
+  it("is ok when every document was unchanged", () => {
+    expect(completedSummary(counts({ skipped: 2 })).tone).toBe("ok");
   });
 });
 
@@ -81,10 +85,16 @@ describe("jobBadge", () => {
     });
   });
 
-  it("stays completed when nothing failed, or there were no documents", () => {
+  it("stays completed when nothing failed", () => {
     const completed = { text: "completed", style: STATUS_STYLES.completed };
     expect(jobBadge("completed", counts({ updated: 1, skipped: 1, removed: 1 }))).toEqual(completed);
-    expect(jobBadge("completed", counts())).toEqual(completed);
+  });
+
+  it("is a warning when no documents were found", () => {
+    expect(jobBadge("completed", counts())).toEqual({
+      text: "no documents",
+      style: "bg-[var(--warn-soft)] text-[var(--warn)]",
+    });
   });
 
   it("shows the plain status when the outcomes aren't known", () => {

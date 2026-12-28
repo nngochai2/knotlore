@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ChangeFolderDialog } from "@/components/change-folder-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StatusBadge } from "@/components/status-badge";
-import { outcomeCounts } from "@/lib/job-status";
+import { noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
 import { hasFolderPath } from "@/lib/folder-change";
 import { useRestoredScroll } from "@/hooks/use-page-state";
@@ -25,7 +25,7 @@ function jobDetail(job: Job): string {
   if (job.status === "cancelled") return "Cancelled";
   const counts = new Map<string, number>();
   for (const doc of job.doc_statuses) counts.set(doc.outcome, (counts.get(doc.outcome) ?? 0) + 1);
-  if (counts.size === 0) return "No changes";
+  if (counts.size === 0) return `No documents found. ${noDocumentsHint(job.source_type)}`;
   return [...counts.entries()].map(([outcome, n]) => `${n} ${outcome}`).join(", ");
 }
 

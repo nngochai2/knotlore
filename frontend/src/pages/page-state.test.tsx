@@ -60,6 +60,7 @@ describe("Ingest", () => {
   const job = (status: string) => ({
     id: "job-1",
     instance_id: "inst-a",
+    source_type: "obsidian",
     config_id: "obsidian-default",
     status,
     progress: status === "running" ? 0.4 : 1,
@@ -116,6 +117,15 @@ describe("Ingest", () => {
     pageState.set("ingest.jobId", "job-1");
     const html = render(<Ingest />, "/ingest", [...seed, [["job", "job-1"], job("completed")]]);
     expect(html).toContain("Completed");
+  });
+
+  it("warns that a finished job found no documents, with a way to its rules", async () => {
+    const { render, pageState, Ingest } = await leaveMidWizard();
+    pageState.set("ingest.jobId", "job-1");
+    const html = render(<Ingest />, "/ingest", [...seed, [["job", "job-1"], job("completed")]]);
+    expect(html).toContain("no documents found");
+    expect(html).toContain("Nothing was added to the graph.");
+    expect(html).toContain('href="/rules/obsidian-default"');
   });
 });
 

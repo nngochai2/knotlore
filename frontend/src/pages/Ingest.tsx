@@ -17,9 +17,9 @@ import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
-import { completedSummary, docLabel, failedJobWayOn, outcomeCounts } from "@/lib/job-status";
+import { completedSummary, docLabel, failedJobWayOn, noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { hasFolderPath } from "@/lib/folder-change";
-import { configStepReady, instanceNameFor, rulesSaved } from "@/lib/ingest-config";
+import { configStepReady, instanceNameFor, newInstanceRequest, rulesSaved } from "@/lib/ingest-config";
 import type { SuggestedDraft } from "@/lib/suggest";
 import { pageState } from "@/lib/page-state";
 import {
@@ -91,7 +91,7 @@ function OptionCard({
 /** An instance's identity (ADR-0025): source type, path and the set of
  * sinks, as one comparable string. */
 function instanceIdentity(draft: Draft): string {
-  return JSON.stringify([draft.sourceType, draft.sourcePath, [...draft.sinks].sort()]);
+  return JSON.stringify([draft.sourceType, draft.sourcePath.trim(), [...draft.sinks].sort()]);
 }
 
 export function Ingest() {
@@ -218,14 +218,7 @@ export function Ingest() {
     mutationFn: async () => {
       const instanceId = isExisting
         ? selectedInstanceId
-        : (
-            await createInstance({
-              name: draft.name.trim() || undefined,
-              source_type: draft.sourceType,
-              source_path: draft.sourcePath,
-              sinks: draft.sinks,
-            })
-          ).instance_id;
+        : (await createInstance(newInstanceRequest(draft))).instance_id;
       return createJob({ instance_id: instanceId, config_id: configId });
     },
     onSuccess: (data) => {
@@ -504,7 +497,7 @@ export function Ingest() {
                   ["Source", instanceChipLabel],
                   ["Type", sourceLabel(draft.sourceType)],
                   ["Destination", sinkLabel(draft.sinks)],
-                  ["Path", draft.sourcePath || "—"],
+                  ["Path", draft.sourcePath.trim() || "—"],
                   ["Config", configTitle(availableConfigs, configId)],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 border-b border-[var(--border)] py-2 text-sm">
@@ -583,7 +576,7 @@ export function Ingest() {
         <section className="mt-6 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
           <div className="flex items-center justify-between">
             {summary ? (
-              <span className={cn("text-sm font-medium", summary.tone === "failed" && "text-[var(--fail)]")}>
+              <span className={cn("text-sm font-medium", summary.tone === "failed" && "text-[var(--fail)]", summary.tone === "empty" && "text-[var(--warn)]")}>
                 Completed: {summary.counts}
                 {summary.failed && (
                   <>
@@ -609,6 +602,17 @@ export function Ingest() {
               style={{ width: `${Math.round(job.progress * 100)}%` }}
             />
           </div>
+
+          {summary?.tone === "empty" && (
+            <div role="alert" className="mt-3 rounded-md bg-[var(--warn-soft)] p-2 text-sm text-[var(--warn)]">
+              <p>
+                Nothing was added to the graph. {noDocumentsHint(job.source_type)}
+              </p>
+              <Link to={`/rules/${encodeURIComponent(job.config_id)}`} className="mt-1.5 inline-block underline">
+                Check the rules
+              </Link>
+            </div>
+          )}
 
           {job.status === "failed" && job.error && (
             <div role="alert" className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">
