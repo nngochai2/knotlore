@@ -64,7 +64,7 @@ Checked on 2026-12-28 at `22db22f`.
 
 **Git history.** Works from a local clone, needs no credentials and doesn't depend on the host. The schema already has `COMMIT`, `CHANGES` and `REFERENCES`. The limit is link quality: in one study of six open-source projects about 60% of commits were linked to an issue [8]. Show coverage ("61% of commits cite an issue") instead of implying completeness.
 
-**Jira.** [ADR-0030](../adr/0030-traceability-sources-git-history-and-issue-tracker.md) planned Jira Data Center only. That needs revisiting: Atlassian stopped selling Data Center to new customers on 2026-03-30 and ends it on 2029-03-28 [9]. Support Cloud first, with Data Center as a second sign-in and search variant while its users remain. [#54](https://github.com/nngochai2/knotlore/issues/54) is a live-actions plugin, a different thing from this adapter.
+**Jira.** [ADR-0030](../adr/0030-traceability-sources-git-history-and-issue-tracker.md) planned Jira Data Center only. That needs revisiting: Atlassian stopped selling Data Center to new customers on 2026-03-30 and ends it on 2029-03-28 [9]. Which edition to support first is open: Data Center is shrinking, but teams entirely on Atlassian Cloud already have Atlassian's own graph (see [Competition](#competition)). Settle it in the interviews below. [#54](https://github.com/nngochai2/knotlore/issues/54) is a live-actions plugin, a different thing from this adapter.
 
 **Confluence.** Pages come through a REST API with a structured body, and can be searched by last-modified date [10], which suits incremental runs. Requirement tables in pages resemble the ones the docx rules already read, so much of the rule engine may carry over. That needs a prototype. Share the client and sign-in with Jira.
 
@@ -84,9 +84,16 @@ Checked on 2026-12-28 at `22db22f`.
 
 ## Competition
 
-Atlassian's own MCP server already lets an assistant read Jira and Confluence live, though third-party sources say only on Cloud. A connector alone is therefore not a reason to choose Knotlore. The difference is the joined, sourced chain from spec to issue to commit to file.
+The problem is contested. "Give the agent our company context" already has well-funded products:
 
-Searches found no established open-source project covering that whole chain. The nearest were [TraceVault](https://github.com/dsafetyexit/tracevault) (Atlassian-based, regulated audits) and [reqtrace-mcp](https://github.com/todd530/reqtrace-mcp) (a portfolio project). This was not an exhaustive search.
+- **Atlassian Teamwork Graph** combines Jira, Confluence and code from several repositories with third-party connectors, and serves coding agents such as Claude Code and Cursor through a CLI and MCP servers [11]. The CLI is free during its beta; most enriched queries use paid Rovo credits [12]. Its admin pages also list connecting Confluence Data Center to the (cloud) graph.
+- **Unblocked** offers a context layer over GitHub, Slack, Jira and Confluence through MCP [13].
+
+General open-source graph and memory tools are popular: Cognee and Graphiti have about 33,000 GitHub stars each, by third-party counts from December 2026 [14].
+
+So a Jira or Confluence connector alone isn't a reason to choose Knotlore, least of all for a team entirely on Atlassian Cloud. What remains distinct is the combination: self-hosted, no LLM in the core path, requirement-level IDs taken from Word and Markdown specs, mixed or on-premises tools, and the source shown for every link.
+
+Searches found no established open-source project covering the whole chain from spec to issue to commit to file. The nearest were [TraceVault](https://github.com/dsafetyexit/tracevault) (Atlassian-based, regulated audits) and [reqtrace-mcp](https://github.com/todd530/reqtrace-mcp) (a portfolio project). This was not an exhaustive search.
 
 ## How far to trust this
 
@@ -113,3 +120,7 @@ Searches found no established open-source project covering that whole chain. The
 8. [Traceability in the Wild (2018)](https://arxiv.org/html/1804.02433.pdf)
 9. [Atlassian: Data Center end of life](https://www.atlassian.com/licensing/data-center-end-of-life)
 10. [Confluence: searching with CQL](https://developer.atlassian.com/cloud/confluence/advanced-searching-using-cql/) and [expansions](https://developer.atlassian.com/server/confluence/expansions-in-the-rest-api/)
+11. [Atlassian: Code Context announcement, August 2026](https://www.businesswire.com/news/home/20260812249676/en/Atlassian-Announces-Code-Context-Bringing-Codebase-Understanding-Into-the-Teamwork-Graph) and [The New Stack on opening the graph to agents](https://thenewstack.io/atlassian-teamwork-graph-agents/)
+12. [Teamwork Graph CLI FAQ](https://developer.atlassian.com/cloud/twg-cli/faq/)
+13. [Unblocked](https://getunblocked.com/unblocked-mcp/)
+14. [Cognee alternatives 2026 (third-party comparison)](https://xerj.org/compare/cognee-alternatives-2026)
