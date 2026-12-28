@@ -523,3 +523,41 @@ def test_a_line_with_only_an_id_that_takes_more_is_titled_by_its_id(tmp_path):
         ("FR-1", "A rider unlocks it."),
         ("FR-2", "A rider locks it."),
     ]
+
+
+def _without_outline_levels(document: Document) -> None:
+    """As some generators save them: heading styles with no `w:outlineLvl`."""
+    for outline in document.styles.element.findall(f".//{qn('w:outlineLvl')}"):
+        outline.getparent().remove(outline)
+
+
+def test_built_in_heading_styles_are_headings_without_an_outline_level(tmp_path):
+    def build(document: Document) -> None:
+        _without_outline_levels(document)
+        document.add_heading("FR-1 Unlock", 2)
+        document.add_paragraph("With a card.")
+        document.add_heading("Errors", 3)
+        _styled(document, "FR-2 Lock", "Spec title", base="Heading 2")
+        document.add_heading("Glossary", 1)
+        document.add_paragraph("FR-3: Charge a fee.")
+        document.add_heading("Notes", 4)
+        document.add_paragraph("Not part of it.")
+        _set_outline_level(document.add_heading("FR-4 Body text", 2)._p, 9)
+
+    result = _read(_save(tmp_path, build), _rules(HEADING, READS_ON))
+
+    assert _texts(result) == [
+        ("FR-1", "Unlock\nWith a card.\nErrors"),
+        ("FR-2", "Lock"),
+        ("FR-3", "Charge a fee."),
+    ]
+    assert [e.rule_id for e in result.entities] == ["ly-1", "ly-1", "ly-2"]
+
+
+def test_an_outline_level_wins_over_a_heading_style_name(tmp_path):
+    def build(document: Document) -> None:
+        document.add_heading("FR-1 Unlock", 2)
+        _set_outline_level(document.add_heading("Details", 1)._p, 3)
+        document.add_paragraph("With a card.")
+
+    assert _texts(_read(_save(tmp_path, build), _rules(HEADING))) == [("FR-1", "Unlock\nDetails\nWith a card.")]
