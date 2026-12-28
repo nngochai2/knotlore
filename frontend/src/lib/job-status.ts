@@ -29,8 +29,9 @@ export function outcomeCounts(docs: DocStatus[]): OutcomeCounts {
 }
 
 export interface CompletedSummary {
-  /** "failed": every document failed; "partial": only some did. */
-  tone: "ok" | "partial" | "failed";
+  /** "failed": every document failed; "partial": only some did; "empty": the
+   * run found no documents at all, as when the rules don't cover the folder. */
+  tone: "ok" | "partial" | "failed" | "empty";
   /** The outcomes that aren't failures, as "1 updated, 2 skipped". */
   counts: string;
   /** "3 failed", or null when nothing did. Separate so it can be styled. */
@@ -41,7 +42,8 @@ export interface CompletedSummary {
  * document failed, so the header has to be read from the outcomes. */
 export function completedSummary({ updated, skipped, removed, failed }: OutcomeCounts): CompletedSummary {
   const total = updated + skipped + removed + failed;
-  if (total === 0) return { tone: "ok", counts: "no changes", failed: null };
+  // An unchanged document counts as skipped, so zero means none were found.
+  if (total === 0) return { tone: "empty", counts: "no documents found", failed: null };
   // "updated" shows even at zero: "0 updated" is the news when all failed.
   const counts = [`${updated} updated`];
   if (skipped > 0) counts.push(`${skipped} skipped`);
@@ -60,6 +62,7 @@ export function jobBadge(status: JobStatus, outcomes: OutcomeCounts | null = nul
   const tone = status === "completed" && outcomes ? completedSummary(outcomes).tone : "ok";
   if (tone === "failed") return { text: "all failed", style: STATUS_STYLES.failed };
   if (tone === "partial") return { text: "some failed", style: "bg-[var(--warn-soft)] text-[var(--warn)]" };
+  if (tone === "empty") return { text: "no documents", style: "bg-[var(--warn-soft)] text-[var(--warn)]" };
   return { text: status, style: STATUS_STYLES[status] };
 }
 
@@ -70,4 +73,17 @@ export function failedJobWayOn(job: Pick<Job, "status" | "error_code">): "change
   if (job.error_code === "source_not_found") return "change_folder";
   if (job.error_code === "empty_source") return "confirm_empty";
   return null;
+}
+
+/** What to check when a completed run found no documents. A first run like
+ * that isn't an error to the server, but it's rarely what the user wanted. */
+export function noDocumentsHint(sourceType: string): string {
+  switch (sourceType) {
+    case "obsidian":
+      return "Knotlore reads only the folders named in the rules. Check that they match the top-level folders in your vault, including capitals, and that the path is the vault itself, not the folder above it.";
+    case "docx":
+      return "Check that the path is the folder that holds your .docx files.";
+    default:
+      return "Check the source's path and its rules.";
+  }
 }
