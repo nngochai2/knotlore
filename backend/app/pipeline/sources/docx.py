@@ -18,15 +18,17 @@ the rule-config level instead.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Any
 
 from docx import Document as DocxDocument
+from docx.oxml.ns import qn
 from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
-from app.pipeline.rules.engine import RowRequirement, RuleEngine, TableRow
+from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow
 from app.pipeline.rules.schema import RuleFile, load_rule_file
 from app.pipeline.sources.files import find_files
 from app.pipeline.sources.ids import document_id
@@ -77,12 +79,63 @@ def _element_tag(child: Any) -> str:
     return tag.split("}")[-1] if "}" in tag else tag
 
 
+# The outline level Word gives to text that is not a heading.
+_BODY_TEXT = 9
+# Word's own heading styles are headings even where a file leaves their
+# outline level out; the number in the name then says it (ADR-0049).
+_HEADING_STYLE = re.compile(r"heading ([1-9])", re.IGNORECASE)
+
+
+def _outline_level(element: Any) -> int | None:
+    """The `w:outlineLvl` of a paragraph or paragraph style, if it sets one."""
+    found = element.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+    value = None if found is None else found.get(qn("w:val"))
+    return int(value) if value is not None and value.isdecimal() else None
+
+
+def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
+    """(whether the paragraph's style is a table of contents one, the outline
+    level the style or one it is based on sets, or else the level of a built-in
+    heading style among them)."""
+    try:
+        style: Any = paragraph.style
+        if style is None:
+            return False, None
+        contents = (style.name or "").lower().startswith("toc")
+        level: int | None = None
+        named: int | None = None
+        seen: set[str] = set()
+        while style is not None and level is None and style.style_id not in seen:
+            seen.add(style.style_id)
+            level = _outline_level(style.element)
+            heading = _HEADING_STYLE.fullmatch(style.name or "")
+            if heading and named is None:
+                named = int(heading.group(1)) - 1
+            style = style.base_style
+    except Exception:
+        # A file with a styles part python-docx can't use raises here, and
+        # whatever it raises, the document's paragraphs can still be read.
+        return False, None
+    return contents, named if level is None else level
+
+
+def _line(paragraph: Paragraph) -> Line:
+    """The paragraph as the rules see it. A table of contents only repeats
+    lines from elsewhere, so it is empty to them."""
+    contents, level = _style_of(paragraph)
+    if contents:
+        return Line("")
+    own = _outline_level(paragraph._p)
+    if own is not None:
+        level = own
+    return Line(paragraph.text, None if level == _BODY_TEXT else level)
+
+
 class DocxSourceAdapter:
     """Ported from NAA's `DocxRuleParser` (ADR-0001), split across
     `discover`/`load`/`extract` per the `SourceAdapter` protocol. `load()`
     does one pass over the document body (NAA does two — a context pass
-    and an items pass) since both need the same per-table id-row check and
-    per-row cell reading."""
+    and an items pass); what the rules don't read from it is the context."""
 
     source_type = "docx"
     # Raise when the same file and config give different output (#172).
@@ -120,38 +173,44 @@ class DocxSourceAdapter:
     def load(self, doc: SourceDoc) -> LoadedDoc:
         docx_document = DocxDocument(doc.path)
 
-        context_parts: list[str] = []
-        requirements: list[RowRequirement] = []
-        unread_ids: list[str] = []
+        blocks: list[Block] = []
+        # What each block is as context, if it isn't read.
+        as_context: list[str] = []
+        tables: list[tuple[int, Table]] = []
 
         for child in docx_document.element.body:
             tag = _element_tag(child)
 
-            if tag == "p" and self.rule_file.context.include_paragraphs:
-                text = Paragraph(child, docx_document).text.strip()
-                if text:
-                    context_parts.append(text)
+            if tag == "p":
+                paragraph = Paragraph(child, docx_document)
+                context = self.rule_file.context.include_paragraphs
+                as_context.append(paragraph.text.strip() if context else "")
+                blocks.append(_line(paragraph) if self._engine.reads_paragraphs else Line(""))
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
                 table_rows = read_rows(table)[1]
-
-                found = self._engine.requirements_in(table_rows)
-                if found is not None:
-                    requirements.extend(found)
-                    continue
-                # What layouts leave unread is for #182 part 3 to report.
-                if not self.rule_file.layouts:
-                    unread_ids.extend(self._columns_with_unread_ids(table))
+                rows_text: list[str] = []
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
-                    if rows_text:
-                        context_parts.append("\n".join(rows_text))
+                tables.append((len(blocks), table))
+                as_context.append("\n".join(rows_text))
+                blocks.append(table_rows)
 
+        reading = self._engine.read(blocks)
+
+        unread_ids: list[str] = []
+        # What layouts leave unread is for #182 part 3 to report.
+        if not self.rule_file.layouts:
+            for at, table in tables:
+                if at not in reading.used:
+                    unread_ids.extend(self._columns_with_unread_ids(table))
+
+        content = "\n\n".join(text for at, text in enumerate(as_context) if text and at not in reading.used)
         return LoadedDoc(
             doc=doc,
-            content="\n\n".join(context_parts),
-            metadata={"requirements": tuple(requirements), "unread_ids": tuple(dict.fromkeys(unread_ids))},
+            content=content,
+            metadata={"requirements": reading.requirements, "unread_ids": tuple(dict.fromkeys(unread_ids))},
         )
 
     def _columns_with_unread_ids(self, table: Table) -> list[str]:
@@ -175,7 +234,7 @@ class DocxSourceAdapter:
         source_file = Path(loaded.doc.path).name
         extracted = self._engine.build(requirements, doc_id=loaded.doc.doc_id, source_file=source_file)
         entities, relationships = extracted.entities, extracted.relationships
-        # Before prose extraction adds its own: these are the table rows'.
+        # Before prose extraction adds its own: these are the rules'.
         textless = dict.fromkeys(str(e.properties["req_id"]) for e in entities if not e.properties["body"])
 
         remarks: list[str] = []
@@ -209,7 +268,7 @@ class DocxSourceAdapter:
                 # Partial success (ADR-0022, issue #20): the regex-derived
                 # entities/relationships above still get returned and
                 # written; this doc is neither `failed` nor missing its
-                # table-row output over one LLM hiccup.
+                # rule-read output over one LLM hiccup.
                 warning = f"prose extraction failed (rule {prose_extraction.id!r}): {exc}"
 
         return ExtractionResult(

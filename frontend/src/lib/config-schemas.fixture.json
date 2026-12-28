@@ -252,6 +252,238 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              {
+                "title": "A small table for each requirement",
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "id_labels",
+                  "text_labels"
+                ],
+                "x-line": "{name}: a table for each requirement",
+                "x-line-parts": [
+                  {
+                    "settings": [
+                      "id_labels"
+                    ]
+                  },
+                  {
+                    "settings": [
+                      "text_labels"
+                    ]
+                  },
+                  {
+                    "settings": [
+                      "id_pattern"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Generated when the rule is created, and never changes.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "title": "Name",
+                    "description": "What this layout is called.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "title": "Kind of layout",
+                    "description": "How this layout's requirements are written.",
+                    "type": "string",
+                    "const": "card"
+                  },
+                  "id_labels": {
+                    "title": "ID labels",
+                    "description": "Names of the cell that stands before the ID.",
+                    "x-line": "ID beside {value}",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1
+                  },
+                  "text_labels": {
+                    "title": "Text labels",
+                    "description": "Names of the cell that stands before the requirement's text.",
+                    "x-line": "text beside {value}",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1
+                  },
+                  "id_pattern": {
+                    "title": "How requirement IDs look",
+                    "description": "Only for this layout; the matching options and spelling above then don't apply.",
+                    "type": "string",
+                    "minLength": 1,
+                    "x-kind": "pattern",
+                    "x-line": "IDs like {value}"
+                  },
+                  "id_format": {
+                    "title": "How IDs are written in the graph",
+                    "description": "Turns every match into one spelling.",
+                    "type": "string"
+                  },
+                  "id_flags": {
+                    "title": "Upper and lower case in IDs",
+                    "description": "Ignoring case matches br01 as well as BR01.",
+                    "type": "string",
+                    "x-suggestions": [
+                      "IGNORECASE"
+                    ],
+                    "x-value-text": {
+                      "IGNORECASE": "ignore upper and lower case"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "title": "A heading that starts with the ID",
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind"
+                ],
+                "x-line": "{name}: headings that start with an ID, and what is under them",
+                "x-line-parts": [
+                  {
+                    "settings": [
+                      "id_pattern"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Generated when the rule is created, and never changes.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "title": "Name",
+                    "description": "What this layout is called.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "title": "Kind of layout",
+                    "description": "How this layout's requirements are written.",
+                    "type": "string",
+                    "const": "heading"
+                  },
+                  "id_pattern": {
+                    "title": "How requirement IDs look",
+                    "description": "Only for this layout; the matching options and spelling above then don't apply.",
+                    "type": "string",
+                    "minLength": 1,
+                    "x-kind": "pattern",
+                    "x-line": "IDs like {value}"
+                  },
+                  "id_format": {
+                    "title": "How IDs are written in the graph",
+                    "description": "Turns every match into one spelling.",
+                    "type": "string"
+                  },
+                  "id_flags": {
+                    "title": "Upper and lower case in IDs",
+                    "description": "Ignoring case matches br01 as well as BR01.",
+                    "type": "string",
+                    "x-suggestions": [
+                      "IGNORECASE"
+                    ],
+                    "x-value-text": {
+                      "IGNORECASE": "ignore upper and lower case"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "title": "A paragraph or list item that starts with the ID",
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind"
+                ],
+                "x-line": "{name}: paragraphs and list items that start with an ID",
+                "x-line-parts": [
+                  {
+                    "settings": [
+                      "reads_on"
+                    ]
+                  },
+                  {
+                    "settings": [
+                      "id_pattern"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "id": {
+                    "title": "Rule ID",
+                    "description": "Generated when the rule is created, and never changes.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "title": "Name",
+                    "description": "What this layout is called.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "title": "Kind of layout",
+                    "description": "How this layout's requirements are written.",
+                    "type": "string",
+                    "const": "paragraph"
+                  },
+                  "reads_on": {
+                    "title": "Read on",
+                    "description": "Also take the paragraphs below, up to the next heading or requirement.",
+                    "type": "boolean",
+                    "default": false,
+                    "x-line": "with the paragraphs below"
+                  },
+                  "id_pattern": {
+                    "title": "How requirement IDs look",
+                    "description": "Only for this layout; the matching options and spelling above then don't apply.",
+                    "type": "string",
+                    "minLength": 1,
+                    "x-kind": "pattern",
+                    "x-line": "IDs like {value}"
+                  },
+                  "id_format": {
+                    "title": "How IDs are written in the graph",
+                    "description": "Turns every match into one spelling.",
+                    "type": "string"
+                  },
+                  "id_flags": {
+                    "title": "Upper and lower case in IDs",
+                    "description": "Ignoring case matches br01 as well as BR01.",
+                    "type": "string",
+                    "x-suggestions": [
+                      "IGNORECASE"
+                    ],
+                    "x-value-text": {
+                      "IGNORECASE": "ignore upper and lower case"
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             ]
           },

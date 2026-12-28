@@ -1,8 +1,9 @@
-"""Docx rule engine (spec §4.1, §7; ADR-0001, ADR-0002, ADR-0006).
+"""Docx rule engine (spec §4.1, §7; ADR-0001, ADR-0002, ADR-0006, ADR-0049).
 
-Applies a loaded `RuleFile` (`pipeline/rules/schema.py`) against table rows
-already pulled from a docx file by `pipeline/sources/docx.py` (which owns
-all python-docx-specific table/paragraph walking), producing
+Applies a loaded `RuleFile` (`pipeline/rules/schema.py`) against the
+paragraphs and table rows already pulled from a docx file by
+`pipeline/sources/docx.py` (which owns all python-docx-specific
+table/paragraph walking), producing
 `Entity`/`Relationship` instances tagged `origin: extracted` with the
 producing `rule_id` (spec §5).
 
@@ -18,10 +19,18 @@ from __future__ import annotations
 import importlib
 import re
 import string
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from app.pipeline.rules.schema import RuleFile, TableLayout
+from app.pipeline.rules.schema import (
+    CardLayout,
+    HeadingLayout,
+    Layout,
+    ParagraphLayout,
+    RuleFile,
+    TableLayout,
+)
 from app.pipeline.sources.ids import entry_id
 from app.pipeline.types import Entity, Relationship
 
@@ -70,7 +79,11 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
         except ValueError:
             return match.group(0)
     try:
-        return id_format.format(int(match.group(1)))
+        first = match.group(1)
+        # An optional group the ID doesn't have.
+        if first is None:
+            return match.group(0)
+        return id_format.format(int(first))
     except (IndexError, ValueError):
         return id_format.format(match.group(0))
 
@@ -105,16 +118,41 @@ class TableRow:
 
 
 @dataclass(frozen=True)
-class RowRequirement:
-    """A requirement as one layout read it from a table."""
+class Line:
+    """A paragraph of the document's body. `level` is a heading's outline
+    level, 0 the highest, and None for any other paragraph."""
+
+    text: str
+    level: int | None = None
+
+
+# What a document's body is made of: paragraphs, and tables as their rows.
+Block = Line | Sequence[TableRow]
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """A requirement as one layout read it."""
 
     req_id: str
     body: str
-    # The ID cell as written: the title of a requirement with no text.
+    # The ID as written: the title of a requirement with no text.
     id_text: str
     # The layout's place in the list, which decides between repeated IDs.
     rank: int
     rule_id: str
+    # Of a requirement that takes the paragraphs below: what its own line says
+    # after the ID, which alone can title it.
+    own_line: str | None = None
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What was read from a document's body."""
+
+    requirements: tuple[Requirement, ...]
+    # The places of the blocks it was read from, which are not context.
+    used: frozenset[int]
 
 
 @dataclass(frozen=True)
@@ -127,15 +165,46 @@ class Extracted:
 
 @dataclass(frozen=True)
 class _Layout:
-    """A `TableLayout` with its pattern compiled and its place in the list."""
+    """A `Layout` with its pattern compiled and its place in the list."""
 
-    table: TableLayout
+    spec: Layout
     id_re: re.Pattern[str]
     rank: int
 
+    def requirement(self, match: re.Match[str], body: str, id_text: str) -> Requirement:
+        return Requirement(
+            req_id=format_requirement_id(match, self.spec.id_format),
+            body=body,
+            id_text=id_text,
+            rank=self.rank,
+            rule_id=self.spec.id,
+        )
 
-def _compiled(table: TableLayout, rank: int) -> _Layout:
-    return _Layout(table, re.compile(table.id_pattern, parse_flags(table.id_flags)), rank)
+
+def _compiled(spec: Layout, rank: int) -> _Layout:
+    return _Layout(spec, re.compile(spec.id_pattern, parse_flags(spec.id_flags)), rank)
+
+
+# Typed before an ID, a bullet is the list item's marker and not part of it.
+_BULLET = re.compile(r"(?:[•◦▪▫‣⁃∙●○■□◆◇➢➤►]\s*|[-*–]\s+)")
+# What stands between an ID and its text. Glued to the ID any of these is
+# dropped; further on, only one that stands alone, so that "-5" and ".NET"
+# keep theirs. Opening brackets and quotes belong to the text.
+_SEPARATORS = r":：;,.\-‐‑‒–—―·•|、。"
+_AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS}]+(?=\s|$))?)*")
+
+
+def _leading_id(id_re: re.Pattern[str], text: str) -> re.Match[str] | None:
+    """The longest match from the start of `text` that ends where a space or
+    punctuation mark does, or with the text (ADR-0049)."""
+    for end in range(len(text), 0, -1):
+        if end < len(text) and not (text[end].isspace() or unicodedata.category(text[end]).startswith("P")):
+            continue
+        # `endpos` lets a pattern written for a whole cell (`…$`) match.
+        match = id_re.match(text, 0, end)
+        if match and match.end() == end:
+            return match
+    return None
 
 
 def _header_name(text: str) -> str:
@@ -153,9 +222,23 @@ def _column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
     return None
 
 
+def _cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]:
+    """What stands after a label of a card: the cell after each cell called by
+    one of `labels`, those of the earliest name first."""
+    found: list[str] = []
+    for label in labels:
+        wanted = _header_name(label)
+        for row in rows:
+            found.extend(
+                value.strip() for name, value in zip(row.cells, row.cells[1:]) if _header_name(name) == wanted
+            )
+    return found
+
+
 class RuleEngine:
-    """Compiles a `RuleFile`'s patterns once (construction), then reads tables
-    (`requirements_in`) and turns what they hold into entities (`build`)."""
+    """Compiles a `RuleFile`'s patterns once (construction), then reads a
+    document's body (`read`) and turns what it holds into entities
+    (`build`)."""
 
     def __init__(self, rule_file: RuleFile) -> None:
         if rule_file.node_label not in _kg_schema.ENTITY_TYPES:
@@ -167,7 +250,11 @@ class RuleEngine:
 
         self._rule_file = rule_file
         self._id_re = re.compile(rule_file.id_pattern, parse_flags(rule_file.id_flags))
-        self._layouts = tuple(_compiled(layout, rank) for rank, layout in enumerate(rule_file.layouts))
+        layouts = tuple(_compiled(layout, rank) for rank, layout in enumerate(rule_file.layouts))
+        self._table_layouts = tuple(x for x in layouts if isinstance(x.spec, TableLayout | CardLayout))
+        self._heading_layouts = tuple(x for x in layouts if isinstance(x.spec, HeadingLayout))
+        self._paragraph_layouts = tuple(x for x in layouts if isinstance(x.spec, ParagraphLayout))
+        self._has_layouts = bool(layouts)
         # A rule file without layouts reads the first column.
         first_column = TableLayout(
             id=ROW_MATCH_RULE_ID,
@@ -176,6 +263,7 @@ class RuleEngine:
             id_format=rule_file.id_format,
             id_flags=rule_file.id_flags,
         )
+        self._first_column = first_column
         self._first_cell_layout = _Layout(first_column, self._id_re, rank=0)
         self._category_signals: list[tuple[re.Pattern[str], str]] = [
             (re.compile(s.pattern, parse_flags(s.flags)), s.name) for s in rule_file.category_signals
@@ -187,24 +275,110 @@ class RuleEngine:
     def row_matches_id(self, first_cell: str) -> bool:
         return self._id_re.match(first_cell) is not None
 
-    def requirements_in(self, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...] | None:
+    @property
+    def reads_paragraphs(self) -> bool:
+        return bool(self._heading_layouts or self._paragraph_layouts)
+
+    def read(self, blocks: Sequence[Block]) -> Reading:
+        """The requirements of a document's body, in reading order.
+
+        A requirement that reads on, or a heading's, takes the paragraphs
+        below it up to the next requirement, or the next heading: any for a
+        paragraph's, one of the same or a higher level for a heading's. Tables
+        in between are not part of its text."""
+        found: list[Requirement] = []
+        used: set[int] = set()
+        # The requirement still taking paragraphs: its text so far, and its
+        # heading level if it is a heading's.
+        parts: list[str] | None = None
+        level: int | None = None
+
+        def close() -> None:
+            nonlocal parts
+            if parts is not None:
+                found[-1] = replace(found[-1], body="\n".join(filter(None, parts)))
+                parts = None
+
+        for at, block in enumerate(blocks):
+            if not isinstance(block, Line):
+                in_table = self.requirements_in(block)
+                if in_table is None:
+                    continue
+                used.add(at)
+                if in_table:
+                    close()
+                    found.extend(in_table)
+                continue
+            text = block.text.strip()
+            started = self._requirement_starting(Line(text, block.level)) if text else None
+            if started is not None:
+                close()
+                found.append(started)
+                used.add(at)
+                if started.own_line is not None:
+                    parts, level = [started.body], block.level
+            elif parts is not None:
+                # An empty paragraph with an outline level is a heading too.
+                if block.level is not None and (level is None or block.level <= level):
+                    close()
+                elif text:
+                    parts.append(text)
+                    used.add(at)
+        close()
+        return Reading(tuple(found), frozenset(used))
+
+    def _requirement_starting(self, line: Line) -> Requirement | None:
+        """The requirement the paragraph starts, by the first layout of its
+        sort that finds an ID there."""
+        layouts = self._paragraph_layouts if line.level is None else self._heading_layouts
+        for layout in layouts:
+            text = line.text
+            match = _leading_id(layout.id_re, text)
+            bullet = _BULLET.match(text)
+            if match is None and bullet:
+                text = text[bullet.end() :]
+                match = _leading_id(layout.id_re, text)
+            if match is None:
+                continue
+            after = _AFTER_ID.match(text, match.end())
+            body = text[after.end() if after else match.end() :].strip()
+            requirement = layout.requirement(match, body, match.group(0))
+            return replace(requirement, own_line=body) if layout.spec.takes_more else requirement
+        return None
+
+    def requirements_in(self, rows: Sequence[TableRow]) -> tuple[Requirement, ...] | None:
         """What the table holds, or None if it isn't one to read.
 
-        With layouts, the first that reads at least one requirement from the
-        table reads all of it. Without, any table with an ID in a first cell
-        is read, from its first column."""
-        if not self._layouts:
+        With layouts, the first table or card layout that reads at least one
+        requirement from the table reads all of it. Without, any table with an
+        ID in a first cell is read, from its first column."""
+        if not self._has_layouts:
             if not any(row.cells and self.row_matches_id(row.cells[0]) for row in rows):
                 return None
-            return self._read_with(self._first_cell_layout, rows)
-        for layout in self._layouts:
-            found = self._read_with(layout, rows)
+            return self._read_rows(self._first_cell_layout, self._first_column, rows)
+        for layout in self._table_layouts:
+            spec = layout.spec
+            if isinstance(spec, CardLayout):
+                found = self._read_card(layout, spec, rows)
+            else:
+                assert isinstance(spec, TableLayout)
+                found = self._read_rows(layout, spec, rows)
             if found:
                 return found
         return None
 
-    def _read_with(self, layout: _Layout, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...]:
-        table = layout.table
+    def _read_card(self, layout: _Layout, card: CardLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
+        ids = _cells_beside(rows, card.id_labels)
+        texts = _cells_beside(rows, card.text_labels)
+        if not texts:
+            return ()
+        for cell in ids:
+            match = layout.id_re.match(cell)
+            if match:
+                return (layout.requirement(match, texts[0], cell),)
+        return ()
+
+    def _read_rows(self, layout: _Layout, table: TableLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
         # Grid columns, where headers name them.
         id_grid: int | None = None
         text_grid: int | None = None
@@ -222,7 +396,7 @@ class RuleEngine:
                 return ()
 
         names_text = bool(table.text_headers) or table.text_column is not None
-        found: list[RowRequirement] = []
+        found: list[Requirement] = []
         # Of the last requirement: its ID cell, and the text cells joined so far.
         last_id_cell: object = None
         joined: list[object] = []
@@ -262,15 +436,7 @@ class RuleEngine:
                 continue
 
             last_id_cell, joined = id_cell, [text_cell] if body else []
-            found.append(
-                RowRequirement(
-                    req_id=format_requirement_id(match, table.id_format),
-                    body=body,
-                    id_text=row.cells[at_id],
-                    rank=layout.rank,
-                    rule_id=table.id,
-                )
-            )
+            found.append(layout.requirement(match, body, row.cells[at_id]))
         return tuple(found)
 
     def apply(
@@ -289,7 +455,7 @@ class RuleEngine:
 
     def build(
         self,
-        requirements: Sequence[RowRequirement],
+        requirements: Sequence[Requirement],
         doc_id: str,
         source_file: str,
         parent_node_id: str | None = None,
@@ -302,7 +468,7 @@ class RuleEngine:
 
         An ID read more than once is one node: the earliest layout's is kept,
         and of one layout's the last (ADR-0049)."""
-        kept: dict[str, RowRequirement] = {}
+        kept: dict[str, Requirement] = {}
         repeated: dict[str, None] = {}
         for requirement in requirements:
             node_id = entry_id(self._rule_file.node_label, doc_id, requirement.req_id)
@@ -330,12 +496,14 @@ class RuleEngine:
             )
         return Extracted(entities, relationships, tuple(repeated))
 
-    def _entity(self, node_id: str, requirement: RowRequirement, source_file: str) -> Entity:
+    def _entity(self, node_id: str, requirement: Requirement, source_file: str) -> Entity:
         body = requirement.body
         return Entity(
             id=node_id,
             type=self._rule_file.node_label,
-            name=self._extract_title(body, fallback=requirement.id_text),
+            name=self._extract_title(
+                body if requirement.own_line is None else requirement.own_line, fallback=requirement.id_text
+            ),
             origin="extracted",
             rule_id=requirement.rule_id,
             properties={

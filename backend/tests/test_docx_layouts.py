@@ -351,7 +351,6 @@ def test_a_list_of_table_layouts_is_valid():
     "layouts",
     [
         pytest.param([], id="empty"),
-        pytest.param([{"kind": "heading"}], id="kind-not-built-yet"),
         pytest.param([{"id_headers": []}], id="no-header-names"),
         pytest.param([{"id_column": 0}], id="column-zero"),
         pytest.param([{"reads_on": True}], id="another-kind's-setting"),
@@ -379,3 +378,12 @@ def test_layout_ids_are_unique_across_the_rule_lists():
 
 def test_a_config_card_counts_layouts():
     assert rule_count("docx", _rules([{}, {}])) == 2
+
+
+@pytest.mark.parametrize("id_format", ["{}", "FR{:02d}"])
+def test_an_optional_first_group_that_took_no_part_keeps_the_id_as_found(tmp_path, id_format):
+    path = _save(tmp_path / "spec.docx", [["FR-1", "Take a booking."]])
+
+    result = _read(path, _rules(id_pattern=r"^FR(-[A-Z]+)?-\d+$", id_format=id_format))
+
+    assert _texts(result) == [("FR-1", "Take a booking.")]

@@ -67,7 +67,7 @@ A Word `id_format` and an Azure DevOps requirement ID pattern must still write t
 - A **table** is read by the first `table` or `card` layout that reads at least one requirement from it. All its rows are read with that layout.
 - A **paragraph** is read by the first matching layout of its sort: `heading` layouts for headings, `paragraph` layouts for the rest.
 
-A heading is a paragraph with an outline level, from itself or its style, so custom heading styles count. Table-of-contents styles are skipped.
+A heading is a paragraph with an outline level, from itself or its style, so custom heading styles count. Where no outline level is set on the paragraph or up its style's bases, a built-in heading style (`heading 1` to `heading 9`, the style or one it is based on) gives the level its name says, as Word treats it: many generated files leave the level out. Table-of-contents styles are skipped.
 
 Per document can't express a file with two layouts. Per folder path ties the rules to how a drive is arranged today, and isn't needed: the sample below covers its folders without naming one.
 
