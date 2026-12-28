@@ -13,7 +13,7 @@ The behaviour of Git that this ADR relies on was tried on throwaway repositories
 ## For the maintainer to decide
 Everything below is a proposal. These need the most judgement:
 
-1. **Open: should changing `ref`, `since` or `max_commits` read every commit again?** As #172 is built it does, though these settings decide which commits are in the graph and never what one says. Recommended: leave them out of the config fingerprint, so only commits that enter or leave the range are touched. That needs a way for an adapter to name such settings, which #172 doesn't have. Until then section 1 holds.
+1. **Open: should changing `ref`, `since` or `max_commits` read every commit again?** As #172 is built it does, though these settings decide which commits are in the graph and never what one says. For 10,000 commits that is an estimated 15 to 20 minutes (Consequences). Recommended: leave them out of the config fingerprint, so only commits that enter or leave the range are touched. That needs a way for an adapter to name such settings, which #172 doesn't have. Until then section 1 holds.
 2. **Branch keys come from the branch name only** (section 4), not from the rest of a merge commit's message, where a pull request's title sits.
 3. **The defaults** of 10,000 commits and 200 files (sections 6 and 8).
 4. **Whether writing to the graph must get faster before v0.3 ships** (Consequences).
@@ -197,7 +197,15 @@ No `project_url`: that stays an Azure DevOps property.
 ## Consequences
 - The Graph page draws no commit ↔ issue link for Git commits, as it draws none for requirements.
 - A rebase gives new SHAs, so new nodes. A link a person deleted or added on an old commit doesn't move to the new one.
-- **A first run over a long history is slow to write.** The sink's lookups aren't indexed, so each document costs more as the graph grows. Through the real pipeline and Neo4j, commits with three file links took 24 s for 1,000, 58 s for 2,000 and 150 s for 4,000, which extrapolates to about 10 minutes for 10,000. Later runs write only what changed. Indexing is a sink change for its own issue, and worth doing before v0.3 ships.
+- **Writing a long history to the graph is slow, and reading it again is slower.** The sink's lookups aren't indexed, so each document costs more as the graph grows. Through the real pipeline and Neo4j, with commits of three file links:
+
+  | Commits | First run | Read again |
+  |---|---|---|
+  | 1,000 | 31 s | 33 s |
+  | 2,000 | 57 s | 78 s |
+  | 4,000 | 144 s | 229 s |
+
+  Extrapolated to 10,000, that is about 10 minutes for a first run and 15 to 20 to read them again. A changed pattern, code root or file limit costs the second figure, and so, as #172 is built, does a changed `ref`, `since` or `max_commits`, for the commits still in range. An ordinary run writes only what changed. Indexing is a sink change for its own issue, and worth doing before v0.3 ships.
 - Commits that cite no key link files to nothing else. #176 shows that share before a user adds the source.
 - The backend run outside Docker needs `git` on `PATH`. Windows and macOS were not tried.
 
