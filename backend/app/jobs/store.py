@@ -1066,6 +1066,7 @@ def _serialize_result(result: JobResult) -> str:
         {
             "doc_statuses": [asdict(s) for s in result.doc_statuses],
             "orphans": [asdict(o) for o in result.orphans],
+            "warnings": result.warnings,
         }
     )
 
@@ -1075,6 +1076,8 @@ def _deserialize_result(raw: str) -> JobResult:
     return JobResult(
         doc_statuses=[DocStatus(**s) for s in data["doc_statuses"]],
         orphans=[OrphanFlag(**o) for o in data["orphans"]],
+        # Absent from results saved before #196.
+        warnings=data.get("warnings", []),
     )
 
 

@@ -520,7 +520,7 @@ def test_job_store_loads_a_result_saved_without_run_warnings(
     # As a release before #196 saved it.
     saved = '{"doc_statuses": [{"doc_id": "a.md", "outcome": "updated"}], "orphans": []}'
     with conn:
-        conn.execute("UPDATE jobs SET status = 'completed', result_json = ?", (saved,))
+        conn.execute("UPDATE jobs SET status = 'completed', result = ?", (saved,))
 
     row = store.get_job("job1")
 

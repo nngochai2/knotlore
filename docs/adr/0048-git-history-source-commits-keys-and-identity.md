@@ -191,7 +191,7 @@ No `project_url`: that stays an Azure DevOps property.
 
 ## Outside the adapter
 
-- **Job warnings.** A warning lives on a document today, and unchanged documents are skipped, so "the cap was reached" and "this clone is shallow" would be shown once or never. `JobResult`, the Jobs API and the job page gain a list of run warnings, which an adapter fills.
+- **Job warnings.** A warning lives on a document today, and unchanged documents are skipped, so "the cap was reached" and "this clone is shallow" would be shown once or never. `JobResult`, the Jobs API and the job page gain a list of run warnings, which an adapter fills ([#196](https://github.com/nngochai2/knotlore/issues/196)): its `run_warnings()` is asked right after `discover`, so the cap and the shallow clone are noted there.
 - `SourceDoc.id_name` (section 2).
 - `git` joins the folder sources, whose path can be changed, and is left out of `split-ids`.
 - The knowledge MCP ([#175](https://github.com/nngochai2/knotlore/issues/175)) reads the branch properties and joins `AB#` keys.

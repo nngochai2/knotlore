@@ -243,6 +243,8 @@ def run_ingest(
         f"Done: {updated} updated, {skipped} skipped, {removed} removed, "
         f"{len(failed)} failed, {len(result.doc_statuses)} total"
     )
+    for warning in result.warnings:
+        print(f"  WARNING {warning}")
     for status in failed:
         print(f"  FAILED {status.doc_id}: {status.error}")
     for orphan in result.orphans:

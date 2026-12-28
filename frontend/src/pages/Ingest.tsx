@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { useConfirm } from "@/components/confirm-dialog";
 import { ConfigStep } from "@/components/ingest-config-step";
 import { RulesPanel } from "@/components/rules-panel";
+import { RunWarnings } from "@/components/run-warnings";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -613,6 +614,8 @@ export function Ingest() {
               </Link>
             </div>
           )}
+
+          <RunWarnings warnings={job.warnings} className="mt-3" />
 
           {job.status === "failed" && job.error && (
             <div role="alert" className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">
