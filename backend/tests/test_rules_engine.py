@@ -174,13 +174,13 @@ def test_entity_id_differs_across_documents():
     assert from_doc1[0].id != from_doc2[0].id
 
 
-def test_row_matches_id_and_table_contains_id_row():
+def test_row_matches_id_and_which_tables_are_read():
     engine = RuleEngine(_rule_file())
 
     assert engine.row_matches_id("BR4") is True
     assert engine.row_matches_id("not an id") is False
-    assert engine.table_contains_id_row([TableRow(cells=("not an id", "x"))]) is False
-    assert engine.table_contains_id_row([TableRow(cells=("BR4", "x"))]) is True
+    assert engine.read_table([TableRow(cells=("not an id", "x"))]) is None
+    assert engine.read_table([TableRow(cells=("BR4", "x"))]) is not None
 
 
 def test_rule_engine_rejects_node_label_not_in_kg_schema():

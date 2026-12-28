@@ -21,8 +21,11 @@ function detail(sourceType: (typeof SOURCE_TYPES)[number]) {
   return { id: sourceType, title: template.name, source_type: sourceType, data: template, json_schema: schema };
 }
 
-function render(sourceType: (typeof SOURCE_TYPES)[number], where: "tab" | "panel") {
-  const saved = detail(sourceType);
+function render(
+  sourceType: (typeof SOURCE_TYPES)[number],
+  where: "tab" | "panel",
+  saved: Omit<ReturnType<typeof detail>, "data"> & { data: object } = detail(sourceType),
+) {
   const client = new QueryClient();
   client.setQueryData(["configs"], { configs: [{ id: saved.id, title: saved.title, source_type: sourceType }] });
   client.setQueryData(["configs", saved.id], saved);
@@ -92,6 +95,15 @@ describe("the summary", () => {
     const rules = render("docx", "tab");
     expect(rules).toContain('data-setting="category_signals/cs-integration"');
     expect(rules).toContain("category Integration");
+  });
+
+  it("lists a docx config's layouts, in order", () => {
+    const saved = detail("docx");
+    const layouts = [{ id: "ly-ferry", name: "Ferry tables", kind: "table", id_headers: ["Ref"] }];
+    const shown = visible(render("docx", "tab", { ...saved, data: { ...saved.data, layouts } }));
+    expect(shown).toContain("with these layouts, trying them in order");
+    expect(shown).toContain("Ferry tables: table rows, ID under Ref, text in the next cell");
+    expect(shown).not.toContain("each table row whose ID");
   });
 
   it("opens the editor for the chip's setting, with its help", () => {

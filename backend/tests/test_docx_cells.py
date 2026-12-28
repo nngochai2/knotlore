@@ -145,15 +145,11 @@ def test_a_vertically_merged_cell_reads_the_same_on_every_row_it_spans(tmp_path)
     table.cell(1, 2).merge(table.cell(2, 2))
     document.save(str(tmp_path / "spec.docx"))
 
-    loaded, extraction = _read(tmp_path / "spec.docx")
+    _, extraction = _read(tmp_path / "spec.docx")
 
     assert _requirements(extraction) == [
         ("BR01", "Store both amounts.", "Store both amounts."),
         ("BR02", "Store both amounts.", "Store both amounts."),
-    ]
-    assert [row.cells for row in loaded.metadata["rows"]][1:] == [
-        ("BR01", "Store both amounts.", "Ann"),
-        ("BR02", "Store both amounts.", "Ann"),
     ]
 
 
@@ -212,6 +208,7 @@ def test_a_requirement_with_no_text_does_not_have_the_document_read_every_run(tm
     [
         pytest.param(None, id="recorded-before-fingerprints"),
         pytest.param(1, id="read-by-the-parser-that-dropped-empty-cells"),
+        pytest.param(2, id="read-by-the-parser-that-split-merged-ids"),
     ],
 )
 def test_a_document_read_before_the_change_is_read_again_once(tmp_path, parser_version):

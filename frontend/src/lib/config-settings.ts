@@ -5,7 +5,8 @@
  * of that object's properties; its key is its dotted path. All wording comes
  * from the schema: `title`, `description`, `x-question`, `x-example`,
  * `x-default-text`, the plain names of values (`x-value-text`, `x-key-text`), the `x-line` a rule reads as and the `x-summary`
- * sentences. `x-essential` settings are the questions, in `x-order`.
+ * sentences (`x-summary-when` for others once a setting is set). `x-essential`
+ * settings are the questions, in `x-order`.
  *
  * `settingEntry` and `ruleEntries` give the slice of the schema one editor
  * works on: `read` takes its form data out of the whole config; `write` puts
@@ -103,10 +104,13 @@ export function initialStep(isNew: boolean): Step {
   return isNew ? 0 : "summary";
 }
 
-/** The `x-summary` sentences, with each `{path}` replaced by its setting. */
-export function summarySentences(schema: JsonSchema): (string | Setting)[][] {
+/** The `x-summary` sentences, with each `{path}` replaced by its setting; or
+ * those `x-summary-when` gives for a setting that `data` has. */
+export function summarySentences(schema: JsonSchema, data: ConfigData = {}): (string | Setting)[][] {
   const byKey = new Map(settingsOf(schema).map((s) => [s.key, s]));
-  return ((schema["x-summary"] as string[] | undefined) ?? []).map((sentence) =>
+  const when = (schema["x-summary-when"] ?? {}) as Record<string, string[]>;
+  const instead = Object.entries(when).find(([key]) => isSet(valueAt(data, key.split("."))))?.[1];
+  return (instead ?? (schema["x-summary"] as string[] | undefined) ?? []).map((sentence) =>
     sentence
       .split(/\{([^}]+)\}/)
       .map((part, i) => (i % 2 ? (byKey.get(part) ?? part) : part))
@@ -114,12 +118,15 @@ export function summarySentences(schema: JsonSchema): (string | Setting)[][] {
   );
 }
 
-/** The settings the sentences don't say: "It will also…". */
-export function restSettings(schema: JsonSchema): Setting[] {
+/** The settings the sentences don't say: "It will also…". An `x-hide-unset`
+ * setting is left out until it is set. */
+export function restSettings(schema: JsonSchema, data: ConfigData = {}): Setting[] {
   const said = new Set(
-    summarySentences(schema).flatMap((parts) => parts.flatMap((p) => (typeof p === "string" ? [] : [p.key]))),
+    summarySentences(schema, data).flatMap((parts) => parts.flatMap((p) => (typeof p === "string" ? [] : [p.key]))),
   );
-  return settingsOf(schema).filter((s) => !said.has(s.key));
+  return settingsOf(schema).filter(
+    (s) => !said.has(s.key) && !(s.schema["x-hide-unset"] === true && !isSet(valueAt(data, s.path))),
+  );
 }
 
 export function valueAt(data: ConfigData, path: string[]): unknown {
@@ -167,6 +174,10 @@ function fill(line: string, values: Record<string, string>): string {
 export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
   const line = text(setting.schema["x-line"]);
   const value = valueAt(data, setting.path);
+  const kinds = setting.schema.items?.oneOf as JsonSchema[] | undefined;
+  if (kinds && Array.isArray(value)) {
+    return (value as ConfigData[]).map((item) => ({ key: setting.key, text: kindLine(kinds, item) }));
+  }
   if (line === undefined || value === null || typeof value !== "object") return [];
 
   if (Array.isArray(value)) {
@@ -195,6 +206,28 @@ export function valueLines(setting: Setting, data: ConfigData): ValueLine[] {
         : { key, value: nameOf(setting.schema.additionalProperties, v) },
     ),
   }));
+}
+
+/** An entry of a list whose entries come in kinds (a docx rule file's
+ * layouts), as its kind's schema words it: the kind's `x-line`, then for each
+ * of its `x-line-parts` the settings present, each in its own `x-line`, or
+ * the part's default. */
+function kindLine(kinds: JsonSchema[], item: ConfigData): string {
+  const kind = kinds.find((k) => k.properties?.kind?.const === item.kind);
+  const parts = (kind?.["x-line-parts"] ?? []) as { settings: string[]; default?: string }[];
+  const said = parts.flatMap((part) => {
+    const set = part.settings.filter((name) => isSet(item[name]));
+    if (set.length === 0) return part.default ? [part.default] : [];
+    return set.map((name) => {
+      const property = kind!.properties![name]!;
+      const raw = item[name];
+      let value = Array.isArray(raw) ? raw.map(String).join(" or ") : String(raw);
+      if (property["x-kind"] === "pattern") value = readPattern(value) ?? value;
+      return fill(text(property["x-line"]) ?? "{value}", { value });
+    });
+  });
+  const head = fill(text(kind?.["x-line"]) ?? "{name}", { name: String(item.name) });
+  return [head, ...said].join(", ");
 }
 
 /** Text written elsewhere (a suggestion's evidence) with the schema's

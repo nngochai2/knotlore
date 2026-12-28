@@ -194,7 +194,7 @@ def test_a_layout_inherits_the_pattern_format_and_flags(tmp_path):
 
 def test_a_layout_with_its_own_pattern_inherits_neither_format_nor_flags(tmp_path):
     path = _save(tmp_path / "spec.docx", [["ID", "Text"], ["UC-7", "Book a pitch."], ["uc-8", "Pay."]])
-    raw = _rules([{"id_pattern": r"^UC-(\d+)$"}], id_format="BR{:02d}", id_flags="IGNORECASE")
+    raw = _rules([{"id_pattern": r"^UC-\d+$"}], id_format="BR{:02d}", id_flags="IGNORECASE")
 
     assert _texts(_read(path, raw)) == [("UC-7", "Book a pitch.")]
 

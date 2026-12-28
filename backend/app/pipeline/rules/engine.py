@@ -17,9 +17,11 @@ from __future__ import annotations
 
 import importlib
 import re
-from dataclasses import dataclass
+import string
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
-from app.pipeline.rules.schema import RuleFile
+from app.pipeline.rules.schema import RuleFile, TableLayout
 from app.pipeline.sources.ids import entry_id
 from app.pipeline.types import Entity, Relationship
 
@@ -47,27 +49,123 @@ def parse_flags(flags: str) -> int:
 
 
 def format_requirement_id(match: re.Match[str], id_format: str) -> str:
-    """Normalise a matched requirement ID: `id_format` applied to the first
-    group as an integer (`BR{:02d}`), else to the whole match. Shared by
-    every source that recognises requirement IDs, so the same ID always
-    normalises to the same `req_id` (ADR-0036)."""
+    """Normalise a matched requirement ID. A format that names groups, such as
+    `{prefix}-{number:02d}`, is filled from the pattern's named groups, `number`
+    as an integer (ADR-0049). Otherwise `id_format` applies to the first group
+    as an integer (`BR{:02d}`), else to the whole match. An ID that can't be
+    written so stays as found. Shared by every source that recognises
+    requirement IDs, so the same ID always normalises to the same `req_id`
+    (ADR-0036)."""
+    if _names_a_group(id_format):
+        parts: dict[str, object] = dict(match.groupdict())
+        number = parts.get("number")
+        if isinstance(number, str) and number.isdecimal():
+            parts["number"] = int(number)
+        try:
+            return id_format.format(**parts)
+        except (TypeError, ValueError):
+            return match.group(0)
     try:
         return id_format.format(int(match.group(1)))
     except (IndexError, ValueError):
         return id_format.format(match.group(0))
 
 
+def _names_a_group(id_format: str) -> bool:
+    return any(name and not name.isdecimal() for _, name, _, _ in string.Formatter().parse(id_format))
+
+
 @dataclass(frozen=True)
 class TableRow:
     """One table row's cell texts in column order: empty cells are kept, and a
-    merged cell appears once."""
+    merged cell appears once.
+
+    `keys` says which underlying cell each one is, so that rows sharing a
+    vertically merged cell can be told from rows with equal text. `columns` is
+    the cell at each grid column, which is what a header names; without it,
+    the cells are one column each."""
 
     cells: tuple[str, ...]
+    keys: tuple[object, ...] = ()
+    columns: tuple[tuple[int, int], ...] = ()
+
+    def cell_at(self, column: int) -> int | None:
+        """The index of the cell at a grid column."""
+        if not self.columns:
+            return column if column < len(self.cells) else None
+        return dict(self.columns).get(column)
+
+    def key_of(self, index: int) -> object:
+        return self.keys[index] if index < len(self.keys) else None
+
+
+@dataclass(frozen=True)
+class RowRequirement:
+    """A requirement as one layout read it from a table."""
+
+    req_id: str
+    body: str
+    # The ID cell as written: the title of a requirement with no text.
+    id_text: str
+    # The layout's place in the list, which decides between repeated IDs.
+    rank: int
+    rule_id: str
+
+
+@dataclass(frozen=True)
+class Extracted:
+    entities: tuple[Entity, ...]
+    relationships: tuple[Relationship, ...]
+    # IDs read more than once, of which one requirement was kept.
+    repeated: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """A `TableLayout`, or the reading of a rule file without any, ready to
+    apply."""
+
+    id_re: re.Pattern[str]
+    id_format: str
+    rank: int
+    rule_id: str
+    id_headers: tuple[str, ...] = ()
+    text_headers: tuple[str, ...] = ()
+    id_column: int | None = None
+    text_column: int | None = None
+
+
+def _compiled(layout: TableLayout, rank: int) -> _Layout:
+    return _Layout(
+        id_re=re.compile(layout.id_pattern, parse_flags(layout.id_flags)),
+        id_format=layout.id_format,
+        rank=rank,
+        rule_id=layout.id,
+        id_headers=layout.id_headers,
+        text_headers=layout.text_headers,
+        id_column=layout.id_column,
+        text_column=layout.text_column,
+    )
+
+
+def _header_name(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
+    """The grid column of the cell called by the earliest of `names` in it."""
+    columns = row.columns or tuple((i, i) for i in range(len(row.cells)))
+    for name in names:
+        wanted = _header_name(name)
+        for column, index in columns:
+            if _header_name(row.cells[index]) == wanted:
+                return column
+    return None
 
 
 class RuleEngine:
-    """Compiles a `RuleFile`'s patterns once (construction), then applies
-    them per table row (`apply`)."""
+    """Compiles a `RuleFile`'s patterns once (construction), then reads tables
+    (`read_table`) and turns what they hold into entities (`build`)."""
 
     def __init__(self, rule_file: RuleFile) -> None:
         if rule_file.node_label not in _kg_schema.ENTITY_TYPES:
@@ -79,6 +177,8 @@ class RuleEngine:
 
         self._rule_file = rule_file
         self._id_re = re.compile(rule_file.id_pattern, parse_flags(rule_file.id_flags))
+        self._layouts = tuple(_compiled(layout, rank) for rank, layout in enumerate(rule_file.layouts))
+        self._first_cell_layout = _Layout(self._id_re, rule_file.id_format, rank=0, rule_id=ROW_MATCH_RULE_ID)
         self._category_signals: list[tuple[re.Pattern[str], str]] = [
             (re.compile(s.pattern, parse_flags(s.flags)), s.name) for s in rule_file.category_signals
         ]
@@ -89,8 +189,85 @@ class RuleEngine:
     def row_matches_id(self, first_cell: str) -> bool:
         return self._id_re.match(first_cell) is not None
 
-    def table_contains_id_row(self, rows: list[TableRow]) -> bool:
-        return any(row.cells and self.row_matches_id(row.cells[0]) for row in rows)
+    def read_table(self, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...] | None:
+        """What the table holds, or None if it isn't one to read.
+
+        With layouts, the first that reads at least one requirement from the
+        table reads all of it. Without, any table with an ID in a first cell
+        is read, from its first column."""
+        if not self._layouts:
+            if not any(row.cells and self.row_matches_id(row.cells[0]) for row in rows):
+                return None
+            return self._read_with(self._first_cell_layout, rows)
+        for layout in self._layouts:
+            found = self._read_with(layout, rows)
+            if found:
+                return found
+        return None
+
+    def _read_with(self, layout: _Layout, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...]:
+        id_grid: int | None = None
+        text_grid: int | None = None
+        if layout.id_headers or layout.text_headers:
+            # The header row is the first with a name from each list given.
+            for at, row in enumerate(rows):
+                id_grid = _column_named(row, layout.id_headers) if layout.id_headers else None
+                text_grid = _column_named(row, layout.text_headers) if layout.text_headers else None
+                if (id_grid is not None or not layout.id_headers) and (
+                    text_grid is not None or not layout.text_headers
+                ):
+                    rows = rows[at + 1 :]
+                    break
+            else:
+                return ()
+
+        names_text = bool(layout.text_headers) or layout.text_column is not None
+        found: list[RowRequirement] = []
+        # Of the last requirement: its ID cell, and the text cells joined so far.
+        last_id_cell: object = None
+        joined: list[object] = []
+        for row in rows:
+            at_id = row.cell_at(id_grid) if id_grid is not None else (layout.id_column or 1) - 1
+            if at_id is None or at_id >= len(row.cells):
+                continue
+            match = layout.id_re.match(row.cells[at_id])
+            if not match:
+                continue
+
+            at_text: int | None
+            if text_grid is not None:
+                at_text = row.cell_at(text_grid)
+            elif layout.text_column is not None:
+                at_text = layout.text_column - 1
+            else:
+                at_text = at_id + 1
+            if at_text is not None and (at_text >= len(row.cells) or at_text == at_id):
+                at_text = None
+            if at_text is None and not names_text:
+                continue
+            body = row.cells[at_text].strip() if at_text is not None else ""
+            text_cell = row.key_of(at_text) if at_text is not None else None
+
+            id_cell = row.key_of(at_id)
+            if id_cell is not None and id_cell is last_id_cell:
+                # One merged ID cell down several rows is one requirement (#189).
+                if body and not any(text_cell is seen for seen in joined):
+                    previous = found[-1]
+                    found[-1] = replace(previous, body=f"{previous.body}\n{body}".lstrip("\n"))
+                    joined.append(text_cell)
+                continue
+
+            last_id_cell, joined = id_cell, [text_cell] if body else []
+            found.append(
+                RowRequirement(
+                    req_id=format_requirement_id(match, layout.id_format),
+                    body=body,
+                    id_text=row.cells[at_id],
+                    rank=layout.rank,
+                    rule_id=layout.rule_id,
+                )
+            )
+        return tuple(found)
 
     def apply(
         self,
@@ -100,56 +277,71 @@ class RuleEngine:
         parent_node_id: str | None = None,
         parent_rel_type: str = _kg_schema.DEFAULT_RELATIONSHIP_TYPE,
     ) -> tuple[tuple[Entity, ...], tuple[Relationship, ...]]:
-        """Extract one `Entity` per id-matching row, plus one optional
-        `parent_node_id -> item` `Relationship` per row when a parent is
-        supplied (the generic parent-link mechanism, ADR-0006)."""
-        entities: list[Entity] = []
-        relationships: list[Relationship] = []
+        """`read_table` and `build` for one table."""
+        extracted = self.build(
+            self.read_table(rows) or (), doc_id, source_file, parent_node_id, parent_rel_type
+        )
+        return extracted.entities, extracted.relationships
 
-        for row in rows:
-            if len(row.cells) < 2:
-                continue
-            match = self._id_re.match(row.cells[0])
-            if not match:
-                continue
+    def build(
+        self,
+        requirements: Sequence[RowRequirement],
+        doc_id: str,
+        source_file: str,
+        parent_node_id: str | None = None,
+        parent_rel_type: str = _kg_schema.DEFAULT_RELATIONSHIP_TYPE,
+    ) -> Extracted:
+        """One `Entity` per requirement of a document, given in reading order,
+        plus one optional `parent_node_id -> item` `Relationship` for each
+        when a parent is supplied (the generic parent-link mechanism,
+        ADR-0006).
 
-            item_id = self._format_id(match)
-            body = row.cells[1].strip()
-            title = self._extract_title(body, fallback=row.cells[0])
-            node_id = entry_id(self._rule_file.node_label, doc_id, item_id)
+        An ID read more than once is one node: the earliest layout's is kept,
+        and of one layout's the last (ADR-0049)."""
+        kept: dict[str, RowRequirement] = {}
+        repeated: dict[str, None] = {}
+        for requirement in requirements:
+            node_id = entry_id(self._rule_file.node_label, doc_id, requirement.req_id)
+            other = kept.get(node_id)
+            if other is not None:
+                repeated[requirement.req_id] = None
+                if requirement.rank > other.rank:
+                    continue
+            kept[node_id] = requirement
 
-            entities.append(
-                Entity(
-                    id=node_id,
-                    type=self._rule_file.node_label,
-                    name=title,
+        entities = tuple(
+            self._entity(node_id, requirement, source_file) for node_id, requirement in kept.items()
+        )
+        relationships: tuple[Relationship, ...] = ()
+        if parent_node_id is not None:
+            relationships = tuple(
+                Relationship(
+                    from_id=parent_node_id,
+                    to_id=entity.id,
+                    type=parent_rel_type,
                     origin="extracted",
-                    rule_id=ROW_MATCH_RULE_ID,
-                    properties={
-                        "req_id": item_id,
-                        "body": body,
-                        "source_file": source_file,
-                        "candidate_categories": self._infer_categories(body),
-                        "named_extractions": self._run_extractions(body),
-                    },
+                    rule_id=entity.rule_id,
                 )
+                for entity in entities
             )
+        return Extracted(entities, relationships, tuple(repeated))
 
-            if parent_node_id is not None:
-                relationships.append(
-                    Relationship(
-                        from_id=parent_node_id,
-                        to_id=node_id,
-                        type=parent_rel_type,
-                        origin="extracted",
-                        rule_id=ROW_MATCH_RULE_ID,
-                    )
-                )
-
-        return tuple(entities), tuple(relationships)
-
-    def _format_id(self, match: re.Match[str]) -> str:
-        return format_requirement_id(match, self._rule_file.id_format)
+    def _entity(self, node_id: str, requirement: RowRequirement, source_file: str) -> Entity:
+        body = requirement.body
+        return Entity(
+            id=node_id,
+            type=self._rule_file.node_label,
+            name=self._extract_title(body, fallback=requirement.id_text),
+            origin="extracted",
+            rule_id=requirement.rule_id,
+            properties={
+                "req_id": requirement.req_id,
+                "body": body,
+                "source_file": source_file,
+                "candidate_categories": self._infer_categories(body),
+                "named_extractions": self._run_extractions(body),
+            },
+        )
 
     def _extract_title(self, body: str, fallback: str) -> str:
         if self._rule_file.title_from == "first_line":
