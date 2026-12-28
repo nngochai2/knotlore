@@ -21,3 +21,10 @@ Loom today has Obsidian and docx sources only. ADR-0003 deliberately shipped doc
 - New source configs need JSON Schemas so the Configs API and the Rules page can edit and preview them like existing rule files.
 - The golden-fixture parity gate (ADR-0007) doesn't apply to the new adapters. They get their own fixture tests against synthetic repos and issue fixtures (ADR-0034).
 - Tracker credentials (PAT) are configured per source config, never committed. See also ADR-0032.
+
+## Amendment (2026-12-28, ADR-0048)
+What [ADR-0048](0048-git-history-source-commits-keys-and-identity.md) changes about the Git history source:
+
+- **Branch names.** "Where to look (commit message, branch name)" assumed a commit has a branch. Git records none. Branch names are read only from the subjects of merge commits, and squash merges, rebases and fast-forwards lose them.
+- **Issue keys.** They are a property of the `COMMIT`, joined at query time, not a `REFERENCES` edge, so no tracker has to be ingested first. Keys aren't tied to Jira: `ABC-123`, `#123` and `AB#123` are all patterns in the config, and `AB#123` joins to an Azure DevOps work item.
+- **The tracker.** Jira stopped being the first tracker in [ADR-0035](0035-azure-devops-server-tracker-tfvc-changesets-and-attached-diffs.md). No Jira adapter exists.

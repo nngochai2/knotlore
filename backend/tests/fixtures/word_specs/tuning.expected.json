@@ -1,0 +1,484 @@
+{
+  "documents": {
+    "Allotment gardens.docx": {
+      "language": "en",
+      "layout": "empty-cells",
+      "requirements": [
+        {
+          "id": "AG01",
+          "text": "Plots are let for one season."
+        },
+        {
+          "id": "AG02",
+          "text": ""
+        },
+        {
+          "id": "AG03",
+          "text": "A waiting list is kept in date order."
+        },
+        {
+          "id": "AG04",
+          "text": "Water is turned off from November."
+        },
+        {
+          "id": "AG05",
+          "text": ""
+        }
+      ]
+    },
+    "Bike share stations.docx": {
+      "language": "en",
+      "layout": "headings",
+      "requirements": [
+        {
+          "id": "REQ-1",
+          "text": "Unlocking a bike\nA rider unlocks a bike with the app or a card."
+        },
+        {
+          "id": "REQ-2",
+          "text": "Time limit\nThe first 30 minutes are free.\nAfter that a fee is charged for each started quarter hour."
+        },
+        {
+          "id": "REQ-3",
+          "text": "Reporting damage\nA damaged bike is locked until it is checked."
+        },
+        {
+          "id": "REQ-4",
+          "text": "Rebalancing\nA station under two bikes is listed for refilling."
+        }
+      ]
+    },
+    "Campsite booking.docx": {
+      "language": "en",
+      "layout": "inline-ids",
+      "requirements": [
+        {
+          "id": "CS-1",
+          "text": "The desk shall record each arrival time (CS-1)."
+        },
+        {
+          "id": "CS-2",
+          "text": "Under rule CS-2, a late arrival keeps the pitch until ten the next morning."
+        },
+        {
+          "id": "CS-3",
+          "text": "A deposit of one night is taken when booking [CS-3]."
+        },
+        {
+          "id": "CS-4",
+          "text": "Requirement CS-4 states that the balance is paid on arrival."
+        },
+        {
+          "id": "CS-5",
+          "text": "The deposit is returned if the site closes for flooding (CS-5)."
+        }
+      ]
+    },
+    "Canteen menus.docx": {
+      "language": "en",
+      "layout": "no-header",
+      "requirements": [
+        {
+          "id": "CM_1",
+          "text": "The week's menu is published on Friday."
+        },
+        {
+          "id": "CM_2",
+          "text": "Each dish lists its allergens."
+        },
+        {
+          "id": "CM_3",
+          "text": "A vegetarian dish is offered every day."
+        },
+        {
+          "id": "CM_4",
+          "text": "Prices are shown with and without the staff discount."
+        }
+      ]
+    },
+    "Choir membership.docx": {
+      "language": "en",
+      "layout": "merged-cells",
+      "requirements": [
+        {
+          "id": "CH-1",
+          "text": "A new singer has a trial month."
+        },
+        {
+          "id": "CH-2",
+          "text": "A voice part is recorded after the trial."
+        },
+        {
+          "id": "CH-3",
+          "text": "Fees are collected each term."
+        },
+        {
+          "id": "CH-4",
+          "text": "Students pay half."
+        },
+        {
+          "id": "CH-5",
+          "text": "A missed payment is reminded once.\nA second missed payment goes to the treasurer."
+        }
+      ]
+    },
+    "Cinema kiosk.docx": {
+      "language": "en",
+      "layout": "several-prefixes",
+      "requirements": [
+        {
+          "id": "FR-01",
+          "text": "The kiosk lists today's screenings."
+        },
+        {
+          "id": "FR-02",
+          "text": "Seats are chosen on a plan of the room."
+        },
+        {
+          "id": "BR-01",
+          "text": "A child ticket needs an adult ticket in the same order."
+        },
+        {
+          "id": "BR-02",
+          "text": "Sales stop ten minutes after a film starts."
+        },
+        {
+          "id": "FR-03",
+          "text": "A receipt can be sent by email."
+        },
+        {
+          "id": "NFR-01",
+          "text": "The screen responds within one second."
+        },
+        {
+          "id": "NFR-02",
+          "text": "The kiosk keeps selling for an hour without a network."
+        }
+      ]
+    },
+    "Committee minutes.docx": {
+      "language": "en",
+      "layout": "no-requirements",
+      "requirements": []
+    },
+    "Museum ticketing.docx": {
+      "language": "en",
+      "layout": "id-later",
+      "requirements": [
+        {
+          "id": "MT-UI-101",
+          "text": "The kiosk sells timed entry tickets."
+        },
+        {
+          "id": "MT-UI-102",
+          "text": "Card payment is the only payment at the kiosk."
+        },
+        {
+          "id": "MT-UI-103",
+          "text": "A ticket opens the gate once."
+        },
+        {
+          "id": "MT-UI-104",
+          "text": "Members pass without a ticket."
+        },
+        {
+          "id": "MT-UI-105",
+          "text": "Staff can void a ticket sold in error."
+        }
+      ]
+    },
+    "Recycling centre.docx": {
+      "language": "en",
+      "layout": "numbered-paragraphs",
+      "requirements": [
+        {
+          "id": "3.1.1",
+          "text": "The system shall read the number plate at the gate."
+        },
+        {
+          "id": "3.1.2",
+          "text": "The system shall refuse vehicles over 3.5 tonnes."
+        },
+        {
+          "id": "3.2.1",
+          "text": "The system shall record the weight on arrival and on leaving."
+        },
+        {
+          "id": "3.2.2",
+          "text": "The system shall charge for rubble by the difference in weight."
+        },
+        {
+          "id": "3.2.3",
+          "text": "The system shall print a slip when the difference exceeds 500 kg."
+        }
+      ]
+    },
+    "Spare parts catalogue.docx": {
+      "language": "en",
+      "layout": "no-requirements",
+      "requirements": []
+    },
+    "Swimming pool operations.docx": {
+      "language": "en",
+      "layout": "numbered-paragraphs",
+      "requirements": [
+        {
+          "id": "1.1",
+          "text": "The till shall sell single visits and ten-visit cards."
+        },
+        {
+          "id": "1.2",
+          "text": "The gate shall count people in the building."
+        },
+        {
+          "id": "1.3",
+          "text": "The gate shall close when the building holds 300 people."
+        },
+        {
+          "id": "2.1",
+          "text": "Chlorine readings shall be entered every two hours."
+        },
+        {
+          "id": "2.2",
+          "text": "A reading out of range shall alert the duty manager."
+        },
+        {
+          "id": "2.2.1",
+          "text": "The alert shall name the pool and the reading."
+        },
+        {
+          "id": "2.2.2",
+          "text": "The alert shall repeat until it is acknowledged."
+        }
+      ]
+    },
+    "Test report.docx": {
+      "language": "en",
+      "layout": "no-requirements",
+      "requirements": []
+    },
+    "Theatre box office.docx": {
+      "language": "en",
+      "layout": "two-layouts",
+      "requirements": [
+        {
+          "id": "TB-1",
+          "text": "Season ticket holders book a week early."
+        },
+        {
+          "id": "TB-2",
+          "text": "Group discounts start at ten seats."
+        },
+        {
+          "id": "TB-3",
+          "text": "Held seats are released 30 minutes before curtain."
+        },
+        {
+          "id": "TB-4",
+          "text": "Cancelled performance\nAll buyers are offered another date or their money back."
+        },
+        {
+          "id": "TB-5",
+          "text": "Lost ticket\nA lost ticket is reprinted after an identity check."
+        }
+      ]
+    },
+    "mixed_folder/bakery/Bestellannahme.docx": {
+      "language": "de",
+      "layout": "number-column",
+      "requirements": [
+        {
+          "id": "ANF-01",
+          "text": "Eine Bestellung wird bis 16 Uhr für den nächsten Tag angenommen."
+        },
+        {
+          "id": "ANF-02",
+          "text": "Jede Bestellung nennt eine Abholfiliale."
+        },
+        {
+          "id": "ANF-03",
+          "text": "Für Torten ist eine Anzahlung nötig."
+        },
+        {
+          "id": "ANF-04",
+          "text": "Allergene werden auf dem Abholschein gedruckt."
+        },
+        {
+          "id": "ANF-05",
+          "text": "Nicht abgeholte Ware wird am Folgetag storniert."
+        }
+      ]
+    },
+    "mixed_folder/clinic/Appointment reminders.docx": {
+      "language": "en",
+      "layout": "table-per-requirement",
+      "requirements": [
+        {
+          "id": "AR-01",
+          "text": "A reminder is sent the day before an appointment."
+        },
+        {
+          "id": "AR-02",
+          "text": "No message is sent between 9 pm and 8 am."
+        },
+        {
+          "id": "AR-03",
+          "text": "A patient can cancel by replying to the reminder."
+        },
+        {
+          "id": "AR-04",
+          "text": "Patients without a mobile number are listed for a phone call."
+        }
+      ]
+    },
+    "mixed_folder/ferry/Ferry booking.docx": {
+      "language": "en",
+      "layout": "id-later",
+      "requirements": [
+        {
+          "id": "FB-1",
+          "text": "A booking names every passenger."
+        },
+        {
+          "id": "FB-2",
+          "text": "Vehicle height is asked before a deck is offered."
+        },
+        {
+          "id": "FB-3",
+          "text": "A sailing can be changed up to two hours before departure."
+        },
+        {
+          "id": "FB-4",
+          "text": "Returning passengers are offered their last cabin."
+        }
+      ]
+    },
+    "mixed_folder/greenhouse/Greenhouse control.docx": {
+      "language": "en",
+      "layout": "headings",
+      "requirements": [
+        {
+          "id": "BR-7",
+          "text": "Ventilation\nRoof vents open when the air is warmer than 28 degrees."
+        },
+        {
+          "id": "BR-8",
+          "text": "Heating\nHeating starts below 12 degrees.\nIt stops again at 15 degrees."
+        },
+        {
+          "id": "BR-9",
+          "text": "Audit\nEvery change to a set point is kept with who made it."
+        },
+        {
+          "id": "BR-10",
+          "text": "Export\nA week of readings can be downloaded."
+        }
+      ]
+    },
+    "mixed_folder/lending/Library lending rules.docx": {
+      "language": "en",
+      "layout": "id-first",
+      "requirements": [
+        {
+          "id": "BR01",
+          "text": "A member may have ten books on loan at once."
+        },
+        {
+          "id": "BR02",
+          "text": "A loan lasts 21 days."
+        },
+        {
+          "id": "BR03",
+          "text": "A loan can be renewed twice unless another member has placed a \"hold request\"."
+        },
+        {
+          "id": "BR04",
+          "text": "Reference books cannot be borrowed."
+        },
+        {
+          "id": "BR05",
+          "text": "A member with unpaid fines cannot borrow."
+        }
+      ]
+    },
+    "mixed_folder/parking/Parking permits.docx": {
+      "language": "en",
+      "layout": "id-first",
+      "requirements": [
+        {
+          "id": "REQ-001",
+          "text": "Residents apply for one permit per vehicle."
+        },
+        {
+          "id": "REQ-002",
+          "text": "The fee depends on the vehicle's length."
+        },
+        {
+          "id": "REQ-003",
+          "text": "A permit expires after twelve months.\nA reminder is sent 30 days before."
+        },
+        {
+          "id": "REQ-004",
+          "text": "Visitor permits last one day."
+        },
+        {
+          "id": "REQ-005",
+          "text": "Refunds are calculated per full month left."
+        }
+      ]
+    },
+    "mixed_folder/warehouse/Release log.docx": {
+      "language": "en",
+      "layout": "no-requirements",
+      "requirements": []
+    },
+    "mixed_folder/warehouse/Warehouse picking.docx": {
+      "language": "en",
+      "layout": "lists",
+      "requirements": [
+        {
+          "id": "WH-1",
+          "text": "A pick list is ordered by aisle."
+        },
+        {
+          "id": "WH-2",
+          "text": "Heavy items are picked first."
+        },
+        {
+          "id": "WH-3",
+          "text": "A short pick is recorded with a reason."
+        },
+        {
+          "id": "WH-4",
+          "text": "Fragile items are packed in a separate box."
+        },
+        {
+          "id": "WH-5",
+          "text": "Each box carries one label."
+        }
+      ]
+    },
+    "図書予約.docx": {
+      "language": "ja",
+      "layout": "id-first",
+      "requirements": [
+        {
+          "id": "YYK-01",
+          "text": "利用者は一度に五冊まで予約できる。"
+        },
+        {
+          "id": "YYK-02",
+          "text": "本が届いたら利用者にメールで知らせる。"
+        },
+        {
+          "id": "YYK-03",
+          "text": "取り置き期間は七日間とする。"
+        },
+        {
+          "id": "YYK-04",
+          "text": "期限を過ぎた予約は自動的に取り消す。"
+        }
+      ]
+    }
+  }
+}

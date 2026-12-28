@@ -56,3 +56,6 @@ Existing collisions stay until someone runs `cli.py split-ids`, with the server 
 - Rule 3 is a judgement from content. A folder that mostly matches a deleted Instance's leftovers takes them over, curated edges included. That is what happens today for any matching path.
 - `doc_hashes` and job labels are unchanged. The knowledge MCP's seed graph is built without an Instance, so its snapshot doesn't change.
 - The implementation needs a schema change: the key on `instances`, the remembered-key table and the split command's map.
+
+## Amendment (2026-12-28, ADR-0048)
+A Git history Instance stores a source key too, decided and remembered by the rules above, with the commit's full SHA where a folder source has the relative path. Its document labels are for people, so `SourceDoc` names the SHA separately. `split-ids` doesn't apply to it. See [ADR-0048](0048-git-history-source-commits-keys-and-identity.md).
