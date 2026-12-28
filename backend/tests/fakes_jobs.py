@@ -79,3 +79,14 @@ def write_configs(configs_dir: str, *config_ids: str) -> None:
     (ConfigsStore file stems) to paths. Fake sources ignore the content."""
     for config_id in config_ids:
         Path(configs_dir, f"{config_id}.yml").write_text("{}\n", encoding="utf-8")
+
+
+class WarningSource(ScriptedSource):
+    """Reports warnings about the whole run (#196)."""
+
+    def __init__(self, docs: list[SourceDoc], about_the_run: list[str]) -> None:
+        super().__init__(docs)
+        self._about_the_run = about_the_run
+
+    def run_warnings(self) -> list[str]:
+        return self._about_the_run

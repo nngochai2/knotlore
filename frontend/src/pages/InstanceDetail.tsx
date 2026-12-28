@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChangeFolderDialog } from "@/components/change-folder-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
+import { RunWarnings } from "@/components/run-warnings";
 import { StatusBadge } from "@/components/status-badge";
 import { noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
@@ -180,7 +181,10 @@ export function InstanceDetail() {
                 <td className="py-1.5">
                   <StatusBadge status={job.status} outcomes={outcomeCounts(job.doc_statuses)} />
                 </td>
-                <td className="py-1.5 text-[var(--ink-muted)]">{jobDetail(job)}</td>
+                <td className="py-1.5 text-[var(--ink-muted)]">
+                  {jobDetail(job)}
+                  <RunWarnings warnings={job.warnings} className="mt-1" />
+                </td>
               </tr>
             ))}
           </tbody>

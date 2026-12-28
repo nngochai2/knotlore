@@ -51,6 +51,21 @@ class KeyedSource(SourceAdapter, Protocol):
     source_key: str
 
 
+@runtime_checkable
+class WarningSource(SourceAdapter, Protocol):
+    """A source that can have something to tell the user about a run as a whole,
+    such as that it left part of the source out (#196). A warning about one
+    document belongs on its `ExtractionResult` instead: an unchanged document
+    isn't read again, so it would not show on the next run."""
+
+    def run_warnings(self) -> list[str]:
+        """Whole sentences for a person, for the source just discovered. The
+        pipeline asks right after `discover`, on every run, so they must follow
+        from `discover` alone: `load` and `extract` are skipped for unchanged
+        documents. They don't make the run fail."""
+        ...
+
+
 class SourceUnavailableError(Exception):
     """`discover` couldn't see everything it was asked to. It must not return a
     partial list: the pipeline treats a missing document as removed (#122)."""

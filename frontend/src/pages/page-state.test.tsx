@@ -66,6 +66,7 @@ describe("Ingest", () => {
     progress: status === "running" ? 0.4 : 1,
     doc_statuses: [],
     orphans: [],
+    warnings: [],
     error: null,
   });
 

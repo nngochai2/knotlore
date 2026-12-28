@@ -1110,6 +1110,13 @@
           "updated_at": {
             "title": "Updated At",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1123,6 +1130,7 @@
           "progress",
           "doc_statuses",
           "orphans",
+          "warnings",
           "error",
           "error_code",
           "created_at",

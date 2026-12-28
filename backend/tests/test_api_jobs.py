@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.pipeline.types import SourceDoc
-from fakes_jobs import ControllableSource, RecordingSink, ScriptedSource, doc, write_configs
+from fakes_jobs import ControllableSource, RecordingSink, ScriptedSource, WarningSource, doc, write_configs
 
 
 class _NamedSource(ScriptedSource):
@@ -301,3 +301,22 @@ def test_job_results_label_each_document():
     assert [(d["doc_id"], d["label"]) for d in body["doc_statuses"]] == [
         ("7047ac7c6991f752", "Notes/a.md")
     ]
+
+
+def test_every_jobs_result_has_the_run_warnings_and_the_job_still_completes():
+    source = WarningSource([doc("a")], ["History was cut."])
+
+    with _single_fake_client(source, RecordingSink()) as client:
+        instance_id = _make_instance(client)
+        bodies = []
+        for _ in range(2):
+            job_id = client.post(
+                "/api/jobs", json={"instance_id": instance_id, "config_id": "cfg"}
+            ).json()["job_id"]
+            bodies.append(_poll_until_terminal(client, job_id))
+        listed = client.get("/api/jobs").json()["jobs"]
+
+    assert [b["status"] for b in bodies] == ["completed", "completed"]
+    assert [d["outcome"] for d in bodies[1]["doc_statuses"]] == ["skipped"]
+    assert [b["warnings"] for b in bodies] == [["History was cut."], ["History was cut."]]
+    assert [j["warnings"] for j in listed] == [["History was cut."], ["History was cut."]]
