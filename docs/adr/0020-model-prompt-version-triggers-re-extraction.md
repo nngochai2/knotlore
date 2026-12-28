@@ -13,3 +13,13 @@ Track a `prompt_version` (bumped whenever the prose-extraction prompt template c
 - SQLite's per-doc hash-tracking table (§3) needs to additionally record which `prompt_version`/model a document's current LLM-derived extractions came from — extends the existing table, not a new one.
 - The existing "from-scratch rebuild via clearing the SQLite hash table" escape hatch (§6.1) still works unmodified as the blunt-force option covering this case too.
 - This is a re-run *trigger* mechanism, not a claim that the LLM path is now deterministic — the same content+model+prompt combination can still produce slightly different output between runs. Quality/regression protection is ADR-0021's test gate, not this versioning mechanism.
+
+## Amendment (#172): the config is compared too
+After a config edit, a run still skipped every unchanged file, so the new rules never reached them. Each document's row now also records a **config fingerprint**, and a document whose fingerprint differs is read again the same way. It applies to every source, with or without prose extraction.
+
+- **What it covers:** the parsed config, without the config's own `name`, and the adapter's `parser_version`. Comments, key order and a default written out change nothing. Switching an Instance to another config is compared like any edit.
+- **Parser version:** a release that reads the same file and config differently raises its adapter's number, instead of salting content hashes as #157 did.
+- **Upgrade:** rows from before have no fingerprint, so each Instance's next run reads every document again, once. With prose extraction that calls the model again. A release that adds a config setting does the same, because the parsed config gains a field.
+- **Failed rewrites:** the fingerprint is cleared before a document is cleaned up and recorded after it is written. A rewrite that fails in between is retried even if the edit is undone.
+- **Ignoring key order has a cost.** Two Obsidian settings break ties by order: which of two `type_signals` types wins an equal score, and which of two `rel_keywords` wins when one ends the other. Reordering only those doesn't re-read; editing anything else does.
+- **Not only rules:** connection settings in an Azure DevOps config (`auth`, `ca_bundle`, `verify_tls`) are part of the parsed config, so changing one re-reads its work items too.

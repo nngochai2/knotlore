@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS doc_hashes (
     model TEXT,
     updated_at TEXT NOT NULL,
     label TEXT,
+    config_fingerprint TEXT,
     PRIMARY KEY (instance_id, doc_id)
 );
 
@@ -133,6 +134,7 @@ def connect(db_path: str) -> sqlite3.Connection:
     conn.executescript(_SCHEMA)
     _add_source_keys(conn)
     _add_job_error_codes(conn)
+    _add_config_fingerprints(conn)
     return conn
 
 
@@ -150,6 +152,26 @@ def _add_job_error_codes(conn: sqlite3.Connection) -> None:
         # `cli.py` may have upgraded it while this waited for the database.
         if not has_column():
             conn.execute("ALTER TABLE jobs ADD COLUMN error_code TEXT")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _add_config_fingerprints(conn: sqlite3.Connection) -> None:
+    """Upgrades a database from before `doc_hashes.config_fingerprint` (#172).
+    Earlier rows have none, so each document is read again once."""
+
+    def has_column() -> bool:
+        return any(row[1] == "config_fingerprint" for row in conn.execute("PRAGMA table_info(doc_hashes)"))
+
+    if has_column():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # `cli.py` may have upgraded it while this waited for the database.
+        if not has_column():
+            conn.execute("ALTER TABLE doc_hashes ADD COLUMN config_fingerprint TEXT")
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -246,6 +268,7 @@ class HashStore:
         model: str | None = None,
         label: str | None = None,
         awaiting_links: bool = False,
+        config_fingerprint: str | None = None,
     ) -> None:
         """`prompt_version`/`model` are the LLM re-extraction trigger fields
         (ADR-0020) — optional and `None` for sources/docs with no prose-
@@ -259,15 +282,26 @@ class HashStore:
         with _LOCK, self._conn:
             self._conn.execute(
                 "INSERT INTO doc_hashes "
-                "(instance_id, doc_id, content_hash, prompt_version, model, updated_at, label) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "(instance_id, doc_id, content_hash, prompt_version, model, updated_at, label, "
+                "config_fingerprint) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (instance_id, doc_id) DO UPDATE SET "
                 "content_hash = excluded.content_hash, "
                 "prompt_version = excluded.prompt_version, "
                 "model = excluded.model, "
                 "updated_at = excluded.updated_at, "
-                "label = excluded.label",
-                (instance_id, doc_id, content_hash, prompt_version, model, updated_at, label),
+                "label = excluded.label, "
+                "config_fingerprint = excluded.config_fingerprint",
+                (
+                    instance_id,
+                    doc_id,
+                    content_hash,
+                    prompt_version,
+                    model,
+                    updated_at,
+                    label,
+                    config_fingerprint,
+                ),
             )
 
     def doc_ids_awaiting_links(self, instance_id: str) -> set[str]:
@@ -311,6 +345,24 @@ class HashStore:
         if row is None or row[0] is None or row[1] is None:
             return None
         return ExtractionVersion(prompt_version=row[0], model=row[1])
+
+    def get_config_fingerprint(self, instance_id: str, doc_id: str) -> str | None:
+        """What the document was last read with (#172), or `None` if it is
+        unseen, was recorded before fingerprints, or was forgotten."""
+        with _LOCK:
+            row = self._conn.execute(
+                "SELECT config_fingerprint FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
+            ).fetchone()
+        return row[0] if row is not None else None
+
+    def forget_config_fingerprint(self, instance_id: str, doc_id: str) -> None:
+        """Has the next run read the document again, whatever its config."""
+        with _LOCK, self._conn:
+            self._conn.execute(
+                "UPDATE doc_hashes SET config_fingerprint = NULL WHERE instance_id = ? AND doc_id = ?",
+                (instance_id, doc_id),
+            )
 
     def delete_hash(self, instance_id: str, doc_id: str) -> None:
         with _LOCK, self._conn:

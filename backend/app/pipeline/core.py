@@ -3,7 +3,8 @@
 
 Discover, then per doc load -> extract -> write to every sink, with
 incremental re-ingestion layered on top when a `store` is supplied
-(§6.1-§6.3): unchanged docs are hash-skipped with zero graph writes,
+(§6.1-§6.3): docs whose content and config are both unchanged are skipped
+with zero graph writes,
 every other doc gets `delete_non_curated_for_doc` before its fresh write (which
 leaves out any edge a person has deleted or retyped, §6.4),
 docs the running Instance previously saw but `discover()` no longer finds are
@@ -26,6 +27,7 @@ from datetime import UTC, datetime
 from typing import Any, Callable
 
 from app.jobs.store import HashStore, SourceKeyStore
+from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.source_keys import source_key_for
 from app.pipeline.sources.base import EmptySourceError, KeyedSource, SourceAdapter
@@ -79,6 +81,10 @@ class Pipeline:
         rolled back and the doc in flight either finishes clean or (if
         cancellation lands between docs) never starts.
 
+        A document is also read again when `config`, apart from its `name`, or
+        the source's `parser_version` differs from what it was last read with
+        (ADR-0020, #172).
+
         `extraction_version` (ADR-0020) is this run's LLM prompt/model
         fingerprint, or `None` for sources/configs with no such concept.
         Compared alongside `content_hash` in the skip check below: an
@@ -107,6 +113,7 @@ class Pipeline:
             raise ValueError("a run with a store needs the instance_id its hash rows belong to")
         if keys is not None and instance_id is not None and isinstance(source, KeyedSource):
             source.source_key = source_key_for(keys, instance_id, source, source_path, sinks)
+        fingerprint = config_fingerprint(config, getattr(source, "parser_version", 0))
         docs = source.discover(source_path)
         relinks = getattr(source, "links_resolve_against_other_documents", False)
         # Skipped documents, with the position of their status in the result.
@@ -144,6 +151,7 @@ class Pipeline:
                     and instance_id is not None
                     and store.get_hash(instance_id, doc.doc_id) == doc.content_hash
                     and store.get_extraction_version(instance_id, doc.doc_id) == extraction_version
+                    and store.get_config_fingerprint(instance_id, doc.doc_id) == fingerprint
                 ):
                     unchanged.append((doc, len(result.doc_statuses)))
                     result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
@@ -153,7 +161,11 @@ class Pipeline:
                 loaded = source.load(doc)
                 extraction = source.extract(loaded, config)
 
-                if store is not None:
+                if store is not None and instance_id is not None:
+                    # Until the new row is recorded, the graph may hold only
+                    # part of this document: retry it even if the config is
+                    # changed back (#172).
+                    store.forget_config_fingerprint(instance_id, doc.doc_id)
                     # Clear what this document contributed before rewriting
                     # it (§6.1). With no hash row the graph may still hold it
                     # (an upgraded database), so that counts too. The nodes
@@ -193,6 +205,7 @@ class Pipeline:
                         ),
                         model=version_to_record.model if version_to_record is not None else None,
                         label=label,
+                        config_fingerprint=fingerprint,
                         # New to this Instance, or still waiting from an
                         # earlier run.
                         awaiting_links=relinks
