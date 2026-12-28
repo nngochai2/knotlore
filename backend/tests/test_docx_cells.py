@@ -1,6 +1,6 @@
 """A table cell's position says which column it is in (#179): the Word adapter
 keeps empty cells, tells merged cells apart by the underlying cell, and reads
-affected documents again after the upgrade.
+documents again after the upgrade.
 
 Every document here is built in `tmp_path`, so the tables are in plain sight.
 """
@@ -18,6 +18,7 @@ from docx.table import Table
 
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
+from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.rules.schema import ProseExtraction, RuleFile, load_rule_file
 from app.pipeline.sources import docx as docx_source
 from app.pipeline.sources.docx import DocxSourceAdapter
@@ -206,39 +207,31 @@ def test_a_requirement_with_no_text_does_not_have_the_document_read_every_run(tm
     assert status.outcome == "skipped"
 
 
-def test_documents_the_change_affects_are_read_again_and_others_are_not(tmp_path):
-    _write(tmp_path / "gap.docx", [HEADER, ["BR01", "", "Ann"]])
-    _write(tmp_path / "repeat.docx", [["Audited", "Yes", "Yes"]])
-    # Blank rows and empty later columns read as before.
-    _write(tmp_path / "same.docx", [HEADER, ["BR02", "Store it.", ""], ["", "", ""]])
-    adapter = DocxSourceAdapter(load_rule_file(str(RULE_PATH)))
-    docs = {d.label: d for d in adapter.discover(str(tmp_path))}
-    # What the release before this one recorded: the hash of the file's bytes.
-    released = {label: hashlib.md5(Path(d.path).read_bytes()).hexdigest() for label, d in docs.items()}
+@pytest.mark.parametrize(
+    "parser_version",
+    [
+        pytest.param(None, id="recorded-before-fingerprints"),
+        pytest.param(1, id="read-by-the-parser-that-dropped-empty-cells"),
+    ],
+)
+def test_a_document_read_before_the_change_is_read_again_once(tmp_path, parser_version):
+    path = tmp_path / "spec.docx"
+    _write(path, [HEADER, ["BR01", "", "Ann"]])
+    rule_file = load_rule_file(str(RULE_PATH))
+    [doc] = DocxSourceAdapter(rule_file).discover(str(tmp_path))
     store = HashStore(connect(":memory:"))
-    for label, doc in docs.items():
-        store.set_hash("specs", doc.doc_id, released[label], "2026-01-01T00:00:00Z")
+    store.set_hash(
+        "specs",
+        doc.doc_id,
+        hashlib.md5(path.read_bytes()).hexdigest(),
+        "2026-01-01T00:00:00Z",
+        config_fingerprint=None if parser_version is None else config_fingerprint(rule_file, parser_version),
+    )
 
-    first = {s.label: s.outcome for s in _ingest(tmp_path, store).doc_statuses}
-    second = {s.label: s.outcome for s in _ingest(tmp_path, store).doc_statuses}
+    [first] = _ingest(tmp_path, store).doc_statuses
+    [second] = _ingest(tmp_path, store).doc_statuses
 
-    assert first == {"gap.docx": "updated", "repeat.docx": "updated", "same.docx": "skipped"}
-    assert set(second.values()) == {"skipped"}
-    # Taking over an older graph (ADR-0044) still recognises it.
-    assert {label: d.former_hash for label, d in docs.items()} == {
-        "gap.docx": released["gap.docx"],
-        "repeat.docx": released["repeat.docx"],
-        "same.docx": "",
-    }
-
-
-def test_a_file_that_is_not_a_word_document_fails_alone(tmp_path):
-    (tmp_path / "broken.docx").write_bytes(b"not a zip")
-    _write(tmp_path / "good.docx", [HEADER, ["BR01", "Store it.", "Ann"]])
-
-    outcomes = {s.label: s.outcome for s in _ingest(tmp_path).doc_statuses}
-
-    assert outcomes == {"broken.docx": "failed", "good.docx": "updated"}
+    assert (first.outcome, second.outcome) == ("updated", "skipped")
 
 
 def _suggested(folder: Path) -> dict[str, str]:

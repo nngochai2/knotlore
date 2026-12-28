@@ -17,8 +17,6 @@ the rule-config level instead.
 from __future__ import annotations
 
 import hashlib
-import io
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -50,36 +48,6 @@ def row_cells(row: _Row) -> tuple[str, ...]:
     return tuple(texts)
 
 
-def _read_differently_before_179(cells: tuple[str, ...]) -> bool:
-    """Whether dropping empty cells and equal neighbours, as earlier releases
-    did, changed what is read from this row: its first two cells (ID and text),
-    or a repeated value in the context."""
-    if not any(cells):
-        return False
-    return "" in cells[:2] or any(a == b != "" for a, b in pairwise(cells))
-
-
-def _content_hashes(path: Path) -> tuple[str, str]:
-    """(what a re-ingest compares to decide whether to skip a document, what an
-    earlier release recorded for the same file where that differs, else "").
-
-    A file with a row that is now read differently is itself unchanged, so its
-    hash is salted to have it read again (ADR-0007, #179 amendment)."""
-    data = path.read_bytes()
-    plain = hashlib.md5(data).hexdigest()
-    try:
-        affected = any(
-            _read_differently_before_179(row_cells(row))
-            for table in DocxDocument(io.BytesIO(data)).tables
-            for row in table.rows
-        )
-    except Exception:  # noqa: BLE001 - not readable as Word: `load` reports it
-        return plain, ""
-    if not affected:
-        return plain, ""
-    return hashlib.md5(data + b"\0cells-179").hexdigest(), plain
-
-
 def _element_tag(child: Any) -> str:
     tag: str = child.tag
     return tag.split("}")[-1] if "}" in tag else tag
@@ -94,7 +62,8 @@ class DocxSourceAdapter:
 
     source_type = "docx"
     # Raise when the same file and config give different output (#172).
-    parser_version = 1
+    # 2: empty cells keep their place (#179).
+    parser_version = 2
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
     source_key = ""
 
@@ -112,14 +81,13 @@ class DocxSourceAdapter:
             # .as_posix() (not str()) so doc_id is stable across OSes, same
             # reasoning as ObsidianSourceAdapter.discover().
             doc_id = document_id(self.source_key, relative_path.as_posix())
-            content_hash, former_hash = _content_hashes(f)
+            content_hash = hashlib.md5(f.read_bytes()).hexdigest()
             docs.append(
                 SourceDoc(
                     doc_id=doc_id,
                     path=str(f),
                     content_hash=content_hash,
                     label=relative_path.as_posix(),
-                    former_hash=former_hash,
                 )
             )
         return docs

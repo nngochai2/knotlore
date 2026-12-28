@@ -40,5 +40,5 @@ NAA drops a table row's empty cells and consecutive equal texts, then reads the 
 - **A requirement with no text** keeps its ID, is named by it, and is a warning in the job result. Unlike a prose-extraction warning (ADR-0022), it doesn't make the next run retry: the document would say the same.
 - **A row whose first cell is empty** is no longer a requirement, even when the second holds an ID. IDs are read from the first column (ADR-0046), so a table with an empty spacer column before them was read before and isn't now.
 - **The suggester** reads rows the same way, and ignores blank rows when judging whether a column holds IDs.
-- **Existing graphs:** as for #157, a document with a row that is now read differently has its hash salted, so the next run of an Instance reads it again; others are still skipped. Telling them apart means opening every Word file at each discovery (about 35 ms for a 100-row table).
+- **Existing graphs:** the Word adapter's `parser_version` is 2 ([ADR-0020](0020-model-prompt-version-triggers-re-extraction.md), #172 amendment), so the next run of an Instance reads every Word document again once, including the LLM pass where prose extraction is on.
 - The fixture documents and the sample spec have no such row, so the golden snapshot and sample seed graph are unchanged.
