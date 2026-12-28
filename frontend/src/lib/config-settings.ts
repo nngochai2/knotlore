@@ -216,7 +216,8 @@ function kindLine(kinds: JsonSchema[], item: ConfigData): string {
   const kind = kinds.find((k) => k.properties?.kind?.const === item.kind);
   const parts = (kind?.["x-line-parts"] ?? []) as { settings: string[]; default?: string }[];
   const said = parts.flatMap((part) => {
-    const set = part.settings.filter((name) => isSet(item[name]));
+    // A switch that is off says nothing.
+    const set = part.settings.filter((name) => item[name] !== false && isSet(item[name]));
     if (set.length === 0) return part.default ? [part.default] : [];
     return set.map((name) => {
       const property = kind!.properties![name]!;

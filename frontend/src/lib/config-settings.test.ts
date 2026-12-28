@@ -351,6 +351,24 @@ describe("a docx config with layouts (ADR-0049)", () => {
     expect(lines[2]).toMatch(/^Use cases: table rows, ID in column 1, text in column 3, IDs like /);
   });
 
+  it("says a layout of each kind in one line", () => {
+    const kinds = [
+      { id: "ly-card", name: "Cards", kind: "card", id_labels: ["ID"], text_labels: ["Description", "Statement"] },
+      { id: "ly-head", name: "Headings", kind: "heading" },
+      { id: "ly-list", name: "Lists", kind: "paragraph", reads_on: false },
+      { id: "ly-long", name: "Long lists", kind: "paragraph", reads_on: true },
+    ];
+    const config = { ...docxData, layouts: kinds };
+
+    expect(valueLines(setting(docx.schema, "layouts"), config).map((l) => l.text)).toEqual([
+      "Cards: a table for each requirement, ID beside ID, text beside Description or Statement",
+      "Headings: headings that start with an ID, and what is under them",
+      "Lists: paragraphs and list items that start with an ID",
+      "Long lists: paragraphs and list items that start with an ID, with the paragraphs below",
+    ]);
+    expect(configErrors(docx.schema, config)).toEqual([]);
+  });
+
   it("lists layouts among the other settings neither with nor without them", () => {
     for (const config of [data, docxData]) {
       expect(restSettings(docx.schema, config).map((s) => s.key)).not.toContain("layouts");
