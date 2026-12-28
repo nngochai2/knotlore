@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 from docx import Document as DocxDocument
 from docx.table import Table
-from test_incremental_reingestion import StatefulGraphSink
 
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
@@ -23,11 +22,9 @@ from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.rules.schema import ProseExtraction, RuleFile, load_rule_file
 from app.pipeline.sources import docx as docx_source
 from app.pipeline.sources.docx import DocxSourceAdapter
-from app.pipeline.sources.ids import entry_id
 from app.pipeline.suggest import suggest_config
 from app.pipeline.types import (
     DeleteReport,
-    Entity,
     ExtractionResult,
     ExtractionVersion,
     JobResult,
@@ -237,49 +234,74 @@ def test_a_document_read_before_the_change_is_read_again_once(tmp_path, parser_v
     assert (first.outcome, second.outcome) == ("updated", "skipped")
 
 
-def test_requirements_after_an_empty_spacer_column_are_dropped_without_a_warning(tmp_path):
-    # The cost of reading columns by position: IDs in the second column were read
-    # while the empty first cell was dropped. Only a curated edge says anything.
-    path = tmp_path / "spec.docx"
-    _write(path, [["", "ID", "Text"], ["", "BR01", "Store it."], ["", "BR02", "Show it."]])
-    rule_file = load_rule_file(str(RULE_PATH))
-    [doc] = DocxSourceAdapter(rule_file).discover(str(tmp_path))
-    br01, br02 = (entry_id("REQUIREMENT", doc.doc_id, i) for i in ("BR01", "BR02"))
-    # What the release before this one left behind, and a link someone added.
-    graph = StatefulGraphSink()
-    graph.write(
-        doc.doc_id,
-        ExtractionResult(
-            doc_id=doc.doc_id,
-            entities=tuple(
-                Entity(id=i, type="REQUIREMENT", name="old", origin="extracted") for i in (br01, br02)
-            ),
-        ),
-    )
-    graph.insert_curated_relationship("someone", br02, "LINKS_TO")
-    store = HashStore(connect(":memory:"))
-    store.set_hash(
-        "specs",
-        doc.doc_id,
-        doc.content_hash,
-        "2026-01-01T00:00:00Z",
-        config_fingerprint=config_fingerprint(rule_file, 1),
+@pytest.mark.parametrize("spacers", [1, 2])
+def test_leading_columns_empty_in_every_row_are_ignored(tmp_path, spacers):
+    pad = [""] * spacers
+    _write(
+        tmp_path / "spec.docx",
+        [pad + ["ID", "Text"], pad + ["BR01", "Store it."], pad + ["", ""], pad + ["BR02", "Show it."]],
     )
 
-    job = Pipeline().run(
-        source=DocxSourceAdapter(rule_file),
-        source_path=str(tmp_path),
-        sinks=[graph],
-        config=rule_file,
-        progress=lambda doc_id, fraction: None,
-        store=store,
-        instance_id="specs",
+    _, extraction = _read(tmp_path / "spec.docx")
+
+    assert _requirements(extraction) == [
+        ("BR01", "Store it.", "Store it."),
+        ("BR02", "Show it.", "Show it."),
+    ]
+    assert extraction.document_warning is None
+
+
+def test_an_empty_column_stays_ignored_when_a_blank_row_is_merged_across_it(tmp_path):
+    document = DocxDocument()
+    table = _table(document, [["", "ID", "Text"], ["", "", ""], ["", "BR01", "Store it."]])
+    table.cell(1, 0).merge(table.cell(1, 2))
+    document.save(str(tmp_path / "spec.docx"))
+
+    _, extraction = _read(tmp_path / "spec.docx")
+
+    assert _requirements(extraction) == [("BR01", "Store it.", "Store it.")]
+
+
+def test_ids_after_a_titled_column_are_not_read_and_the_job_result_says_so(tmp_path):
+    _write(
+        tmp_path / "spec.docx",
+        [["#", "ID", "Text"], ["", "BR01", "Store it."], ["", "BR02", "Show it."]],
     )
 
-    [status] = job.doc_statuses
-    assert (status.outcome, status.warning) == ("updated", None)
-    assert set(graph.nodes) == {br02}  # kept only to hold the curated edge up
-    assert [o.edge_id for o in job.orphans] == [f"someone|{br02}|LINKS_TO"]
+    _, extraction = _read(tmp_path / "spec.docx")
+    [status] = _ingest(tmp_path).doc_statuses
+
+    assert extraction.entities == ()
+    assert status.warning == (
+        'IDs in column 2 ("ID") weren\'t read: requirement IDs are read from the first column.'
+    )
+
+
+def test_the_warning_counts_the_empty_columns_that_were_ignored(tmp_path):
+    _write(tmp_path / "spec.docx", [["", "#", ""], ["", "1", "BR01"]])
+
+    [status] = _ingest(tmp_path).doc_statuses
+
+    assert status.warning == (
+        "IDs in column 3 weren't read: requirement IDs are read from the first column."
+    )
+
+
+def test_ids_mentioned_beside_requirements_that_were_read_are_not_a_warning(tmp_path):
+    _write(tmp_path / "spec.docx", [["ID", "Text", "Related"], ["BR01", "Store it.", "BR07"]])
+
+    [status] = _ingest(tmp_path).doc_statuses
+
+    assert status.warning is None
+
+
+def test_a_column_empty_in_only_some_rows_is_still_the_id_column(tmp_path):
+    _write(tmp_path / "spec.docx", [HEADER, ["BR01", "Store it.", "Ann"], ["", "BR02", "Show it."]])
+
+    _, extraction = _read(tmp_path / "spec.docx")
+
+    assert _requirements(extraction) == [("BR01", "Store it.", "Store it.")]
+    assert extraction.document_warning is None
 
 
 def _suggested(folder: Path) -> dict[str, str]:
@@ -309,3 +331,20 @@ def test_an_id_column_under_an_empty_header_is_named_by_its_number(tmp_path):
     result = suggest_config("docx", str(tmp_path))
 
     assert "column 2" in [f.subject for f in result.proposal.unmapped]
+
+
+def test_suggesting_ignores_the_same_empty_columns_as_a_run(tmp_path):
+    _write(tmp_path / "spec.docx", [["", "ID", "Text"], ["", "BR01", "Store it."], ["", "BR02", "Show it."]])
+
+    assert "id_pattern" in _suggested(tmp_path)
+
+
+def test_suggesting_numbers_a_column_as_the_document_does(tmp_path):
+    _write(
+        tmp_path / "spec.docx",
+        [["", "Text", ""], ["", "Store it.", "BR01"], ["", "Show it.", "BR02"]],
+    )
+
+    result = suggest_config("docx", str(tmp_path))
+
+    assert "column 3" in [f.subject for f in result.proposal.unmapped]
