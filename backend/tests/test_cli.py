@@ -14,6 +14,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 import cli
+from fakes_jobs import WarningSource, doc
 from app.jobs.store import HashStore, InstanceStore, connect
 from app.llm import ollama_client
 from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
@@ -333,3 +334,20 @@ def test_run_ingest_with_db_creates_the_instance_with_the_ui_name(tmp_path):
     (instance,) = InstanceStore(conn).list_instances()
     assert instance.name == f"Obsidian vault — {vault.name}"
     assert len(HashStore(conn).doc_ids_for_instance(instance.id)) == 2
+
+
+def test_run_ingest_prints_the_run_warnings_and_succeeds(tmp_path, capsys):
+    args = cli.parse_args(
+        ["ingest", "--source", "obsidian", "--path", str(tmp_path), "--sink", "neo4j",
+         "--config", "unused"]
+    )
+    source = WarningSource([doc("a")], ["History was cut."])
+
+    code = cli.run_ingest(
+        args,
+        sources={"obsidian": (lambda config: source, lambda path: None)},
+        sinks={"neo4j": RecordingSink},
+    )
+
+    assert code == 0
+    assert "  WARNING History was cut." in capsys.readouterr().out
