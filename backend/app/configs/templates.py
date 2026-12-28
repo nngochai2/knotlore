@@ -82,11 +82,15 @@ def _length(value: Any) -> int:
 
 def rule_count(source_type: str, data: dict[str, Any]) -> int:
     """How many rules a config has, as a config card shows it: a docx rule
-    file's category signals and named extractions; an Obsidian config's
+    file's layouts, category signals and named extractions; an Obsidian config's
     folder types, type signals, relationship keywords and frontmatter type
     values; an Azure DevOps config's requirement ID pattern and code roots."""
     if source_type == "docx":
-        return _length(data.get("category_signals")) + _length(data.get("named_extractions"))
+        return (
+            _length(data.get("layouts"))
+            + _length(data.get("category_signals"))
+            + _length(data.get("named_extractions"))
+        )
     if source_type == "obsidian":
         frontmatter = data.get("frontmatter")
         type_map = frontmatter.get("type_map") if isinstance(frontmatter, dict) else None
