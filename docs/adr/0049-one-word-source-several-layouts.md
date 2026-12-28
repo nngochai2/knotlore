@@ -12,7 +12,8 @@ Proposed, on [#181](https://github.com/nngochai2/knotlore/issues/181). No code u
 | 3 | An ID cell merged down several rows (#189): fix it here? | Yes: join the rows' texts. It changes the text, not the id, of documents that lose text today. |
 | 4 | The same ID twice in one document: which is kept? | The one from the earliest layout in the list; within one layout the last, which is what the graph holds today. Always with a warning. |
 | 5 | Should a run also warn about ID-shaped tables that no configured pattern matches? | No. Show them in the preview only. On the tuning files all six were not requirements. |
-| 6 | Upgrading reads every Word document again, once, including the model pass where prose extraction is on. Acceptable? | Yes, and ship all of this in one release so it happens once. |
+| 6 | Is it enough that unread tables are reported by the run that reads the document, and always in the preview? Later runs skip unchanged files and don't repeat it. | Yes. Repeating it needs warnings stored per document; open a separate issue if you want that. |
+| 7 | Upgrading reads every Word document again, once, including the model pass where prose extraction is on. Acceptable? | Yes, and ship all of this in one release so it happens once. |
 
 ## Context
 A Word rule file describes one layout: an ID in a table's first column and the text in the next cell. A folder of specs from several teams has several. On the tuning files of the #180 test set, the Word adapter with one broad `id_pattern` reads 36 of 88 requirements, and 13 of its 49 results are not requirements (change requests, part numbers, traceability rows).
@@ -80,7 +81,7 @@ The id formula is unchanged. A file without `layouts` gives the same ids, and mo
 `rule_id` is a property, not part of the id: it stays `id-pattern-match` without a list, and is the layout's `id` with one. A heading, card or paragraph requirement is a new node. Its paragraphs are no longer collected as document context, so the model pass doesn't extract them a second time.
 
 ### 6. What wasn't read
-This extends the #179 warning, per document, in the job result and the preview. A run warns about:
+This extends the #179 warning. It is a **document warning** (`ExtractionResult.document_warning`), shown with its document in the job result and the preview. It warns about:
 
 1. IDs matching any layout's pattern in a table no layout claimed, naming the column;
 2. headings and paragraphs starting with such an ID that no layout read;
@@ -89,6 +90,10 @@ This extends the #179 warning, per document, in the job result and the preview. 
 In 1 and 2, an ID that was read elsewhere in the same document is not reported, so traceability and test tables stay quiet. This also quietens some #179 warnings existing configs get today.
 
 These only find prefixes some layout knows. A new team's prefix is found by looking for ID-shaped columns in unclaimed tables, which also flags part numbers, action items, change requests and test cases. So that list is in the preview only, worded as tables to look at, not as a warning (decision 5 above).
+
+**When it shows.** A run that reads a document reports it; a later run that skips the unchanged document does not. The preview always reads, so it always shows them. Editing the rules re-reads every document, so each change to the layouts gets a fresh report.
+
+It is not a run-level warning (`run_warnings`, #196, not merged when this was written). The pipeline asks for those right after `discover`, before any document is loaded, so showing unread tables on every run would mean opening every Word file in `discover` each time. The alternative is to store each document's warning and repeat it when the document is skipped; that is a further change, which this ADR doesn't ask for.
 
 ### 7. The same ID twice in one document
 They are one node. The requirement from the earliest layout in the list is kept; among several from one layout, the last in reading order, as the graph holds today. The run warns, naming the ID. So a header-specific layout placed first beats a broad one that also claims a traceability table, wherever that table is.
