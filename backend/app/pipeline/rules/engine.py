@@ -56,14 +56,18 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
     written so stays as found. Shared by every source that recognises
     requirement IDs, so the same ID always normalises to the same `req_id`
     (ADR-0036)."""
-    if _names_a_group(id_format):
+    named = _named_fields(id_format)
+    if named:
         parts: dict[str, object] = dict(match.groupdict())
+        # A part the ID doesn't have, such as an optional prefix.
+        if any(name in parts and parts[name] is None for name in named):
+            return match.group(0)
         number = parts.get("number")
         if isinstance(number, str) and number.isdecimal():
             parts["number"] = int(number)
         try:
             return id_format.format(**parts)
-        except (TypeError, ValueError):
+        except ValueError:
             return match.group(0)
     try:
         return id_format.format(int(match.group(1)))
@@ -71,8 +75,9 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
         return id_format.format(match.group(0))
 
 
-def _names_a_group(id_format: str) -> bool:
-    return any(name and not name.isdecimal() for _, name, _, _ in string.Formatter().parse(id_format))
+def _named_fields(id_format: str) -> tuple[str, ...]:
+    fields = (name for _, name, _, _ in string.Formatter().parse(id_format))
+    return tuple(name for name in fields if name and not name.isdecimal())
 
 
 @dataclass(frozen=True)
@@ -122,30 +127,15 @@ class Extracted:
 
 @dataclass(frozen=True)
 class _Layout:
-    """A `TableLayout`, or the reading of a rule file without any, ready to
-    apply."""
+    """A `TableLayout` with its pattern compiled and its place in the list."""
 
+    table: TableLayout
     id_re: re.Pattern[str]
-    id_format: str
     rank: int
-    rule_id: str
-    id_headers: tuple[str, ...] = ()
-    text_headers: tuple[str, ...] = ()
-    id_column: int | None = None
-    text_column: int | None = None
 
 
-def _compiled(layout: TableLayout, rank: int) -> _Layout:
-    return _Layout(
-        id_re=re.compile(layout.id_pattern, parse_flags(layout.id_flags)),
-        id_format=layout.id_format,
-        rank=rank,
-        rule_id=layout.id,
-        id_headers=layout.id_headers,
-        text_headers=layout.text_headers,
-        id_column=layout.id_column,
-        text_column=layout.text_column,
-    )
+def _compiled(table: TableLayout, rank: int) -> _Layout:
+    return _Layout(table, re.compile(table.id_pattern, parse_flags(table.id_flags)), rank)
 
 
 def _header_name(text: str) -> str:
@@ -165,7 +155,7 @@ def _column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
 
 class RuleEngine:
     """Compiles a `RuleFile`'s patterns once (construction), then reads tables
-    (`read_table`) and turns what they hold into entities (`build`)."""
+    (`requirements_in`) and turns what they hold into entities (`build`)."""
 
     def __init__(self, rule_file: RuleFile) -> None:
         if rule_file.node_label not in _kg_schema.ENTITY_TYPES:
@@ -178,7 +168,15 @@ class RuleEngine:
         self._rule_file = rule_file
         self._id_re = re.compile(rule_file.id_pattern, parse_flags(rule_file.id_flags))
         self._layouts = tuple(_compiled(layout, rank) for rank, layout in enumerate(rule_file.layouts))
-        self._first_cell_layout = _Layout(self._id_re, rule_file.id_format, rank=0, rule_id=ROW_MATCH_RULE_ID)
+        # A rule file without layouts reads the first column.
+        first_column = TableLayout(
+            id=ROW_MATCH_RULE_ID,
+            name="",
+            id_pattern=rule_file.id_pattern,
+            id_format=rule_file.id_format,
+            id_flags=rule_file.id_flags,
+        )
+        self._first_cell_layout = _Layout(first_column, self._id_re, rank=0)
         self._category_signals: list[tuple[re.Pattern[str], str]] = [
             (re.compile(s.pattern, parse_flags(s.flags)), s.name) for s in rule_file.category_signals
         ]
@@ -189,7 +187,7 @@ class RuleEngine:
     def row_matches_id(self, first_cell: str) -> bool:
         return self._id_re.match(first_cell) is not None
 
-    def read_table(self, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...] | None:
+    def requirements_in(self, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...] | None:
         """What the table holds, or None if it isn't one to read.
 
         With layouts, the first that reads at least one requirement from the
@@ -206,28 +204,30 @@ class RuleEngine:
         return None
 
     def _read_with(self, layout: _Layout, rows: Sequence[TableRow]) -> tuple[RowRequirement, ...]:
+        table = layout.table
+        # Grid columns, where headers name them.
         id_grid: int | None = None
         text_grid: int | None = None
-        if layout.id_headers or layout.text_headers:
+        if table.id_headers or table.text_headers:
             # The header row is the first with a name from each list given.
             for at, row in enumerate(rows):
-                id_grid = _column_named(row, layout.id_headers) if layout.id_headers else None
-                text_grid = _column_named(row, layout.text_headers) if layout.text_headers else None
-                if (id_grid is not None or not layout.id_headers) and (
-                    text_grid is not None or not layout.text_headers
+                id_grid = _column_named(row, table.id_headers) if table.id_headers else None
+                text_grid = _column_named(row, table.text_headers) if table.text_headers else None
+                if (id_grid is not None or not table.id_headers) and (
+                    text_grid is not None or not table.text_headers
                 ):
                     rows = rows[at + 1 :]
                     break
             else:
                 return ()
 
-        names_text = bool(layout.text_headers) or layout.text_column is not None
+        names_text = bool(table.text_headers) or table.text_column is not None
         found: list[RowRequirement] = []
         # Of the last requirement: its ID cell, and the text cells joined so far.
         last_id_cell: object = None
         joined: list[object] = []
         for row in rows:
-            at_id = row.cell_at(id_grid) if id_grid is not None else (layout.id_column or 1) - 1
+            at_id = row.cell_at(id_grid) if id_grid is not None else (table.id_column or 1) - 1
             if at_id is None or at_id >= len(row.cells):
                 continue
             match = layout.id_re.match(row.cells[at_id])
@@ -237,11 +237,15 @@ class RuleEngine:
             at_text: int | None
             if text_grid is not None:
                 at_text = row.cell_at(text_grid)
-            elif layout.text_column is not None:
-                at_text = layout.text_column - 1
+            elif table.text_column is not None:
+                at_text = table.text_column - 1
             else:
                 at_text = at_id + 1
-            if at_text is not None and (at_text >= len(row.cells) or at_text == at_id):
+            # A row merged across the ID and text columns is a note or a
+            # section title, as a row of one cell is without layouts.
+            if at_text == at_id or (len(row.cells) == 1 and len(row.columns) > 1):
+                continue
+            if at_text is not None and at_text >= len(row.cells):
                 at_text = None
             if at_text is None and not names_text:
                 continue
@@ -260,11 +264,11 @@ class RuleEngine:
             last_id_cell, joined = id_cell, [text_cell] if body else []
             found.append(
                 RowRequirement(
-                    req_id=format_requirement_id(match, layout.id_format),
+                    req_id=format_requirement_id(match, table.id_format),
                     body=body,
                     id_text=row.cells[at_id],
                     rank=layout.rank,
-                    rule_id=layout.rule_id,
+                    rule_id=table.id,
                 )
             )
         return tuple(found)
@@ -277,9 +281,9 @@ class RuleEngine:
         parent_node_id: str | None = None,
         parent_rel_type: str = _kg_schema.DEFAULT_RELATIONSHIP_TYPE,
     ) -> tuple[tuple[Entity, ...], tuple[Relationship, ...]]:
-        """`read_table` and `build` for one table."""
+        """`requirements_in` and `build` for one table."""
         extracted = self.build(
-            self.read_table(rows) or (), doc_id, source_file, parent_node_id, parent_rel_type
+            self.requirements_in(rows) or (), doc_id, source_file, parent_node_id, parent_rel_type
         )
         return extracted.entities, extracted.relationships
 

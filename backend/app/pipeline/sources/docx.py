@@ -136,7 +136,7 @@ class DocxSourceAdapter:
                 table = Table(child, docx_document)
                 table_rows = read_rows(table)[1]
 
-                found = self._engine.read_table(table_rows)
+                found = self._engine.requirements_in(table_rows)
                 if found is not None:
                     requirements.extend(found)
                     continue

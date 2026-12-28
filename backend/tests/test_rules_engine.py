@@ -179,8 +179,8 @@ def test_row_matches_id_and_which_tables_are_read():
 
     assert engine.row_matches_id("BR4") is True
     assert engine.row_matches_id("not an id") is False
-    assert engine.read_table([TableRow(cells=("not an id", "x"))]) is None
-    assert engine.read_table([TableRow(cells=("BR4", "x"))]) is not None
+    assert engine.requirements_in([TableRow(cells=("not an id", "x"))]) is None
+    assert engine.requirements_in([TableRow(cells=("BR4", "x"))]) is not None
 
 
 def test_rule_engine_rejects_node_label_not_in_kg_schema():

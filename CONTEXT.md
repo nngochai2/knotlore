@@ -18,7 +18,7 @@ Not chunking parameters, not LLM prompts — Loom's extraction is deterministic 
 One way a Word document writes requirements: how to recognise it, where the ID and text are, and how its IDs look. A [[rule file]]'s optional `layouts` is an ordered list of them, and then nothing is read that none of them reads; without it the file means one layout, table rows with the ID in the first cell and the text in the next. A table is read by the first layout that reads at least one requirement from it. Layouts aren't part of a requirement's id; a layout's `id` is the [[rule id]] on what it reads. So far the only kind is `table`. See ADR-0049.
 
 ## Rule ID
-The stable, generated `id` on each `category_signal`/`named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
+The stable, generated `id` on each `layouts`, `category_signal` and `named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
 
 ## Entity type / Relationship type
 Members of the fixed, versioned enum in `kg-schema/schema.json` (spec §5). Rule files map their output onto an existing type in this enum rather than declaring new Neo4j labels freely (ADR-0002). Vocabulary as of `kg-schema` 1.3.0 (ADR-0003, ADR-0036):

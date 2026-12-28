@@ -455,7 +455,6 @@ class TableLayout:
     text_headers: tuple[str, ...] = ()
     id_column: int | None = None
     text_column: int | None = None
-    kind: str = "table"
 
 
 @dataclass(frozen=True)
