@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from docx import Document as DocxDocument
 from docx.table import Table
+from test_incremental_reingestion import StatefulGraphSink
 
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
@@ -22,9 +23,11 @@ from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.rules.schema import ProseExtraction, RuleFile, load_rule_file
 from app.pipeline.sources import docx as docx_source
 from app.pipeline.sources.docx import DocxSourceAdapter
+from app.pipeline.sources.ids import entry_id
 from app.pipeline.suggest import suggest_config
 from app.pipeline.types import (
     DeleteReport,
+    Entity,
     ExtractionResult,
     ExtractionVersion,
     JobResult,
@@ -232,6 +235,51 @@ def test_a_document_read_before_the_change_is_read_again_once(tmp_path, parser_v
     [second] = _ingest(tmp_path, store).doc_statuses
 
     assert (first.outcome, second.outcome) == ("updated", "skipped")
+
+
+def test_requirements_after_an_empty_spacer_column_are_dropped_without_a_warning(tmp_path):
+    # The cost of reading columns by position: IDs in the second column were read
+    # while the empty first cell was dropped. Only a curated edge says anything.
+    path = tmp_path / "spec.docx"
+    _write(path, [["", "ID", "Text"], ["", "BR01", "Store it."], ["", "BR02", "Show it."]])
+    rule_file = load_rule_file(str(RULE_PATH))
+    [doc] = DocxSourceAdapter(rule_file).discover(str(tmp_path))
+    br01, br02 = (entry_id("REQUIREMENT", doc.doc_id, i) for i in ("BR01", "BR02"))
+    # What the release before this one left behind, and a link someone added.
+    graph = StatefulGraphSink()
+    graph.write(
+        doc.doc_id,
+        ExtractionResult(
+            doc_id=doc.doc_id,
+            entities=tuple(
+                Entity(id=i, type="REQUIREMENT", name="old", origin="extracted") for i in (br01, br02)
+            ),
+        ),
+    )
+    graph.insert_curated_relationship("someone", br02, "LINKS_TO")
+    store = HashStore(connect(":memory:"))
+    store.set_hash(
+        "specs",
+        doc.doc_id,
+        doc.content_hash,
+        "2026-01-01T00:00:00Z",
+        config_fingerprint=config_fingerprint(rule_file, 1),
+    )
+
+    job = Pipeline().run(
+        source=DocxSourceAdapter(rule_file),
+        source_path=str(tmp_path),
+        sinks=[graph],
+        config=rule_file,
+        progress=lambda doc_id, fraction: None,
+        store=store,
+        instance_id="specs",
+    )
+
+    [status] = job.doc_statuses
+    assert (status.outcome, status.warning) == ("updated", None)
+    assert set(graph.nodes) == {br02}  # kept only to hold the curated edge up
+    assert [o.edge_id for o in job.orphans] == [f"someone|{br02}|LINKS_TO"]
 
 
 def _suggested(folder: Path) -> dict[str, str]:
