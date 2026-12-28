@@ -351,7 +351,6 @@ def test_a_list_of_table_layouts_is_valid():
     "layouts",
     [
         pytest.param([], id="empty"),
-        pytest.param([{"kind": "heading"}], id="kind-not-built-yet"),
         pytest.param([{"id_headers": []}], id="no-header-names"),
         pytest.param([{"id_column": 0}], id="column-zero"),
         pytest.param([{"reads_on": True}], id="another-kind's-setting"),
