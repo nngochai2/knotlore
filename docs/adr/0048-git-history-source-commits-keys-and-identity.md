@@ -1,7 +1,7 @@
 # 0048 — The Git history source: how it reads commits, names them and links them
 
 ## Status
-Proposed (2026-12-28), on [#173](https://github.com/nngochai2/knotlore/issues/173). No adapter code until the maintainer approves it.
+Accepted (2026-12-28), on [#173](https://github.com/nngochai2/knotlore/issues/173).
 
 Amends [ADR-0030](0030-traceability-sources-git-history-and-issue-tracker.md) (branch names, issue links) and [ADR-0044](0044-per-instance-source-keys.md) (Git ids use a source key).
 
@@ -10,14 +10,14 @@ Amends [ADR-0030](0030-traceability-sources-git-history-and-issue-tracker.md) (b
 
 The behaviour of Git that this ADR relies on was tried on throwaway repositories with Git 2.39.5 (Debian 12), 2.43.0 and 2.47.3 (Debian 13, what the backend image would install). All three agreed. The results are listed at the end.
 
-## For the maintainer to decide
-Everything below is a proposal. These need the most judgement:
+## Decided on review
+The maintainer approved this on 2026-12-28, including:
 
-1. **Open: should changing `ref`, `since` or `max_commits` read every commit again?** As #172 is built it does, though these settings decide which commits are in the graph and never what one says. For 10,000 commits that is an estimated 15 to 20 minutes (Consequences). Recommended: leave them out of the config fingerprint, so only commits that enter or leave the range are touched. That needs a way for an adapter to name such settings, which #172 doesn't have. Until then section 1 holds.
-2. **Branch keys come from the branch name only** (section 4), not from the rest of a merge commit's message, where a pull request's title sits.
-3. **The defaults** of 10,000 commits and 200 files (sections 6 and 8).
-4. **Whether writing to the graph must get faster before v0.3 ships** (Consequences).
-5. **Additions the issue didn't ask for:** the `ref` setting, refusing partial clones, and warnings for a whole run.
+- Changing `ref`, `since` or `max_commits` doesn't read commits again (section 1).
+- Branch keys come from the branch name only, and the content hash is more than the SHA.
+- 10,000 commits and 200 files per commit are the defaults, both settings.
+- The `ref` setting, refusing partial clones and warnings for a whole run are accepted, though #173 didn't ask for them.
+- Slow graph writes are [#191](https://github.com/nngochai2/knotlore/issues/191), to be fixed before v0.3 ships.
 
 ## Decision
 
@@ -32,7 +32,9 @@ Each commit is a document that owns its `COMMIT` node and that commit's `CHANGES
 
 So the hash is the SHA, followed by a digest of those derived values when there are any.
 
-The config is covered by the **config fingerprint** of [#172](https://github.com/nngochai2/knotlore/issues/172) (ADR-0020's amendment), without which an edited `issue_keys` pattern would never reach commits already read. It is the parsed config without its `name`, plus the adapter's `parser_version`. So every commit in range is read again when any other setting changes, when a release raises `parser_version`, and when a release adds a setting. The cost is under Consequences.
+The config is covered by the **config fingerprint** of [#172](https://github.com/nngochai2/knotlore/issues/172) (ADR-0020's amendment), without which an edited `issue_keys` pattern would never reach commits already read. It is the parsed config without its `name`, plus the adapter's `parser_version`.
+
+**`ref`, `since` and `max_commits` are left out of it too.** They decide which commits are in the graph, never what one says, so changing one touches only the commits that enter or leave the range. #172 has no way to leave a setting out, so [#30](https://github.com/nngochai2/knotlore/issues/30) adds one. Every commit in range is still read again when another setting changes, when a release raises `parser_version`, and when a release adds a setting. The cost is under Consequences.
 
 ### 2. Repository identity: the source key
 A Git Instance stores a source key as folder sources do (ADR-0044), so moving the clone and changing the Instance's path keeps every id.
@@ -205,7 +207,7 @@ No `project_url`: that stays an Azure DevOps property.
   | 2,000 | 57 s | 78 s |
   | 4,000 | 144 s | 229 s |
 
-  Extrapolated to 10,000, that is about 10 minutes for a first run and 15 to 20 to read them again. A changed pattern, code root or file limit costs the second figure, and so, as #172 is built, does a changed `ref`, `since` or `max_commits`, for the commits still in range. An ordinary run writes only what changed. Indexing is a sink change for its own issue, and worth doing before v0.3 ships.
+  Extrapolated to 10,000, that is about 10 minutes for a first run and 15 to 20 to read them again. A changed pattern, code root or file limit costs the second figure. An ordinary run, or a changed range, writes only what changed. Indexing is a sink change, [#191](https://github.com/nngochai2/knotlore/issues/191), to be fixed before v0.3 ships.
 - Commits that cite no key link files to nothing else. #176 shows that share before a user adds the source.
 - The backend run outside Docker needs `git` on `PATH`. Windows and macOS were not tried.
 

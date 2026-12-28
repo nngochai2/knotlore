@@ -22,7 +22,7 @@ Loom today has Obsidian and docx sources only. ADR-0003 deliberately shipped doc
 - The golden-fixture parity gate (ADR-0007) doesn't apply to the new adapters. They get their own fixture tests against synthetic repos and issue fixtures (ADR-0034).
 - Tracker credentials (PAT) are configured per source config, never committed. See also ADR-0032.
 
-## Amendment (2026-12-28, ADR-0048; proposed with it)
+## Amendment (2026-12-28, ADR-0048)
 What [ADR-0048](0048-git-history-source-commits-keys-and-identity.md) changes about the Git history source:
 
 - **Branch names.** "Where to look (commit message, branch name)" assumed a commit has a branch. Git records none. Branch names are read only from the subjects of merge commits, and squash merges, rebases and fast-forwards lose them.
