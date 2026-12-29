@@ -234,17 +234,39 @@ def test_id_cells_that_match_no_pattern_in_a_table_that_was_read_are_named(tmp_p
     result = _read(tmp_path, build, _plain(TABLE))
 
     assert result.document_warning == (
-        "IDs NFR-01, FR-APP-1, SRS-AGT-0004 and 1 more match no ID pattern. "
+        "IDs NFR-01, FR-APP-1, SRS-AGT-0004 and 1 more don't match the pattern of the layout reading their table. "
         'Their rows in table 1 under "Quality" weren\'t read.'
     )
 
 
-def test_a_cell_that_another_layouts_pattern_matches_does_not_match_no_pattern(tmp_path):
-    other = {"kind": "paragraph", "id_pattern": r"^NFR-\d+$"}
+def test_a_row_only_another_layouts_pattern_matches_is_named(tmp_path):
+    nfr = {**TABLE, "id_pattern": r"^NFR-\d+$"}
 
-    result = _read(tmp_path, _tables([["ID", "Requirement"], ["BR-1", "a"], ["NFR-1", "b"]]), _plain(TABLE, other))
+    result = _read(tmp_path, _tables([["ID", "Requirement"], ["BR-1", "a"], ["NFR-1", "b"]]), _plain(TABLE, nfr))
 
-    assert result.document_warning is None
+    assert _ids(result) == ["BR-1"]
+    assert result.document_warning == (
+        "ID NFR-1 doesn't match the pattern of the layout reading its table. Its row in table 1 wasn't read."
+    )
+
+
+def test_such_a_row_is_quiet_when_its_id_was_read_elsewhere(tmp_path):
+    nfr = {**PARAGRAPH, "id_pattern": r"^NFR[- ]?(\d+)$", "id_format": "NFR-{}"}
+
+    def build(document: Document) -> None:
+        _table(document, ["ID", "Requirement"], ["BR-1", "a"], ["NFR 1", "b"])
+        document.add_paragraph("NFR-1: Be fast.")
+
+    assert _read(tmp_path, build, _plain(TABLE, nfr)).document_warning is None
+
+
+def test_such_a_row_is_named_even_if_its_id_is_only_a_number(tmp_path):
+    numbers = {**PARAGRAPH, "id_pattern": r"^\d+\.\d+$"}
+
+    result = _read(tmp_path, _tables([["ID", "Requirement"], ["BR-1", "a"], ["3.1", "b"]]), _plain(TABLE, numbers))
+
+    assert result.document_warning is not None
+    assert result.document_warning.startswith("ID 3.1 doesn't match")
 
 
 def test_a_card_whose_id_matches_no_pattern_beside_one_that_does_is_named(tmp_path):
@@ -252,7 +274,7 @@ def test_a_card_whose_id_matches_no_pattern_beside_one_that_does_is_named(tmp_pa
 
     result = _read(tmp_path, build, _plain(CARD))
 
-    assert result.document_warning == "ID NFR-1 matches no ID pattern. Its row in table 1 wasn't read."
+    assert result.document_warning == "ID NFR-1 doesn't match the pattern of the layout reading its table. Its row in table 1 wasn't read."
 
 
 # --- 4. Unclaimed tables with a layout's headers or labels --------------------
@@ -445,7 +467,9 @@ def test_a_title_row_across_the_table_is_not_taken_for_the_header(tmp_path):
 def test_punctuation_or_a_note_around_an_id_does_not_hide_it(tmp_path, cell):
     result = _read(tmp_path, _tables([["ID", "Requirement"], ["BR-1", "a"], [cell, "b"]]), _plain(TABLE))
 
-    assert result.document_warning == f"ID {cell} matches no ID pattern. Its row in table 1 wasn't read."
+    assert result.document_warning == (
+        f"ID {cell} doesn't match the pattern of the layout reading its table. Its row in table 1 wasn't read."
+    )
 
 
 def test_version_numbers_are_not_ids(tmp_path):
