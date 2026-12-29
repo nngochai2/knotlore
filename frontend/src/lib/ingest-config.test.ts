@@ -108,6 +108,8 @@ describe("folderPreviewSummary", () => {
     const summary = folderPreviewSummary({
       doc_id: "d",
       content_hash: "h",
+      warnings: [],
+      unread_tables: [],
       entities: Array.from({ length: 8 }, (_, i) => ({
         id: `e${i}`,
         type: "TASK",
