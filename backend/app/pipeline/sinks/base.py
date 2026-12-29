@@ -10,6 +10,11 @@ SinkType = Literal["neo4j", "chroma", "dryrun"]
 GRAPH_SINKS: frozenset[SinkType] = frozenset({"neo4j"})
 
 
+class GraphUpgradeError(Exception):
+    """The graph couldn't be brought up to what this version writes, so
+    nothing is written to it (ADR-0050)."""
+
+
 @runtime_checkable
 class SinkAdapter(Protocol):
     sink_type: SinkType

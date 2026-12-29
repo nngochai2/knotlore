@@ -168,4 +168,4 @@ def test_a_cleanup_running_alongside_a_write_cannot_take_its_shared_node() -> No
     assert _node("i0") is None  # the cleanup did run
     with get_driver().session() as session:
         row = session.run("MATCH (n {id: 'f'}) RETURN labels(n) AS labels, n.path AS path").single()
-    assert row is not None and (row["labels"], row["path"]) == (["SOURCE_FILE"], "f")
+    assert row is not None and (sorted(row["labels"]), row["path"]) == (["SOURCE_FILE", "_Knotlore"], "f")

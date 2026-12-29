@@ -137,6 +137,15 @@ class Pipeline:
                     "really empty now, run it again and confirm that they should be removed."
                 )
             awaiting = store.doc_ids_awaiting_links(instance_id)
+
+        # Before anything is removed or written: a graph sink upgrades an
+        # earlier version's graph, and a failure ends the run (ADR-0050).
+        for sink in sinks:
+            prepare = getattr(sink, "prepare", None)
+            if prepare is not None:
+                prepare()
+
+        if store is not None and instance_id is not None:
             for doc_id in sorted(previously_seen - discovered_ids):
                 if should_cancel is not None and should_cancel():
                     return result

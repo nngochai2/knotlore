@@ -2,8 +2,8 @@
 `db/neo4j_client.py` — this module never imports the bolt driver directly
 (spec §6.5).
 
-Node/relationship MERGE patterns match by `id` alone (no label baked into
-the MERGE pattern) because a relationship can reference an endpoint whose
+Node/relationship MERGE patterns match by `id` and the label every Knotlore
+node shares (ADR-0050), never by entity type, because a relationship can reference an endpoint whose
 owning document hasn't been written yet in this same job — Pipeline.run
 processes one document at a time (spec §4.1), so write order across
 documents isn't guaranteed to match wikilink/reference order. Merging by
@@ -15,6 +15,11 @@ Setting a property to Python `None` removes it in Neo4j (assigning null is
 equivalent to deleting the property) — this is exactly spec §5's "absent"
 semantics for `rule_id` (explicit/curated) and `source_doc`/`content_hash`
 (curated), so no extra branching is needed to honor it.
+
+Every lookup starts from an index: nodes by the shared label, relationships by
+type, so a lookup by `source_doc` is a UNION over the types. Before anything is
+written the graph is upgraded (`db/graph_schema.py`), or a MERGE would not find
+a node that has no label and would make a second one.
 """
 
 from __future__ import annotations
@@ -22,15 +27,15 @@ from __future__ import annotations
 import importlib
 import json
 import re
-import threading
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import groupby
 from typing import Any, Callable, Protocol, Sequence, TypeVar
 
-from app.db.neo4j_client import get_driver
-from app.pipeline.sinks.base import SinkType
+from app.db import graph_schema
+from app.db.neo4j_client import UNAVAILABLE_ERRORS, get_driver
+from app.pipeline.sinks.base import GraphUpgradeError, SinkType
 from app.pipeline.types import DeleteReport, Entity, ExtractionResult, OrphanFlag, Relationship, SinkReport
 
 _T = TypeVar("_T")
@@ -40,7 +45,12 @@ _T = TypeVar("_T")
 # them could collect a shared node whose edge isn't written yet, which the
 # relationship query would then MERGE back with no label or properties. Covers
 # this process only, not `cli.py` run beside the server.
-_GRAPH_LOCK = threading.Lock()
+_GRAPH_LOCK = graph_schema.GRAPH_LOCK
+
+_NODE = graph_schema.NODE_LABEL
+
+# Neo4j can't be reached, or (KeyError) isn't configured.
+_UNREACHABLE: tuple[type[Exception], ...] = (*UNAVAILABLE_ERRORS, KeyError)
 
 
 class _SessionLike(Protocol):
@@ -82,6 +92,11 @@ def _sanitize_label(label: str) -> str:
 
 def _sanitize_rel_type(rel_type: str) -> str:
     return _REL_TYPE_RE.sub("_", rel_type.upper())
+
+
+def _union(arm: str, rel_types: Sequence[str]) -> str:
+    """`arm`, with `{type}` filled in, once per relationship type."""
+    return " UNION ".join(arm.replace("{type}", rel_type) for rel_type in rel_types)
 
 
 def _property_map(properties: dict[str, object]) -> dict[str, object]:
@@ -138,7 +153,7 @@ def _entity_cypher(safe_label: str) -> str:
     # which never creates nodes; "No node creation... in v1").
     return (
         "UNWIND $rows AS row\n"
-        "MERGE (n {id: row.id})\n"
+        f"MERGE (n:{_NODE} {{id: row.id}})\n"
         "ON CREATE SET n.created_at = row.now\n"
         f"REMOVE n:{_ALL_ENTITY_LABELS}\n"
         f"SET n:{safe_label}\n"
@@ -168,8 +183,8 @@ def _relationship_cypher(safe_type: str) -> str:
     # relationship has no prior origin to protect.
     return (
         "UNWIND $rows AS row\n"
-        "MERGE (src {id: row.from_id})\n"
-        "MERGE (tgt {id: row.to_id})\n"
+        f"MERGE (src:{_NODE} {{id: row.from_id}})\n"
+        f"MERGE (tgt:{_NODE} {{id: row.to_id}})\n"
         f"MERGE (src)-[r:{safe_type}]->(tgt)\n"
         "ON CREATE SET r.created_at = row.now,\n"
         "    r.origin = row.origin,\n"
@@ -231,6 +246,45 @@ class Neo4jSink:
         # double, since no live Neo4j is available to test against here);
         # production code leaves it unset and goes through the one door.
         self._driver = driver
+        # Set once this sink has upgraded the graph. A job or a `cli.py` run
+        # has a sink of its own, so each run looks again.
+        self._rel_types: tuple[str, ...] | None = None
+
+    def prepare(self) -> None:
+        """Upgrades the graph before a run. An unreachable Neo4j is left for
+        the writes to report, per document."""
+        try:
+            self._ready()
+        except _UNREACHABLE:
+            pass
+
+    def _ready(self) -> tuple[str, ...]:
+        """The indexed relationship types, upgrading the graph first if this
+        sink hasn't. Call before taking `_GRAPH_LOCK`."""
+        if self._rel_types is None:
+            try:
+                with _GRAPH_LOCK, self._session() as session:
+                    self._rel_types = graph_schema.upgrade(session)
+            except _UNREACHABLE:
+                raise
+            except Exception as exc:
+                raise GraphUpgradeError(
+                    f"Couldn't upgrade the graph, so nothing was written to it: {exc}"
+                ) from exc
+        return self._rel_types
+
+    def _index(self, session: _SessionLike, rel_types: set[str]) -> None:
+        """A type the graph didn't have when it was upgraded gets its indexes
+        with its first edge, or a later cleanup would miss it."""
+        for rel_type in sorted(rel_types - set(self._ready())):
+            graph_schema.create_relationship_indexes(session, rel_type)
+            self._rel_types = (*self._ready(), rel_type)
+
+    @staticmethod
+    def _node_pattern(session: _SessionLike) -> str:
+        """For a read, which mustn't change the graph: the label only if every
+        node has it."""
+        return f":{_NODE}" if graph_schema.is_fully_labelled(session) else ""
 
     def _session(self) -> _SessionLike:
         if self._driver is not None:
@@ -240,7 +294,9 @@ class Neo4jSink:
     def write(self, doc_id: str, result: ExtractionResult) -> SinkReport:
         now = datetime.now(UTC).isoformat()
 
+        self._ready()
         with _GRAPH_LOCK, self._session() as session:
+            self._index(session, {_sanitize_rel_type(r.type) for r in result.relationships})
             nodes_written = _write_grouped_by_type(
                 session,
                 result.entities,
@@ -262,7 +318,9 @@ class Neo4jSink:
                 now,
             )
 
-            resolved = self._clear_resolved_orphans(session, [e.id for e in result.entities])
+            resolved = self._clear_resolved_orphans(
+                session, self._ready(), [e.id for e in result.entities]
+            )
 
         return SinkReport(
             sink_type=self.sink_type,
@@ -272,7 +330,9 @@ class Neo4jSink:
         )
 
     @staticmethod
-    def _clear_resolved_orphans(session: _SessionLike, node_ids: list[str]) -> tuple[str, ...]:
+    def _clear_resolved_orphans(
+        session: _SessionLike, rel_types: Sequence[str], node_ids: list[str]
+    ) -> tuple[str, ...]:
         """A curated edge is orphaned only while a node it rests on is
         unbacked: kept alive by `delete_non_curated_for_doc` for that edge
         alone, and not produced again since (spec §6.3). The write above made
@@ -281,9 +341,13 @@ class Neo4jSink:
         before the rewrite, whose nodes carry no marker."""
         if not node_ids:
             return ()
+        # From the flagged edges, which are few: a file that thousands of
+        # commits change has thousands of edges.
+        flagged = _union("MATCH ()-[cr:{type} {orphaned: true}]->() RETURN cr", rel_types)
         cleared = session.run(
-            "MATCH (a)-[cr]->(b) "
-            "WHERE cr.origin = 'curated' AND cr.orphaned = true "
+            f"CALL () {{ {flagged} }} "
+            "WITH cr, startNode(cr) AS a, endNode(cr) AS b "
+            "WHERE cr.origin = 'curated' "
             "AND (a.id IN $ids OR b.id IN $ids) "
             "AND a.unbacked IS NULL AND b.unbacked IS NULL "
             "REMOVE cr.orphaned "
@@ -297,7 +361,7 @@ class Neo4jSink:
         once per Instance, to decide its source key (ADR-0044)."""
         with self._session() as session:
             rows = session.run(
-                "MATCH (n) WHERE n.source_doc IN $ids "
+                f"MATCH (n{self._node_pattern(session)}) WHERE n.source_doc IN $ids "
                 "RETURN n.source_doc AS doc, collect(DISTINCT n.content_hash) AS hashes",
                 ids=list(doc_ids),
             )
@@ -308,8 +372,8 @@ class Neo4jSink:
     def nodes_owned_by(self, doc_ids: Collection[str]) -> list[OwnedNode]:
         with self._session() as session:
             rows = session.run(
-                "MATCH (n) WHERE n.source_doc IN $ids "
-                "RETURN n.id AS id, labels(n)[0] AS label, n.name AS name, "
+                f"MATCH (n{self._node_pattern(session)}) WHERE n.source_doc IN $ids "
+                f"RETURN n.id AS id, [l IN labels(n) WHERE l <> '{_NODE}'][0] AS label, n.name AS name, "
                 "n.req_id AS req_id, n.source_doc AS source_doc",
                 ids=list(doc_ids),
             )
@@ -319,24 +383,30 @@ class Neo4jSink:
         """Renames nodes, and the owner of nodes and relationships, from old
         to new. Relationships stay on their nodes. Matching on the old value
         makes a repeat do nothing."""
-        # One scan each: nothing indexes `id` or `source_doc` across labels.
+        rel_types = self._ready()
         with _GRAPH_LOCK, self._session() as session:
             session.run(
-                "MATCH (n) WHERE n.id IN $old SET n.id = $new[n.id]",
+                f"MATCH (n:{_NODE}) WHERE n.id IN $old SET n.id = $new[n.id]",
                 old=list(node_ids),
                 new=node_ids,
             )
-            for pattern in ("(x)", "()-[x]->()"):
+            owned = _union("MATCH ()-[x:{type}]->() WHERE x.source_doc IN $old RETURN x", rel_types)
+            for match in (
+                f"MATCH (x:{_NODE}) WHERE x.source_doc IN $old",
+                f"CALL () {{ {owned} }} WITH x",
+            ):
                 session.run(
-                    f"MATCH {pattern} WHERE x.source_doc IN $old SET x.source_doc = $new[x.source_doc]",
+                    f"{match} SET x.source_doc = $new[x.source_doc]",
                     old=list(doc_ids),
                     new=doc_ids,
                 )
 
     def curated_edges_at(self, node_ids: Collection[str]) -> list[str]:
         with self._session() as session:
+            node = self._node_pattern(session)
             rows = session.run(
-                "MATCH (a)-[r]->(b) WHERE r.origin = 'curated' AND (a.id IN $ids OR b.id IN $ids) "
+                f"MATCH (a{node})-[r]->(b{node}) WHERE r.origin = 'curated' "
+                "AND (a.id IN $ids OR b.id IN $ids) "
                 "RETURN a.name AS a, type(r) AS t, b.name AS b",
                 ids=list(node_ids),
             )
@@ -345,25 +415,31 @@ class Neo4jSink:
     def delete_non_curated_for_doc(
         self, doc_id: str, *, keep: Collection[str] = ()
     ) -> DeleteReport:
+        rel_types = self._ready()
         with _GRAPH_LOCK, self._session() as session:
             # The shared nodes this cleanup may leave unlinked, read before
             # any edge goes. Those about to be written again are not
             # candidates.
-            candidates: list[str] = []
-            for label in _SHARED_ENTITY_LABELS:
-                found = session.run(
-                    f"MATCH (n:{label})-[r]-(m) "
-                    "WHERE r.source_doc = $doc_id OR m.source_doc = $doc_id "
-                    "RETURN collect(DISTINCT n.id) AS ids",
-                    doc_id=doc_id,
-                ).single()
-                candidates.extend(i for i in (found["ids"] if found else []) if i not in keep)
+            # Found from the document's own nodes and edges, not by walking
+            # every shared node.
+            ends = _union(
+                "MATCH (a)-[:{type} {source_doc: $doc_id}]->(b) UNWIND [a, b] AS n RETURN n", rel_types
+            )
+            found = session.run(
+                f"CALL () {{ MATCH (:{_NODE} {{source_doc: $doc_id}})--(n) RETURN n UNION {ends} }} "
+                "WITH n WHERE any(l IN labels(n) WHERE l IN $shared) "
+                "RETURN collect(DISTINCT n.id) AS ids",
+                doc_id=doc_id,
+                shared=list(_SHARED_ENTITY_LABELS),
+            ).single()
+            candidates = [i for i in (found["ids"] if found else []) if i not in keep]
 
             # Directed match: every relationship this sink writes is created
             # directed (MERGE (src)-[r:TYPE]->(tgt)), so an undirected
             # pattern here would match — and DELETE — each one twice.
+            owned = _union("MATCH ()-[r:{type} {source_doc: $doc_id}]->() RETURN r", rel_types)
             rel_result = session.run(
-                "MATCH ()-[r {source_doc: $doc_id}]->() "
+                f"CALL () {{ {owned} }} WITH r "
                 "WHERE r.origin <> 'curated' "
                 "DELETE r "
                 "RETURN count(r) AS c",
@@ -385,7 +461,7 @@ class Neo4jSink:
             # style it per spec §9) *and* surfaced in `JobResult` (via the
             # `OrphanFlag`s this query's rows become, below).
             orphan_result = session.run(
-                "MATCH (n {source_doc: $doc_id}) "
+                f"MATCH (n:{_NODE} {{source_doc: $doc_id}}) "
                 "WHERE n.origin <> 'curated' "
                 "MATCH (n)-[cr]-() "
                 "WHERE cr.origin = 'curated' "
@@ -411,7 +487,7 @@ class Neo4jSink:
             # already flagged those edges rather than silently orphaning
             # them without a trace.
             node_result = session.run(
-                "MATCH (n {source_doc: $doc_id}) "
+                f"MATCH (n:{_NODE} {{source_doc: $doc_id}}) "
                 "WHERE n.origin <> 'curated' "
                 "  AND NOT EXISTS { MATCH (n)-[cr]-() WHERE cr.origin = 'curated' } "
                 "  AND NOT n.id IN $keep "
@@ -427,7 +503,7 @@ class Neo4jSink:
             # write's here.
             if keep:
                 session.run(
-                    "MATCH (n {source_doc: $doc_id}) "
+                    f"MATCH (n:{_NODE} {{source_doc: $doc_id}}) "
                     "WHERE n.origin <> 'curated' AND n.id IN $keep "
                     "SET n = n {.id, .name, .origin, .source_doc, .created_at, .unbacked}",
                     doc_id=doc_id,
@@ -446,7 +522,7 @@ class Neo4jSink:
             if candidates:
                 for label in _SHARED_ENTITY_LABELS:
                     gc_result = session.run(
-                        f"MATCH (n:{label}) "
+                        f"MATCH (n:{label}:{_NODE}) "
                         "WHERE n.id IN $ids AND NOT EXISTS { MATCH (n)--() } "
                         "DELETE n "
                         "RETURN count(n) AS c",

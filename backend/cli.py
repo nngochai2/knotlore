@@ -34,7 +34,7 @@ from app.jobs.store import (
 )
 from app.pipeline.core import Pipeline
 from app.pipeline.registry import EXTRACTION_VERSION, SINKS, SOURCES
-from app.pipeline.sinks.base import GRAPH_SINKS, SinkAdapter
+from app.pipeline.sinks.base import GRAPH_SINKS, GraphUpgradeError, SinkAdapter
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.source_keys import GraphLookupError, SplitPendingError
 from app.pipeline.sources.base import EmptySourceError, SourceAdapter, SourceUnavailableError
@@ -119,7 +119,7 @@ def run_split_ids(args: argparse.Namespace) -> int:
     conn = connect(args.db)
     try:
         return _split_ids(args, SourceKeyStore(conn), InstanceStore(conn), Neo4jSink())
-    except SplitError as exc:
+    except (SplitError, GraphUpgradeError) as exc:
         print(exc, file=sys.stderr)
     except UNAVAILABLE_ERRORS as exc:
         print(f"Couldn't reach the graph at {graph_address()}: {exc}", file=sys.stderr)
@@ -231,7 +231,7 @@ def run_ingest(
     except EmptySourceError as exc:
         print(f"{exc} With cli.py: add --allow-empty-source.", file=sys.stderr)
         return 1
-    except (SourceUnavailableError, GraphLookupError, SplitPendingError) as exc:
+    except (SourceUnavailableError, GraphLookupError, SplitPendingError, GraphUpgradeError) as exc:
         print(exc, file=sys.stderr)
         return 1
 

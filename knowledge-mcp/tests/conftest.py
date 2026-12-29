@@ -30,7 +30,11 @@ PROJECT = "https://ado.example.test/DefaultCollection/Sample"
 def _label(name: str) -> str:
     # Labels and types come from the committed seed, but they're still
     # spliced into Cypher, so only kg-schema's vocabulary is accepted.
-    allowed = set(kg_schema().ENTITY_TYPES) | set(kg_schema().RELATIONSHIP_TYPES)
+    allowed = {
+        *kg_schema().ENTITY_TYPES,
+        *kg_schema().RELATIONSHIP_TYPES,
+        kg_schema().NODE_LABEL,
+    }
     if name not in allowed:
         raise ValueError(f"not a kg-schema type: {name!r}")
     return name
