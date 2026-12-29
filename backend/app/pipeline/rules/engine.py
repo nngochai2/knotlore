@@ -279,6 +279,12 @@ def header_row(table: TableLayout, rows: Sequence[TableRow]) -> tuple[int, int |
     return None
 
 
+def id_index(table: TableLayout, row: TableRow, id_grid: int | None) -> int | None:
+    """Which of the row's cells the layout reads the ID from."""
+    at = row.cell_at(id_grid) if id_grid is not None else (table.id_column or 1) - 1
+    return at if at is not None and at < len(row.cells) else None
+
+
 def cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]:
     """What stands after a label of a card: the cell after each cell called by
     one of `labels`, those of the earliest name first."""
@@ -453,8 +459,8 @@ class RuleEngine:
         last_id_cell: object = None
         joined: list[object] = []
         for row in rows:
-            at_id = row.cell_at(id_grid) if id_grid is not None else (table.id_column or 1) - 1
-            if at_id is None or at_id >= len(row.cells):
+            at_id = id_index(table, row, id_grid)
+            if at_id is None:
                 continue
             match = layout.id_re.match(row.cells[at_id])
             if not match:

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -179,8 +180,20 @@ class DocxSourceAdapter:
         as_context: list[str] = []
         tables: list[tuple[int, Table]] = []
         body_tables: list[BodyTable] = []
-        # The last heading with a text, to say where a table is.
-        heading = ""
+        paragraphs: dict[int, Paragraph] = {}
+        lines: dict[int, Line] = {}
+
+        def line_at(at: int) -> Line:
+            if at not in lines:
+                lines[at] = _line(paragraphs[at])
+            return lines[at]
+
+        def heading_above(table_at: int) -> str:
+            """The nearest heading with a text, to say where a table is."""
+            for at in range(table_at - 1, -1, -1):
+                if at in paragraphs and line_at(at).level is not None and line_at(at).text.strip():
+                    return line_at(at).text.strip()
+            return ""
 
         for child in docx_document.element.body:
             tag = _element_tag(child)
@@ -189,10 +202,8 @@ class DocxSourceAdapter:
                 paragraph = Paragraph(child, docx_document)
                 context = self.rule_file.context.include_paragraphs
                 as_context.append(paragraph.text.strip() if context else "")
-                line = _line(paragraph)
-                if line.level is not None and line.text.strip():
-                    heading = line.text.strip()
-                blocks.append(line)
+                paragraphs[len(blocks)] = paragraph
+                blocks.append(line_at(len(blocks)) if self.rule_file.layouts else Line(""))
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
@@ -201,7 +212,8 @@ class DocxSourceAdapter:
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                 tables.append((len(blocks), table))
-                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, heading, table_rows))
+                above = partial(heading_above, len(blocks))
+                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
                 as_context.append("\n".join(rows_text))
                 blocks.append(table_rows)
 

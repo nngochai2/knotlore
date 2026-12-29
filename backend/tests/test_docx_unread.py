@@ -439,3 +439,25 @@ def test_a_title_row_across_the_table_is_not_taken_for_the_header(tmp_path):
 
     assert result.document_warning == 'ID FR-1 wasn\'t read. No layout reads table 1 (column "Ref").'
     assert [table.column for table in result.unread_tables] == ['column "Ref"']
+
+
+@pytest.mark.parametrize("cell", ["BR-2.", "BR-3 (new)", "[NFR-4]", "NFR-4:"])
+def test_punctuation_or_a_note_around_an_id_does_not_hide_it(tmp_path, cell):
+    result = _read(tmp_path, _tables([["ID", "Requirement"], ["BR-1", "a"], [cell, "b"]]), _plain(TABLE))
+
+    assert result.document_warning == f"ID {cell} matches no ID pattern. Its row in table 1 wasn't read."
+
+
+def test_version_numbers_are_not_ids(tmp_path):
+    result = _read(tmp_path, _tables([["Version", "Date"], ["v1.0", "May"], ["V 2", "June"]]), _plain(TABLE))
+
+    assert result.unread_tables == ()
+
+
+def test_the_heading_above_a_table_is_found_without_layouts(tmp_path):
+    def build(document: Document) -> None:
+        document.add_heading("Security", 1)
+        document.add_paragraph("About it.")
+        _table(document, ["SEC-1", "Lock."])
+
+    assert [t.heading for t in _read(tmp_path, build, _plain()).unread_tables] == ["Security"]

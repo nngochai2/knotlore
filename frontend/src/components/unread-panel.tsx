@@ -3,11 +3,12 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import type { Schemas } from "@/api/http";
 import type { PreviewResult } from "@/lib/preview-graph";
 import { plural } from "@/lib/utils";
 
 type UnreadTable = PreviewResult["unread_tables"][number];
-type DocumentToCheck = { warnings: string[]; unread_tables: UnreadTable[] };
+type DocumentToCheck = Pick<Schemas["DocumentToCheckOut"], "warnings" | "unread_tables">;
 
 function tableLine({ position, heading, column, ids, id_count }: UnreadTable): string {
   const place = heading ? `Table ${position} under "${heading}"` : `Table ${position}`;

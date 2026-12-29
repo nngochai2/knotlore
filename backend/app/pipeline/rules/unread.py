@@ -16,7 +16,7 @@ Also lists the unread tables with a column of IDs, which a preview shows.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from app.pipeline.rules.engine import (
@@ -30,6 +30,7 @@ from app.pipeline.rules.engine import (
     cut_id,
     header_row,
     id_at_start,
+    id_index,
     written_id,
 )
 from app.pipeline.rules.schema import CardLayout, TableLayout
@@ -41,10 +42,20 @@ from app.pipeline.types import UnreadTable
 # The ASCII hyphen last: in a class it then stands for itself.
 _HYPHENS = "\u2010\u2011-"
 _ID_SHAPED = re.compile(
+    # A version such as `v1.0` isn't one.
+    rf"(?![Vv]\.?\s?\d)"
     rf"(?:[A-Z]{{1,10}}\s|"
     rf"[A-Za-z]{{1,10}}(?:[_{_HYPHENS}][A-Za-z][A-Za-z0-9]{{0,9}}){{0,3}}(?:\s?[_{_HYPHENS}]\s?|\.)?)"
     rf"\d{{1,6}}(?:[._{_HYPHENS}]\d{{1,6}}){{0,4}}[a-z]?"
 )
+
+# What may stand around an ID in its cell: brackets, punctuation, a note.
+_AROUND = re.compile(r"^[\[(【]+|(?:\s*[(（][^()（）]*[)）]|[\])】.:;,：。]+)+$")
+
+
+def _looks_like_id(cell: str) -> bool:
+    return _ID_SHAPED.fullmatch(_AROUND.sub("", cell)) is not None
+
 
 # How many IDs, and tables, a message names before counting the rest.
 _NAMED = 3
@@ -55,12 +66,16 @@ _HEADING_LENGTH = 40
 class BodyTable:
     """A table of the document's body."""
 
-    # Its place among the blocks, its number among the tables from 1, and the
-    # heading above it.
+    # Its place among the blocks and its number among the tables from 1.
     at: int
     position: int
-    heading: str
+    # Looked up only for a table that is mentioned.
+    heading_above: Callable[[], str]
     rows: Sequence[TableRow]
+
+    @property
+    def heading(self) -> str:
+        return " ".join(self.heading_above().split())
 
 
 @dataclass(frozen=True)
@@ -101,7 +116,7 @@ def _matches_a_pattern(layouts: Sequence[CompiledLayout], cell: str) -> bool:
 
 def _unknown_ids(layouts: Sequence[CompiledLayout], cells: Iterable[str]) -> list[str]:
     """The cells that look like IDs and match no pattern."""
-    return [cell for cell in cells if _ID_SHAPED.fullmatch(cell) and not _matches_a_pattern(layouts, cell)]
+    return [cell for cell in cells if _looks_like_id(cell) and not _matches_a_pattern(layouts, cell)]
 
 
 def _columns(row: TableRow) -> Iterable[tuple[int, str]]:
@@ -118,13 +133,13 @@ def _column_name(rows: Sequence[TableRow], column: int, layouts: Sequence[Compil
     top = next((row for row in rows if len(row.cells) > 1), rows[0])
     index = top.cell_at(column)
     header = " ".join(top.cells[index].split()) if index is not None else ""
-    if header and not _ID_SHAPED.fullmatch(header) and not _matches_a_pattern(layouts, header):
+    if header and not _looks_like_id(header) and not _matches_a_pattern(layouts, header):
         return f'column "{header}"'
     return f"column {column + 1}"
 
 
 def _place(table: BodyTable) -> str:
-    heading = " ".join(table.heading.split())
+    heading = table.heading
     if len(heading) > _HEADING_LENGTH:
         heading = f"{heading[:_HEADING_LENGTH].rstrip()}…"
     return f'table {table.position} under "{heading}"' if heading else f"table {table.position}"
@@ -186,17 +201,17 @@ def _in_lines(
         if whole is not None and whole not in read:
             cut[whole] = None
 
-    remarks = ["", ""]
+    unread_remark = cut_remark = ""
     if ids:
         verb = "starts" if len(ids) == 1 else "start"
-        remarks[0] = f"{_ids(list(ids))} {verb} a paragraph or heading that no layout read."
+        unread_remark = f"{_ids(list(ids))} {verb} a paragraph or heading that no layout read."
     if cut:
         one = len(cut) == 1
-        remarks[1] = (
+        cut_remark = (
             f"{_ids(list(cut))} {'starts' if one else 'start'} a paragraph or heading, but no ID pattern covers all of "
             f"{'it' if one else 'them'}, so {'it wasn' if one else 'they weren'}'t read."
         )
-    return remarks[0], remarks[1]
+    return unread_remark, cut_remark
 
 
 def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[str]:
@@ -211,9 +226,9 @@ def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[str
     first, id_grid, _ = header
     cells: list[str] = []
     for row in rows[first:]:
-        at = row.cell_at(id_grid) if id_grid is not None else (spec.id_column or 1) - 1
+        at = id_index(spec, row, id_grid)
         # A row merged into one cell is a note or a section title.
-        if at is None or at >= len(row.cells) or (len(row.cells) == 1 and len(row.columns) > 1):
+        if at is None or (len(row.cells) == 1 and len(row.columns) > 1):
             continue
         cells.append(row.cells[at])
     return cells
@@ -272,15 +287,15 @@ def _id_shaped_table(table: BodyTable) -> UnreadTable | None:
     values: dict[int, list[str]] = {}
     for at, row in enumerate(table.rows):
         for column, cell in _columns(row):
-            if cell and (at > 0 or _ID_SHAPED.fullmatch(cell)):
+            if cell and (at > 0 or _looks_like_id(cell)):
                 values.setdefault(column, []).append(cell)
     for column in sorted(values):
-        ids = [cell for cell in values[column] if _ID_SHAPED.fullmatch(cell)]
+        ids = [cell for cell in values[column] if _looks_like_id(cell)]
         if ids and len(ids) * 2 >= len(values[column]):
             unique = tuple(dict.fromkeys(ids))
             return UnreadTable(
                 position=table.position,
-                heading=" ".join(table.heading.split()),
+                heading=table.heading,
                 column=_column_name(table.rows, column, ()),
                 ids=unique[:_NAMED],
                 id_count=len(unique),
