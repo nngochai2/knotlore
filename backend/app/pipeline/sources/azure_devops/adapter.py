@@ -29,17 +29,17 @@ import fnmatch
 import hashlib
 import html
 import re
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
 from app.pipeline.rules.engine import format_requirement_id, parse_flags
 from app.pipeline.sources.azure_devops.client import AzureDevOpsClient, AzureDevOpsError, Transport
 from app.pipeline.sources.azure_devops.config import AzureDevOpsConfig
-from app.pipeline.sources.azure_devops.diff import ChangeKind, parse_diff, strongest
+from app.pipeline.sources.azure_devops.diff import parse_diff
 from app.pipeline.sources.azure_devops.fixtures import FixtureTransport, fixture_project_url
-from app.pipeline.sources.azure_devops.paths import ResolvedPath
+from app.pipeline.sources.code_files import ChangeKind, FileChange, link_files, node_id
 from app.pipeline.types import Entity, ExtractionResult, LoadedDoc, Relationship, SourceDoc
 
 _T = TypeVar("_T")
@@ -64,21 +64,12 @@ def fixture_source_path(directory: Path | str) -> str:
 # ── identity ─────────────────────────────────────────────────────────────
 
 
-def _node_id(*parts: object) -> str:
-    return hashlib.sha1("::".join(str(p) for p in parts).encode()).hexdigest()[:16]
-
-
 def issue_node_id(project_url: str, work_item_id: int) -> str:
-    return _node_id("ISSUE", project_url, work_item_id)
+    return node_id("ISSUE", project_url, work_item_id)
 
 
 def commit_node_id(project_url: str, changeset_id: int) -> str:
-    return _node_id("COMMIT", project_url, "tfvc", changeset_id)
-
-
-def source_file_node_id(resolved: ResolvedPath) -> str:
-    # TFVC paths are case-insensitive, so file identity is too.
-    return _node_id("SOURCE_FILE", resolved.root, resolved.path.casefold())
+    return node_id("COMMIT", project_url, "tfvc", changeset_id)
 
 
 # ── small parsers ────────────────────────────────────────────────────────
@@ -137,76 +128,6 @@ class Attachment:
     md5: str  # "" when the file was over the size cap and not downloaded
     diff_text: str | None
     oversized_diff: bool = False
-
-
-@dataclass(frozen=True)
-class FileChange:
-    """One source names one file as changed: a changeset entry or a diff
-    header, before code-root resolution."""
-
-    raw_path: str
-    change: ChangeKind
-    via: str
-
-
-@dataclass
-class _FileLink:
-    resolved: ResolvedPath
-    change: ChangeKind
-    raw_path: str
-    vias: set[str] = field(default_factory=set)
-
-
-def _link_files(
-    from_id: str,
-    changes: Iterable[FileChange],
-    resolve: Callable[[str], ResolvedPath | None],
-) -> tuple[tuple[Entity, ...], tuple[Relationship, ...], int]:
-    """`SOURCE_FILE` nodes and one `CHANGES` edge per file from `from_id`,
-    plus how many paths matched no code root. The sink MERGEs an edge on
-    (from, type, to), so several sources of one link share it: the edge
-    lists every `via` and keeps the strongest change kind."""
-    links: dict[str, _FileLink] = {}
-    unmapped = 0
-    for change in changes:
-        resolved = resolve(change.raw_path)
-        if resolved is None:
-            unmapped += 1
-            continue
-        node_id = source_file_node_id(resolved)
-        link = links.get(node_id)
-        if link is None:
-            links[node_id] = _FileLink(resolved, change.change, change.raw_path, {change.via})
-        else:
-            link.change = strongest(link.change, change.change)
-            link.vias.add(change.via)
-
-    entities: list[Entity] = []
-    relationships: list[Relationship] = []
-    for node_id, link in sorted(links.items(), key=lambda kv: (kv[1].resolved.root, kv[1].resolved.path)):
-        entities.append(
-            Entity(
-                id=node_id,
-                type="SOURCE_FILE",
-                name=link.resolved.path,
-                origin="explicit",
-                properties={"code_root": link.resolved.root, "path": link.resolved.path},
-            )
-        )
-        relationships.append(
-            Relationship(
-                from_id=from_id,
-                to_id=node_id,
-                type="CHANGES",
-                origin="explicit",
-                properties={
-                    "via": "; ".join(sorted(link.vias)),
-                    "change": link.change,
-                    "raw_path": link.raw_path,
-                },
-            )
-        )
-    return tuple(entities), tuple(relationships), unmapped
 
 
 def connect(
@@ -453,7 +374,7 @@ class AzureDevOpsSourceAdapter:
             if a.diff_text is not None
             for c in parse_diff(a.diff_text)
         ]
-        file_entities, relationships, unmapped = _link_files(
+        file_entities, relationships, unmapped = link_files(
             issue.id, diff_changes, self.config.path_resolver().resolve_relative_path
         )
         if unmapped:
@@ -508,7 +429,7 @@ class AzureDevOpsSourceAdapter:
             if kind is not None:
                 raw_path = str((change.get("item") or {}).get("path", ""))
                 file_changes.append(FileChange(raw_path=raw_path, change=kind, via=via))
-        file_entities, file_links, unmapped = _link_files(
+        file_entities, file_links, unmapped = link_files(
             commit.id, file_changes, self.config.path_resolver().resolve_server_path
         )
 

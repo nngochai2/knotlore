@@ -13,7 +13,7 @@ SOURCES_FROM_BEFORE_KEYS: frozenset[str] = frozenset({"obsidian", "docx"})
 # The sources whose `source_path` is a folder, so two spellings of it are one
 # path. Symlinks aren't resolved. One added now has keys from its first run, so
 # it belongs here only.
-FOLDER_SOURCES: frozenset[str] = SOURCES_FROM_BEFORE_KEYS
+FOLDER_SOURCES: frozenset[str] = SOURCES_FROM_BEFORE_KEYS | {"git"}
 
 
 def _short_sha1(data: bytes) -> str:

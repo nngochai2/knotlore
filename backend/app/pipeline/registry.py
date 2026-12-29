@@ -21,6 +21,8 @@ from app.pipeline.sources.azure_devops.config import (
     load_azure_devops_config,
 )
 from app.pipeline.sources.docx import DocxSourceAdapter
+from app.pipeline.sources.git.adapter import GitSourceAdapter
+from app.pipeline.sources.git.config import git_config_from_dict, load_git_config
 from app.pipeline.sources.obsidian import ObsidianSourceAdapter
 from app.pipeline.sources.obsidian import load_config as load_obsidian_config
 from app.pipeline.sources.obsidian import obsidian_config_from_dict
@@ -31,6 +33,7 @@ SOURCES: dict[str, tuple[type, Callable[[str], Any]]] = {
     "obsidian": (ObsidianSourceAdapter, load_obsidian_config),
     "docx": (DocxSourceAdapter, load_rule_file),
     "azure_devops": (AzureDevOpsSourceAdapter, load_azure_devops_config),
+    "git": (GitSourceAdapter, load_git_config),
 }
 
 
@@ -51,6 +54,7 @@ EXTRACTION_VERSION: dict[str, Callable[[Any], ExtractionVersion | None]] = {
     "obsidian": lambda config: None,
     "docx": _docx_extraction_version,
     "azure_devops": lambda config: None,
+    "git": lambda config: None,
 }
 
 # The dict-input counterpart to SOURCES' path-input config loaders -- same
@@ -60,6 +64,7 @@ CONFIG_FROM_DICT: dict[str, Callable[[dict[str, Any]], Any]] = {
     "obsidian": obsidian_config_from_dict,
     "docx": rule_file_from_dict,
     "azure_devops": azure_devops_config_from_dict,
+    "git": git_config_from_dict,
 }
 
 # The sources whose `source_path` is a folder. It can be changed when the

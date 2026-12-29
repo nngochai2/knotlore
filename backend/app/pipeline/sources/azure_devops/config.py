@@ -18,7 +18,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from jsonschema.exceptions import best_match
 
 from app.pipeline.value_names import FLAG_NAMES
-from app.pipeline.sources.azure_devops.paths import CodeRoot, CodeRoots
+from app.pipeline.sources.code_files import CodeRoot, CodeRoots
 
 DEFAULT_DIFF_GLOBS = ("*.diff", "*.patch")
 DEFAULT_MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
