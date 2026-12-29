@@ -9,6 +9,7 @@ NEO4J_PASSWORD) and are never hardcoded — see spec §3's security invariant.
 from __future__ import annotations
 
 import os
+import threading
 
 from neo4j import Driver, GraphDatabase
 from neo4j.exceptions import AuthError, ServiceUnavailable
@@ -18,17 +19,20 @@ from neo4j.exceptions import AuthError, ServiceUnavailable
 UNAVAILABLE_ERRORS: tuple[type[Exception], ...] = (ServiceUnavailable, AuthError)
 
 _driver: Driver | None = None
+# The startup upgrade, jobs and requests ask from their own threads.
+_lock = threading.Lock()
 
 
 def get_driver() -> Driver:
     """Return the process-wide bolt driver, creating it on first use."""
     global _driver
-    if _driver is None:
-        uri = os.environ["NEO4J_URI"]
-        user = os.environ["NEO4J_USER"]
-        password = os.environ["NEO4J_PASSWORD"]
-        _driver = GraphDatabase.driver(uri, auth=(user, password))
-    return _driver
+    with _lock:
+        if _driver is None:
+            uri = os.environ["NEO4J_URI"]
+            user = os.environ["NEO4J_USER"]
+            password = os.environ["NEO4J_PASSWORD"]
+            _driver = GraphDatabase.driver(uri, auth=(user, password))
+        return _driver
 
 
 def graph_address() -> str | None:

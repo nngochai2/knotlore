@@ -1,4 +1,6 @@
 import ast
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -100,3 +102,22 @@ def test_no_module_outside_neo4j_client_imports_the_bolt_driver():
         f"Only db/neo4j_client.py may import `neo4j` (spec §6.5); "
         f"found imports in: {offenders}"
     )
+
+
+def test_threads_that_ask_at_once_share_one_driver(monkeypatch, neo4j_env):
+    """The server's startup upgrade and a first request run side by side."""
+    created: list[_FakeDriver] = []
+
+    def slow_driver(uri: str, auth: tuple[str, str]) -> _FakeDriver:
+        time.sleep(0.05)
+        created.append(_FakeDriver(uri, auth))
+        return created[-1]
+
+    monkeypatch.setattr(neo4j_client.GraphDatabase, "driver", slow_driver)
+    threads = [threading.Thread(target=neo4j_client.get_driver) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(created) == 1

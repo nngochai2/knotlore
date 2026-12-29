@@ -16,6 +16,7 @@ at a throwaway `tmp_path` for the same reason.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import threading
@@ -109,6 +110,10 @@ def suggest_limits_from_env(env: Mapping[str, str]) -> Limits:
     )
 
 
+# How long shutdown waits for the startup graph upgrade.
+UPGRADE_SHUTDOWN_SECONDS = 30
+
+
 def create_app(
     db_path: str = DEFAULT_DB_PATH,
     configs_dir: str = DEFAULT_CONFIGS_DIR,
@@ -174,9 +179,11 @@ def create_app(
         # would otherwise show as running for good (#127).
         runner.store.fail_unfinished_jobs(INTERRUPTED_JOB_ERROR, now_iso())
         # Off the event loop: a large graph takes a while, and the app doesn't
-        # wait for it (ADR-0050).
+        # wait for it to start serving (ADR-0050).
+        upgrade = None
         if graph_store is None:
-            threading.Thread(target=upgrade_at_startup, daemon=True).start()
+            upgrade = threading.Thread(target=upgrade_at_startup, daemon=True)
+            upgrade.start()
         supervisor.autostart(catalog.managed_manifests())
         if seed_sample:
             await seed_sample_project(runner, configs_store, sample_root)
@@ -184,6 +191,10 @@ def create_app(
             yield
         finally:
             supervisor.shutdown()
+            # So the driver isn't closed under it. One that outlasts the wait
+            # is left: the next start or run carries on.
+            if upgrade is not None:
+                await asyncio.to_thread(upgrade.join, UPGRADE_SHUTDOWN_SECONDS)
 
     app = FastAPI(title="Knotlore", lifespan=lifespan)
 
