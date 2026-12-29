@@ -18,6 +18,11 @@ class SourceAdapter(Protocol):
     # reads the same file and config differently. The pipeline then reads its
     # unchanged documents again once (#172).
 
+    # An adapter whose config has settings that decide which documents there are
+    # and never what one says, such as how far back to read, names those
+    # top-level settings in `unfingerprinted_settings`, a frozenset[str].
+    # Changing one then reads no unchanged document again (ADR-0048).
+
     def discover(self, source_path: str) -> list[SourceDoc]:
         """Enumerate documents under `source_path`."""
         ...
@@ -45,8 +50,8 @@ class SourceAdapter(Protocol):
 @runtime_checkable
 class KeyedSource(SourceAdapter, Protocol):
     """A folder source, whose `doc_id`s and node ids include the Instance's
-    source key (ADR-0044). Its `SourceDoc.label` is the path relative to the
-    folder, which with the key determines the id."""
+    source key (ADR-0044). The key and `SourceDoc.id_name`, or the `label`
+    where there is none, determine a document's id: `document_id(key, name)`."""
 
     source_key: str
 

@@ -66,12 +66,14 @@ def _decide(
 
     source.source_key = ""
     documents = source.discover(source_path)
+    # What each id is made of, apart from the key.
+    names = {d.id_name or d.label: d for d in documents}
     canonical = canonical_path(source_path)
     default = default_source_key(canonical)
-    # By relative path: the id it would have under `key` -> the hashes the
-    # graph may hold for it.
+    # The id each document would have under `key` -> the hashes the graph may
+    # hold for it.
     def ids_under(key: str) -> dict[str, set[str]]:
-        return {document_id(key, d.label): {d.content_hash, d.former_hash} - {""} for d in documents}
+        return {document_id(key, n): {d.content_hash, d.former_hash} - {""} for n, d in names.items()}
 
     def in_graph(doc_ids: dict[str, set[str]]) -> dict[str, set[str]]:
         found: dict[str, set[str]] = {}
@@ -102,7 +104,7 @@ def _decide(
     unclaimed = set(found) - keys.claimed(found)
     matching = [doc_id for doc_id in unclaimed if unkeyed[doc_id] & found[doc_id]]
     if len(matching) * 2 > len(unclaimed):
-        labels = {document_id("", d.label): d.label for d in documents}
+        labels = {document_id("", n): d.label for n, d in names.items()}
         # Before the key is stored: should this stop here, rows without a key
         # still mean the empty one.
         keys.claim(instance_id, {doc_id: labels[doc_id] for doc_id in unclaimed}, now_iso())
