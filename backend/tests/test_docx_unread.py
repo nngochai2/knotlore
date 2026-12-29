@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from docx import Document as DocxDocument
 from docx.document import Document
 
@@ -318,3 +319,101 @@ def test_a_rule_file_without_layouts_lists_tables_too(tmp_path):
 
     assert [table.ids for table in result.unread_tables] == [("SEC-1",)]
     assert result.document_warning is None
+
+
+# --- An ID isn't cut at a dot or hyphen ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FR-1.2 Login",
+        "FR-1-2 users can sign in.",
+        "FR-1\u20102 Login",
+        "FR-1\u20112 Login",
+        "\u2022 FR-1.2 Login",
+    ],
+)
+def test_an_id_does_not_end_before_a_dot_or_hyphen_and_a_digit(tmp_path, line):
+    result = _read(tmp_path, _lines(line), _plain(PARAGRAPH))
+
+    assert _ids(result) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FR-1. Login",
+        "FR-1 - Login",
+        "FR-1: 2 users",
+        "FR-1 2 users",
+        "FR-1\u20132 users",
+        "FR-1\u20142 users",
+        "FR-1 .5 seconds",
+    ],
+)
+def test_an_id_still_ends_before_other_punctuation_and_spaces(tmp_path, line):
+    assert _ids(_read(tmp_path, _lines(line), _plain(PARAGRAPH))) == ["FR-1"]
+
+
+def test_a_heading_number_is_not_cut(tmp_path):
+    result = _read(
+        tmp_path,
+        lambda d: d.add_heading("3.2.1 Scope", 3),
+        _plain(HEADING, id_pattern=r"^\d+\.\d+$"),
+    )
+
+    assert _ids(result) == []
+    assert result.document_warning == (
+        "ID 3.2.1 starts a paragraph or heading, but no ID pattern covers all of it, so it wasn't read."
+    )
+
+
+def test_a_pattern_that_allows_the_whole_id_reads_it(tmp_path):
+    raw = _plain(PARAGRAPH, id_pattern=r"^FR-\d+(?:\.\d+)*$")
+
+    assert _ids(_read(tmp_path, _lines("FR-1.2 Login"), raw)) == ["FR-1.2"]
+
+
+def test_a_later_layout_with_a_wider_pattern_reads_the_whole_id(tmp_path):
+    wider = {"kind": "paragraph", "id_pattern": r"^FR-\d+\.\d+$"}
+
+    result = _read(tmp_path, _lines("FR-1.2 Login"), _plain(PARAGRAPH, wider))
+
+    assert _ids(result) == ["FR-1.2"]
+    assert result.document_warning is None
+
+
+def test_the_whole_id_is_reported_even_when_its_start_was_read(tmp_path):
+    result = _read(tmp_path, _lines("FR-1: Sign in.", "FR-1.2 Login", "FR-1-2 users"), _plain(PARAGRAPH))
+
+    assert _ids(result) == ["FR-1"]
+    assert result.document_warning == (
+        "IDs FR-1.2, FR-1-2 start a paragraph or heading, but no ID pattern covers all of them, so they weren't read."
+    )
+
+
+def test_a_cut_line_read_as_the_text_above_is_still_reported(tmp_path):
+    result = _read(tmp_path, _lines("FR-1: Sign in.", "FR-1.2 Login"), _plain(READS_ON))
+
+    # It reads on until the next requirement, which this line isn't.
+    assert result.entities[0].properties["body"] == "Sign in.\nFR-1.2 Login"
+    assert result.document_warning == (
+        "ID FR-1.2 starts a paragraph or heading, but no ID pattern covers all of it, so it wasn't read."
+    )
+
+
+def test_a_whole_id_read_from_a_table_is_not_reported(tmp_path):
+    table = {**TABLE, "id_pattern": r"^FR-\d+\.\d+$"}
+
+    def build(document: Document) -> None:
+        _table(document, ["ID", "Requirement"], ["FR-1.2", "Login."])
+        document.add_paragraph("FR-1.2 is tested by TC-4.")
+
+    assert _read(tmp_path, build, _plain(table, PARAGRAPH)).document_warning is None
+
+
+def test_a_table_cell_is_read_as_before(tmp_path):
+    result = _read(tmp_path, _tables([["FR-1.2", "Login."]]), _plain(id_pattern=r"^FR-\d+"))
+
+    assert _ids(result) == ["FR-1"]
