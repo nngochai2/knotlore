@@ -36,7 +36,7 @@ _NEVER = re.compile(
     r"test|cases?|date|version|author|refs?|references?|id|key|no|number|phase|release|risk|results?)\b"
 )
 # "Statement" counts alone: an "Objective Statement" is something else.
-_STRONG = re.compile(r"requirement|^statement$|anforderung|exigence|requisito|requerimiento|yêu cầu|要件|要求|需求")
+_STRONG = re.compile(r"requirement|^statement$|\bbusiness rules?\b|\brule statement\b|anforderung|exigence|requisito|requerimiento|yêu cầu|要件|要求|需求")
 _WEAK = re.compile(
     r"description|\bdetails?\b|specification|\btext\b|story|beschreibung|descripción|descrição|mô tả|内容|説明|描述"
 )
@@ -220,7 +220,8 @@ def _other_kind(reading_headers: Sequence[str], id_name: str, strong: bool, fami
         return "it looks like a change history"
     if any(n.startswith("action") for n in names) and any(n in ("due", "by", "who", "assigned to") for n in names):
         return "it looks like a list of actions"
-    others = [f for f in families if f in OTHER_PREFIXES]
+    # A column of requirements outweighs the prefix: `CR` is also "customer requirement".
+    others = [] if strong else [f for f in families if f in OTHER_PREFIXES]
     if len(others) * 2 > len(families):
         return f"`{others[0]}` IDs"
     heading_key = header_key(heading)

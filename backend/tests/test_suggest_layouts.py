@@ -233,3 +233,16 @@ def test_weak_evidence_is_left_unticked(header: list[str], prefix: str) -> None:
 def test_a_lone_f_is_ticked_under_a_requirement_header() -> None:
     proposal = suggest_docx([_doc("a.docx", _table(["ID", "Requirement"], ["F-1", "F-2"]))])
     assert len(_layouts(proposal)) == 1
+
+
+@pytest.mark.parametrize("prefix", ["CR", "AI"])
+def test_a_requirement_header_wins_over_an_id_prefix(prefix: str) -> None:
+    """`CR` is also a customer requirement."""
+    proposal = suggest_docx([_doc("a.docx", _table(["ID", "Requirement"], [f"{prefix}-1", f"{prefix}-2"]))])
+    assert len(_layouts(proposal)) == 1
+
+
+@pytest.mark.parametrize("name", ["Business rule", "Business Rules", "Rule Statement"])
+def test_business_rules_are_requirements(name: str) -> None:
+    proposal = suggest_docx([_doc("a.docx", _table(["ID", name], ["OBJ-1", "OBJ-2"]))])
+    assert len(_layouts(proposal)) == 1
