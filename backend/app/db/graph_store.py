@@ -1,7 +1,8 @@
 """The Graph API's reads and corrections against Neo4j (#12; spec §8, §6.2).
 Sessions come from `neo4j_client` (spec §6.5); the queries live here.
 
-Nodes are matched by their `id` property, as the sink writes them. An edge is
+Nodes are matched by their `id` property, as the sink writes them, and by the
+shared label when the whole graph has it (ADR-0050). An edge is
 addressed by Neo4j's `elementId`, which is also what an orphan flag carries.
 """
 
@@ -14,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from app.db.graph_schema import NODE_LABEL, is_fully_labelled
 from app.db.neo4j_client import UNAVAILABLE_ERRORS, get_driver
 
 _kg_schema = importlib.import_module("kg-schema")
@@ -146,15 +148,22 @@ def _relationship(record: Any) -> GraphRelationship:
     )
 
 
+def _node_pattern(session: Any) -> str:
+    """The label to match nodes by, or none for a graph not (wholly) upgraded,
+    which a read leaves as it is."""
+    return f":{NODE_LABEL}" if is_fully_labelled(session) else ""
+
+
 def _among(session: Any, ids: list[str]) -> tuple[tuple[GraphNode, ...], tuple[GraphRelationship, ...]]:
     """The nodes with these ids, and every edge between two of them."""
+    node = _node_pattern(session)
     nodes = tuple(
-        _node(record) for record in session.run(f"MATCH (n) WHERE n.id IN $ids {_NODE_RETURN}", ids=ids)
+        _node(record) for record in session.run(f"MATCH (n{node}) WHERE n.id IN $ids {_NODE_RETURN}", ids=ids)
     )
     relationships = tuple(
         _relationship(record)
         for record in session.run(
-            f"MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids {_RELATIONSHIP_RETURN}", ids=ids
+            f"MATCH (a{node})-[r]->(b{node}) WHERE a.id IN $ids AND b.id IN $ids {_RELATIONSHIP_RETURN}", ids=ids
         )
     )
     return nodes, relationships
@@ -174,12 +183,14 @@ def _session() -> Iterator[Any]:
 class Neo4jGraphStore:
     def node_exists(self, node_id: str) -> bool:
         with _session() as session:
-            found = session.run("MATCH (n {id: $id}) RETURN 1 LIMIT 1", id=node_id).single()
+            node = _node_pattern(session)
+            found = session.run(f"MATCH (n{node} {{id: $id}}) RETURN 1 LIMIT 1", id=node_id).single()
         return found is not None
 
     def subgraph(self, center_id: str, depth: int, types: list[str], limit: int) -> Subgraph | None:
         with _session() as session:
-            if session.run("MATCH (n {id: $id}) RETURN 1 LIMIT 1", id=center_id).single() is None:
+            node = _node_pattern(session)
+            if session.run(f"MATCH (n{node} {{id: $id}}) RETURN 1 LIMIT 1", id=center_id).single() is None:
                 return None
             ids = [center_id]
             frontier = [center_id]
@@ -190,7 +201,7 @@ class Neo4jGraphStore:
                 found = [
                     record["id"]
                     for record in session.run(
-                        "MATCH (a)--(b) WHERE a.id IN $frontier AND NOT b.id IN $seen "
+                        f"MATCH (a{node})--(b) WHERE a.id IN $frontier AND NOT b.id IN $seen "
                         "AND (size($types) = 0 OR any(l IN labels(b) WHERE l IN $types)) "
                         "RETURN DISTINCT b.id AS id ORDER BY id LIMIT $take",
                         frontier=frontier,
@@ -209,11 +220,13 @@ class Neo4jGraphStore:
 
     def overview(self, limit: int) -> Overview:
         with _session() as session:
-            total = session.run("MATCH (n) WHERE n.id IS NOT NULL RETURN count(n) AS total").single()["total"]
+            node = _node_pattern(session)
+            count = f"MATCH (n{node}) WHERE n.id IS NOT NULL RETURN count(n) AS total"
+            total = session.run(count).single()["total"]
             ids = [
                 record["id"]
                 for record in session.run(
-                    "MATCH (n) WHERE n.id IS NOT NULL "
+                    f"MATCH (n{node}) WHERE n.id IS NOT NULL "
                     "WITH n, COUNT { (n)--() } AS degree ORDER BY degree DESC, n.id LIMIT $limit "
                     "RETURN n.id AS id",
                     limit=limit,
@@ -227,7 +240,7 @@ class Neo4jGraphStore:
         item ID is `query`; exact and prefix name matches first."""
         with _session() as session:
             records = session.run(
-                "MATCH (n) WHERE n.id IS NOT NULL "
+                f"MATCH (n{_node_pattern(session)}) WHERE n.id IS NOT NULL "
                 "WITH n, toLower(coalesce(n.name, '')) AS name "
                 "WHERE name CONTAINS $q OR toLower(coalesce(n.req_id, '')) CONTAINS $q "
                 "OR toString(n.work_item_id) = $q "
@@ -249,8 +262,9 @@ class Neo4jGraphStore:
 
     def find(self, from_id: str, to_id: str, rel_type: str) -> GraphRelationship | None:
         with _session() as session:
+            node = _node_pattern(session)
             record = session.run(
-                f"MATCH (a {{id: $from_id}})-[r:{_checked_type(rel_type)}]->(b {{id: $to_id}}) "
+                f"MATCH (a{node} {{id: $from_id}})-[r:{_checked_type(rel_type)}]->(b{node} {{id: $to_id}}) "
                 f"{_RELATIONSHIP_RETURN} LIMIT 1",
                 from_id=from_id,
                 to_id=to_id,
@@ -259,8 +273,9 @@ class Neo4jGraphStore:
 
     def curate(self, from_id: str, to_id: str, rel_type: str) -> tuple[GraphRelationship, bool]:
         with _session() as session:
+            node = _node_pattern(session)
             record = session.run(
-                "MATCH (a {id: $from_id}) MATCH (b {id: $to_id}) "
+                f"MATCH (a{node} {{id: $from_id}}) MATCH (b{node} {{id: $to_id}}) "
                 f"MERGE (a)-[r:{_checked_type(rel_type)}]->(b) "
                 "ON CREATE SET r.created_at = $now "
                 # Every edge already in the graph has an origin.

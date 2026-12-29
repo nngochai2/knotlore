@@ -3,7 +3,8 @@
   {
    "id": "05056541536f027d",
    "labels": [
-    "SOURCE_FILE"
+    "SOURCE_FILE",
+    "_Knotlore"
    ],
    "properties": {
     "code_root": "billing",
@@ -17,7 +18,8 @@
   {
    "id": "07ad05c1e981eea3",
    "labels": [
-    "BUSINESS_TERM"
+    "BUSINESS_TERM",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "f210a97dbcb961517cd1a95991635c0d",
@@ -35,7 +37,8 @@
   {
    "id": "1f106a48950782e5",
    "labels": [
-    "SOURCE_FILE"
+    "SOURCE_FILE",
+    "_Knotlore"
    ],
    "properties": {
     "code_root": "billing",
@@ -49,7 +52,8 @@
   {
    "id": "265ec5af730767b7",
    "labels": [
-    "REQUIREMENT"
+    "REQUIREMENT",
+    "_Knotlore"
    ],
    "properties": {
     "body": "The system must read invoice data from VW_INVOICE_HDR during the nightly batch job. Field \"INVOICE_DATE\" must be captured.",
@@ -72,7 +76,8 @@
   {
    "id": "2f7ba5bc7be549be",
    "labels": [
-    "ARCHITECTURE"
+    "ARCHITECTURE",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "7e620d0a3f6a195c05a564ea40aaee64",
@@ -90,7 +95,8 @@
   {
    "id": "33a88beda3586cb0",
    "labels": [
-    "COMMIT"
+    "COMMIT",
+    "_Knotlore"
    ],
    "properties": {
     "author": "Dev Two",
@@ -111,7 +117,8 @@
   {
    "id": "33bab1127c23aa47",
    "labels": [
-    "CONVENTION"
+    "CONVENTION",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "9583b10b3a76338d431a06026b17d7fc",
@@ -129,7 +136,8 @@
   {
    "id": "457f0034828cadfb",
    "labels": [
-    "COMMIT"
+    "COMMIT",
+    "_Knotlore"
    ],
    "properties": {
     "author": "Dev One",
@@ -152,7 +160,8 @@
   {
    "id": "4ea4e8cef5a0dba8",
    "labels": [
-    "ISSUE"
+    "ISSUE",
+    "_Knotlore"
    ],
    "properties": {
     "acceptance_criteria": "Totals match BR-01\nTax rounding per BR-02",
@@ -191,7 +200,8 @@
   {
    "id": "61e6f8ff245aa497",
    "labels": [
-    "ARCHITECTURE"
+    "ARCHITECTURE",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "7ce3c579d0a7f3f6b85a02c83bff04fc",
@@ -209,7 +219,8 @@
   {
    "id": "7313e87fbf0782bb",
    "labels": [
-    "ARCHITECTURE"
+    "ARCHITECTURE",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "7161ed8c05de3d0a210af648cfe8c5f3",
@@ -227,7 +238,8 @@
   {
    "id": "7ecc93de4205be8b",
    "labels": [
-    "TASK"
+    "TASK",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "b310860f6220a47cac7ba12f5ccf90a6",
@@ -245,7 +257,8 @@
   {
    "id": "949668a89e5de112",
    "labels": [
-    "ISSUE"
+    "ISSUE",
+    "_Knotlore"
    ],
    "properties": {
     "acceptance_criteria": "",
@@ -283,7 +296,8 @@
   {
    "id": "b80e5e08ad6af335",
    "labels": [
-    "TASK"
+    "TASK",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "7179556c1406a2d6a4d55c388f44c3f8",
@@ -301,7 +315,8 @@
   {
    "id": "bea6ea30885ed51a",
    "labels": [
-    "ISSUE"
+    "ISSUE",
+    "_Knotlore"
    ],
    "properties": {
     "acceptance_criteria": "",
@@ -328,7 +343,8 @@
   {
    "id": "c72c31223db4c294",
    "labels": [
-    "TAG"
+    "TAG",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "8ff271ce9de4cf5ecd3c917d2515342f",
@@ -343,7 +359,8 @@
   {
    "id": "cf12bb4cfaf26753",
    "labels": [
-    "TASK"
+    "TASK",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "8a2501f2b28f9db92b0eb77f346c118c",
@@ -361,7 +378,8 @@
   {
    "id": "d2c5d435d1fb2bc2",
    "labels": [
-    "SOURCE_FILE"
+    "SOURCE_FILE",
+    "_Knotlore"
    ],
    "properties": {
     "code_root": "billing",
@@ -375,7 +393,8 @@
   {
    "id": "d4552810e56f6225",
    "labels": [
-    "TAG"
+    "TAG",
+    "_Knotlore"
    ],
    "properties": {
     "content_hash": "b43fdd98b1fd705ae4c3a10cf25aad8a",
@@ -390,7 +409,8 @@
   {
    "id": "e4df8890d2cc4b22",
    "labels": [
-    "REQUIREMENT"
+    "REQUIREMENT",
+    "_Knotlore"
    ],
    "properties": {
     "body": "The system must expose a Java REST API for downstream posting systems to consume.",
@@ -412,7 +432,8 @@
   {
    "id": "e687108574a9139d",
    "labels": [
-    "SOURCE_FILE"
+    "SOURCE_FILE",
+    "_Knotlore"
    ],
    "properties": {
     "code_root": "billing",

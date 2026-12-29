@@ -40,7 +40,13 @@ _unknown_shared = set(SHARED_ENTITY_TYPES) - set(ENTITY_TYPES)
 if _unknown_shared:
     raise ValueError(f"shared_entity_types not in entity_types: {sorted(_unknown_shared)}")
 
+# The label every node Knotlore writes carries besides its entity type, so
+# lookups by `id` and `source_doc` can use an index (ADR-0050). Not a type:
+# readers leave it out of what they report.
+NODE_LABEL = "_Knotlore"
+
 __all__ = [
+    "NODE_LABEL",
     "SCHEMA_VERSION",
     "ENTITY_TYPES",
     "RELATIONSHIP_TYPES",

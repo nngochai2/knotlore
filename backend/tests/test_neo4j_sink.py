@@ -8,10 +8,19 @@ docker-compose Neo4j once that's runnable.
 
 import importlib
 
+import pytest
+
+from app.db import graph_schema
 from app.pipeline.sinks.neo4j import Neo4jSink
 from app.pipeline.types import Entity, ExtractionResult, Relationship
 
 _kg = importlib.import_module("kg-schema")
+
+
+@pytest.fixture(autouse=True)
+def _upgraded_graph(monkeypatch):
+    """The upgrade is tested against a real Neo4j."""
+    monkeypatch.setattr(graph_schema, "upgrade", lambda session: _kg.RELATIONSHIP_TYPES)
 
 
 class FakeResult:
@@ -97,7 +106,7 @@ def test_write_merges_entities_grouped_by_dynamic_label():
     queries = _batches(driver)
     assert len(queries) == 1
     cypher, params = queries[0]
-    assert "MERGE (n {id: row.id})" in cypher
+    assert "MERGE (n:_Knotlore {id: row.id})" in cypher
     assert "n:ARCHITECTURE" in cypher
     row = params["rows"][0]
     assert row["id"] == "n1"
@@ -124,10 +133,10 @@ def test_write_merges_relationships_grouped_by_dynamic_type_via_bare_endpoint_me
     queries = driver.session_obj.queries
     assert len(queries) == 1
     cypher, params = queries[0]
-    # Endpoints are merged bare (no label) so a forward reference to a node
+    # Endpoints are merged without an entity label so a forward reference to a node
     # not yet written by its own doc doesn't get silently dropped.
-    assert "MERGE (src {id: row.from_id})" in cypher
-    assert "MERGE (tgt {id: row.to_id})" in cypher
+    assert "MERGE (src:_Knotlore {id: row.from_id})" in cypher
+    assert "MERGE (tgt:_Knotlore {id: row.to_id})" in cypher
     assert "MERGE (src)-[r:DEPENDS_ON]->(tgt)" in cypher
     row = params["rows"][0]
     assert row["from_id"] == "n1"

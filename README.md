@@ -80,7 +80,7 @@ To work on Knotlore itself, run the pieces outside Docker. This is also how you 
 Requires Python 3.11+, [`uv`](https://github.com/astral-sh/uv), Node.js 22+ and Docker.
 
 ```bash
-# Neo4j only (add `--profile llm ollama` for the opt-in prose extraction)
+# Neo4j only, 5.23 or later (add `--profile llm ollama` for the opt-in prose extraction)
 docker compose up -d neo4j
 
 # Backend: the API is served under /api (ADR-0040)

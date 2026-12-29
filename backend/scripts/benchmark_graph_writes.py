@@ -11,7 +11,9 @@ It DELETES EVERYTHING in the database. Point it at a throwaway Neo4j:
     NEO4J_TEST_URI=bolt://127.0.0.1:17687 PYTHONPATH=.. \\
         uv run --locked python scripts/benchmark_graph_writes.py
 
-`--profile` also prints each distinct sink query's time and db hits.
+`--profile` also prints each distinct sink query's time and db hits at the
+largest size. `--full N ...` instead times whole runs of N documents from an
+empty graph, first and read again.
 """
 
 from __future__ import annotations
@@ -19,7 +21,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
-import importlib.util
 import os
 import tempfile
 import time
@@ -77,8 +78,9 @@ class SyntheticCommits:
         )
 
 
-def seed(session: Any, commits: int, label: str) -> None:
-    """Writes commits 0..commits-1 in bulk. `label` is added to every node."""
+def seed(session: Any, commits: int) -> None:
+    """Writes commits 0..commits-1 in bulk, without the shared node label: the
+    first sink to run upgrades the graph, as it would one from before ADR-0050."""
     session.run("MATCH (n) CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 10000 ROWS").consume()
     for row in session.run("SHOW CONSTRAINTS YIELD name").data():
         session.run(f"DROP CONSTRAINT {row['name']}").consume()
@@ -87,13 +89,12 @@ def seed(session: Any, commits: int, label: str) -> None:
     # Unindexed CREATE, then MATCH by a temporary index so seeding stays quick.
     session.run("CREATE INDEX bench_seed FOR (n:BENCH_SEED) ON (n.id)").consume()
     session.run("CALL db.awaitIndexes()").consume()
-    extra = f":{label}" if label else ""
     version = _kg_schema.SCHEMA_VERSION
     files = {i: p for c in range(commits) for i, p in _files(c)}
     rows = [{"id": i, "path": p} for i, p in files.items()]
     for start in range(0, len(rows), 5000):
         session.run(
-            f"UNWIND $rows AS row CREATE (n:SOURCE_FILE:BENCH_SEED{extra}) SET n.id = row.id, n.name = row.path, "
+            f"UNWIND $rows AS row CREATE (n:SOURCE_FILE:BENCH_SEED) SET n.id = row.id, n.name = row.path, "
             "n.path = row.path, n.origin = 'explicit', n.schema_version = $v",
             rows=rows[start : start + 5000],
             v=version,
@@ -105,7 +106,7 @@ def seed(session: Any, commits: int, label: str) -> None:
         )
         if len(batch) == 2000 or c == commits - 1:
             session.run(
-                f"UNWIND $rows AS row CREATE (n:COMMIT{extra}) SET n.id = row.id, n.name = 'Commit ' + row.n, "
+                f"UNWIND $rows AS row CREATE (n:COMMIT) SET n.id = row.id, n.name = 'Commit ' + row.n, "
                 "n.native_id = row.n, n.origin = 'explicit', n.source_doc = row.id, n.content_hash = row.hash, "
                 "n.schema_version = $v WITH n, row UNWIND row.files AS f MATCH (file:BENCH_SEED {id: f}) "
                 "CREATE (n)-[r:CHANGES {origin: 'explicit', source_doc: row.id, content_hash: row.hash, "
@@ -129,6 +130,9 @@ class _Recorder:
 
 
 class _Rows(list[Any]):
+    def consume(self) -> None:
+        pass
+
     def single(self) -> Any:
         return self[0] if self else None
 
@@ -144,7 +148,10 @@ class _RecordingSession:
     def __exit__(self, *exc: Any) -> None:
         self._session.close()
 
-    def run(self, query: str, **params: Any) -> _Rows:
+    def run(self, query: str, **params: Any) -> Any:
+        # The upgrade's own statements can't all be profiled.
+        if query.startswith(("CREATE INDEX", "CALL db.", "SHOW")) or "IN TRANSACTIONS" in query:
+            return self._session.run(query, **params)
         started = time.perf_counter()
         result = self._session.run("PROFILE " + query, **params)
         rows = _Rows(result)
@@ -176,43 +183,49 @@ def timed(sink: Any, indexes: range, db: Path) -> float:
     return elapsed * 1000 / len(indexes)
 
 
+def full_runs(sizes: list[int], db_dir: Path) -> None:
+    print("| Commits | First run, s | Read again, s |\n|---|---|---|")
+    for size in sizes:
+        with get_driver().session() as session:
+            seed(session, 0)
+        db = db_dir / f"full-{size}.db"
+        first = timed(Neo4jSink(), range(size), db) * size / 1000
+        again = timed(Neo4jSink(), range(size), db) * size / 1000
+        print(f"| {size:,} | {first:.0f} | {again:.0f} |", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sizes", type=int, nargs="+", default=[1000, 4000, 16000], help="commits seeded")
     parser.add_argument("--docs", type=int, default=50, help="documents timed at each size")
     parser.add_argument("--profile", action="store_true")
-    parser.add_argument("--variant", help="a Python file defining LABEL, setup(session) and sink(driver)")
+    parser.add_argument("--full", type=int, nargs="+", help="time whole runs of this many documents instead")
     args = parser.parse_args()
 
     os.environ["NEO4J_URI"] = os.environ["NEO4J_TEST_URI"]
     os.environ["NEO4J_USER"] = os.environ.get("NEO4J_TEST_USER", "neo4j")
     os.environ["NEO4J_PASSWORD"] = os.environ.get("NEO4J_TEST_PASSWORD", "password")
 
-    label, setup, make_sink = "", lambda session: None, Neo4jSink
-    if args.variant:
-        spec = importlib.util.spec_from_file_location("variant", args.variant)
-        assert spec is not None and spec.loader is not None
-        variant = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(variant)
-        label, setup, make_sink = variant.LABEL, variant.setup, variant.sink
+    if args.full:
+        with tempfile.TemporaryDirectory() as tmp:
+            full_runs(args.full, Path(tmp))
+        return
 
     print("| Commits | Nodes | First run, ms/doc | Read again, ms/doc |\n|---|---|---|---|")
     profiles = []
     with tempfile.TemporaryDirectory() as tmp:
         for size in args.sizes:
             with get_driver().session() as session:
-                seed(session, size, label)
-                setup(session)
-                session.run("CALL db.awaitIndexes(600)").consume()
+                seed(session, size)
                 nodes = session.run("MATCH (n) RETURN count(n) AS c").single()["c"]
             db = Path(tmp) / f"{size}.db"
-            timed(make_sink(None), range(size + 10_000, size + 10_010), db)  # warm the plan cache
-            first = timed(make_sink(None), range(size, size + args.docs), db)
-            again = timed(make_sink(None), range(0, args.docs), db)
+            timed(Neo4jSink(), range(size + 10_000, size + 10_010), db)  # warm the plan cache
+            first = timed(Neo4jSink(), range(size, size + args.docs), db)
+            again = timed(Neo4jSink(), range(0, args.docs), db)
             print(f"| {size:,} | {nodes:,} | {first:.1f} | {again:.1f} |", flush=True)
             if args.profile and size == args.sizes[-1]:
                 recorder = _Recorder()
-                timed(make_sink(recorder), range(size // 2, size // 2 + 20), db)
+                timed(Neo4jSink(recorder), range(size // 2, size // 2 + 20), db)
                 profiles.append((size, recorder.totals))
 
     for size, totals in profiles:

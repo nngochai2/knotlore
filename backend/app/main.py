@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -35,6 +36,7 @@ from app.api.preview import create_preview_router
 from app.api.runtime import create_runtime_router
 from app.api.suggest import create_suggest_router
 from app.configs.store import ConfigsStore
+from app.db.graph_schema import upgrade_at_startup
 from app.db.graph_store import GraphStore, Neo4jGraphStore
 from app.jobs.runner import JobRunner
 from app.jobs.store import CorrectionStore, HashStore, connect, now_iso
@@ -171,6 +173,10 @@ def create_app(
         # Before anything starts a job: rows a stopped server left unfinished
         # would otherwise show as running for good (#127).
         runner.store.fail_unfinished_jobs(INTERRUPTED_JOB_ERROR, now_iso())
+        # Off the event loop: a large graph takes a while, and the app doesn't
+        # wait for it (ADR-0050).
+        if graph_store is None:
+            threading.Thread(target=upgrade_at_startup, daemon=True).start()
         supervisor.autostart(catalog.managed_manifests())
         if seed_sample:
             await seed_sample_project(runner, configs_store, sample_root)

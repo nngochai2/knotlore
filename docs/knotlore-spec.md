@@ -263,6 +263,9 @@ A node of a shared entity type (§5) is written with no `source_doc`/`content_ha
 ### 6.8 Both link sources are kept
 When a TFVC changeset and an attached diff both link a work item to files, **both** links are written, each with its own `via`. Knowledge MCP tools return the union and show where each link came from; a disagreement between delivered and checked-in scope is information, not noise (ADR-0035).
 
+### 6.8 One shared node label, upgraded before writing
+Every node Knotlore writes carries `_Knotlore` besides its entity type, indexed on `id` and `source_doc`, and every relationship type is indexed on `source_doc` and `orphaned`, so no lookup scans the graph ([ADR-0050](adr/0050-shared-node-label-and-graph-upgrade.md)). It is not an entity type and is never reported as one. Before every run that writes to the graph, unlabelled Knotlore nodes are labelled and missing indexes created; if that fails, the run stops and writes nothing. Reads never upgrade: they use the label only when every node has it. Needs Neo4j 5.23 or later.
+
 ---
 
 ## 7. Parsing-rule configuration

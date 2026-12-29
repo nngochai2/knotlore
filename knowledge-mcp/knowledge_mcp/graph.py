@@ -12,12 +12,19 @@ from typing import Any
 
 from neo4j import READ_ACCESS, Driver, GraphDatabase, ManagedTransaction
 
+from .kg import kg_schema
 from .settings import Settings
 
 Row = dict[str, Any]
 
 # Only these labels are ever spliced into Cypher.
 _CITING_LABELS = frozenset({"ISSUE", "COMMIT"})
+
+
+def _labels(variable: str) -> str:
+    """A node's labels without the shared one, which is not a type. Pass
+    `hidden` to the query."""
+    return f"[l IN labels({variable}) WHERE l <> $hidden]"
 
 
 class GraphReader:
@@ -40,6 +47,15 @@ class GraphReader:
         with self._driver.session(database=self._database, default_access_mode=READ_ACCESS) as session:
             return session.execute_read(work)
 
+    def _node_pattern(self) -> str:
+        """The label to match nodes by (ADR-0050), or none for a graph that
+        ingestion hasn't (wholly) upgraded, or that holds other data too. Two
+        counts Neo4j keeps, so no scan."""
+        label = kg_schema().NODE_LABEL
+        every = self._read("MATCH (n) RETURN count(n) AS c")[0]["c"]
+        labelled = self._read(f"MATCH (n:{label}) RETURN count(n) AS c")[0]["c"]
+        return f":{label}" if every == labelled else ""
+
     def ping(self) -> None:
         """Raises if Neo4j can't be reached."""
         self._driver.verify_connectivity()
@@ -48,12 +64,12 @@ class GraphReader:
 
     def find(self, query: str, types: list[str] | None, limit: int) -> list[Row]:
         return self._read(
-            "MATCH (n) "
+            f"MATCH (n{self._node_pattern()}) "
             "WHERE ($types IS NULL OR any(l IN labels(n) WHERE l IN $types)) "
             "WITH n, toLower(coalesce(n.name, '')) AS name, toLower(coalesce(n.req_id, '')) AS req, "
             "     toLower(coalesce(n.path, '')) AS path, toString(n.work_item_id) AS wid, n.native_id AS nid "
             "WHERE name CONTAINS $q OR req CONTAINS $q OR path CONTAINS $q OR wid = $raw OR nid = $raw "
-            "RETURN labels(n) AS labels, properties(n) AS props, "
+            f"RETURN {_labels('n')} AS labels, properties(n) AS props, "
             "       CASE WHEN name = $q OR req = $q OR path = $q OR wid = $raw OR nid = $raw "
             "            THEN 0 ELSE 1 END AS rank "
             "ORDER BY rank, name, n.id LIMIT $limit",
@@ -61,22 +77,30 @@ class GraphReader:
             raw=query,
             types=types,
             limit=limit,
+            hidden=kg_schema().NODE_LABEL,
         )
 
     def node(self, node_id: str) -> Row | None:
-        rows = self._read("MATCH (n {id: $id}) RETURN labels(n) AS labels, properties(n) AS props", id=node_id)
+        rows = self._read(
+            f"MATCH (n{self._node_pattern()} {{id: $id}}) "
+            f"RETURN {_labels('n')} AS labels, properties(n) AS props",
+            id=node_id,
+            hidden=kg_schema().NODE_LABEL,
+        )
         return rows[0] if rows else None
 
     def edges(self, node_id: str) -> list[Row]:
+        node = self._node_pattern()
         return self._read(
-            "MATCH (n {id: $id})-[r]->(o) "
+            f"MATCH (n{node} {{id: $id}})-[r]->(o) "
             "RETURN 'out' AS direction, type(r) AS type, properties(r) AS props, "
-            "       labels(o) AS other_labels, properties(o) AS other "
+            f"       {_labels('o')} AS other_labels, properties(o) AS other "
             "UNION ALL "
-            "MATCH (n {id: $id})<-[r]-(o) "
+            f"MATCH (n{node} {{id: $id}})<-[r]-(o) "
             "RETURN 'in' AS direction, type(r) AS type, properties(r) AS props, "
-            "       labels(o) AS other_labels, properties(o) AS other",
+            f"       {_labels('o')} AS other_labels, properties(o) AS other",
             id=node_id,
+            hidden=kg_schema().NODE_LABEL,
         )
 
     # ── requirements ────────────────────────────────────────────────────
@@ -183,9 +207,10 @@ class GraphReader:
 
     def changers_of(self, file_id: str) -> list[Row]:
         return self._read(
-            "MATCH (x)-[r:CHANGES]->(f:SOURCE_FILE {id: $id}) "
-            "RETURN labels(x) AS labels, properties(x) AS props, r.via AS via, r.change AS change",
+            f"MATCH (x)-[r:CHANGES]->(f:SOURCE_FILE{self._node_pattern()} {{id: $id}}) "
+            f"RETURN {_labels('x')} AS labels, properties(x) AS props, r.via AS via, r.change AS change",
             id=file_id,
+            hidden=kg_schema().NODE_LABEL,
         )
 
     # ── documents ───────────────────────────────────────────────────────
@@ -206,7 +231,11 @@ class GraphReader:
     # ── overview ────────────────────────────────────────────────────────
 
     def label_counts(self) -> list[Row]:
-        return self._read("MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS count ORDER BY label")
+        return self._read(
+            "MATCH (n) UNWIND labels(n) AS label WITH label WHERE label <> $hidden "
+            "RETURN label, count(*) AS count ORDER BY label",
+            hidden=kg_schema().NODE_LABEL,
+        )
 
     def schema_versions(self) -> list[str]:
         rows = self._read(

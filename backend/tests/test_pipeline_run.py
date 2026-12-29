@@ -4,6 +4,7 @@ import pytest
 from app.jobs.store import HashStore, connect
 from app.pipeline.core import Pipeline
 from app.pipeline.fingerprint import config_fingerprint
+from app.pipeline.sinks.base import GraphUpgradeError
 from app.pipeline.sources.base import EmptySourceError
 from app.pipeline.types import (
     DeleteReport,
@@ -957,3 +958,18 @@ def test_run_keeps_the_run_warnings_of_a_cancelled_run(store: HashStore):
 
 def test_run_has_no_run_warnings_for_an_adapter_that_reports_none(store: HashStore):
     assert _run_source(ScriptedSource([_doc("a")]), store).warnings == []
+
+
+def test_a_sink_that_cannot_prepare_ends_the_run_before_any_write() -> None:
+    """ADR-0050: a graph that couldn't be upgraded mustn't be written to."""
+
+    class Unprepared(RecordingSink):
+        def prepare(self) -> None:
+            raise GraphUpgradeError("Couldn't upgrade the graph")
+
+    sink = Unprepared()
+
+    with pytest.raises(GraphUpgradeError):
+        Pipeline().run(ScriptedSource([_doc("a")]), "/vault", [sink], None, lambda doc_id, fraction: None)
+
+    assert sink.writes == [] and sink.deletes == []
