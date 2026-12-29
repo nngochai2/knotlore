@@ -7,10 +7,14 @@ from dataclasses import dataclass
 
 from app.db.neo4j_client import graph_address
 from app.jobs.store import RecordedDocument, SourceKeyStore, SplitPlan
-from app.pipeline.registry import FOLDER_SOURCES
 from app.pipeline.sinks.neo4j import Neo4jSink, OwnedNode
 from app.pipeline.source_keys import free_source_key
-from app.pipeline.sources.ids import canonical_path, document_id, entry_id
+from app.pipeline.sources.ids import (
+    SOURCES_FROM_BEFORE_KEYS,
+    canonical_path,
+    document_id,
+    entry_id,
+)
 
 
 class SplitError(Exception):
@@ -58,7 +62,7 @@ def _wrong_graph() -> SplitError:
 
 
 def _folder_documents(keys: SourceKeyStore) -> list[RecordedDocument]:
-    return [d for d in keys.recorded_documents() if d.source_type in FOLDER_SOURCES]
+    return [d for d in keys.recorded_documents() if d.source_type in SOURCES_FROM_BEFORE_KEYS]
 
 
 def _folders_by_document(documents: list[RecordedDocument]) -> dict[str, set[_Folder]]:
@@ -71,7 +75,7 @@ def _folders_by_document(documents: list[RecordedDocument]) -> dict[str, set[_Fo
 def _check_records(keys: SourceKeyStore) -> None:
     """Which documents are shared is read from the records, so they must be
     whole."""
-    incomplete = keys.incomplete_instances(FOLDER_SOURCES)
+    incomplete = keys.incomplete_instances(SOURCES_FROM_BEFORE_KEYS)
     if incomplete:
         listed = "".join(f"\n  {name}: {why}" for name, why in incomplete)
         raise SplitError(

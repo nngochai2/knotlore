@@ -6,9 +6,14 @@ import hashlib
 import os
 
 
+# The folder sources that ran before there were source keys, so two of their
+# Instances can share ids: the only ones `split-ids` looks at.
+SOURCES_FROM_BEFORE_KEYS: frozenset[str] = frozenset({"obsidian", "docx"})
+
 # The sources whose `source_path` is a folder, so two spellings of it are one
-# path. Symlinks aren't resolved.
-FOLDER_SOURCES: frozenset[str] = frozenset({"obsidian", "docx"})
+# path. Symlinks aren't resolved. One added now has keys from its first run, so
+# it belongs here only.
+FOLDER_SOURCES: frozenset[str] = SOURCES_FROM_BEFORE_KEYS
 
 
 def _short_sha1(data: bytes) -> str:

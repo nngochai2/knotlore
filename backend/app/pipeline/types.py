@@ -49,6 +49,9 @@ class SourceDoc:
     # adapter now computes another one. What that release left in the graph is
     # recognised by it (`source_keys`).
     former_hash: str = ""
+    # What a folder source hashes with its key for `doc_id`, where `label`
+    # isn't that: a commit's label is for a person, its id comes from the SHA.
+    id_name: str = ""
 
 
 @dataclass(frozen=True)
