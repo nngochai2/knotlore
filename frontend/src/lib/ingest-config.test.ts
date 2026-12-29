@@ -117,7 +117,7 @@ describe("folderPreviewSummary", () => {
         properties: {},
       })),
       relationships: [],
-      folder: { documents: ["a.md", "b.md"], document: "a.md", entity_counts: { TAG: 2, TASK: 9 } },
+      folder: { documents: ["a.md", "b.md"], document: "a.md", entity_counts: { TAG: 2, TASK: 9 }, documents_to_check: [] },
     });
     expect(summary.documentCount).toBe(2);
     expect(summary.counts).toEqual([

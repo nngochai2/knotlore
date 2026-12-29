@@ -562,6 +562,36 @@
         "title": "DockerOut",
         "type": "object"
       },
+      "DocumentToCheckOut": {
+        "description": "A document of a previewed folder with something to look at.",
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "unread_tables": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadTableOut"
+            },
+            "title": "Unread Tables",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "warnings",
+          "unread_tables"
+        ],
+        "title": "DocumentToCheckOut",
+        "type": "object"
+      },
       "EntityOut": {
         "properties": {
           "id": {
@@ -642,6 +672,22 @@
             },
             "title": "Relationships",
             "type": "array"
+          },
+          "unread_tables": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnreadTableOut"
+            },
+            "title": "Unread Tables",
+            "type": "array"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -649,6 +695,8 @@
           "content_hash",
           "entities",
           "relationships",
+          "warnings",
+          "unread_tables",
           "folder"
         ],
         "title": "ExtractionResultOut",
@@ -691,6 +739,14 @@
             "title": "Documents",
             "type": "array"
           },
+          "documents_to_check": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DocumentToCheckOut"
+            },
+            "title": "Documents To Check",
+            "type": "array"
+          },
           "entity_counts": {
             "additionalProperties": {
               "type": "integer"
@@ -702,7 +758,8 @@
         "required": [
           "documents",
           "document",
-          "entity_counts"
+          "entity_counts",
+          "documents_to_check"
         ],
         "title": "FolderSummaryOut",
         "type": "object"
@@ -1946,6 +2003,43 @@
           "value"
         ],
         "title": "SuggestionOut",
+        "type": "object"
+      },
+      "UnreadTableOut": {
+        "description": "A table nothing read that has a column of what look like IDs (ADR-0049).",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "id_count": {
+            "title": "Id Count",
+            "type": "integer"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "heading",
+          "column",
+          "ids",
+          "id_count"
+        ],
+        "title": "UnreadTableOut",
         "type": "object"
       },
       "UpdateConfigRequest": {
