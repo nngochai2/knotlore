@@ -14,12 +14,14 @@ import pytest
 
 from app.pipeline.rules.schema import RULE_FILE_SCHEMA
 from app.pipeline.sources.azure_devops.config import AZURE_DEVOPS_CONFIG_SCHEMA
+from app.pipeline.sources.git.config import GIT_CONFIG_SCHEMA
 from app.pipeline.sources.obsidian_schema import OBSIDIAN_CONFIG_SCHEMA
 
 SCHEMAS = {
     "docx": RULE_FILE_SCHEMA,
     "obsidian": OBSIDIAN_CONFIG_SCHEMA,
     "azure_devops": AZURE_DEVOPS_CONFIG_SCHEMA,
+    "git": GIT_CONFIG_SCHEMA,
 }
 
 # In the order the guided questions ask them.
@@ -27,6 +29,7 @@ ESSENTIAL = {
     "docx": ["name", "id_pattern", "node_label", "title_from"],
     "obsidian": ["name", "include_folders", "main_folder", "tags_folder", "subfolder_type_map"],
     "azure_devops": ["name", "area_paths", "requirement_id.pattern", "code_roots", "auth"],
+    "git": ["name", "code_roots", "issue_keys", "requirement_id.pattern"],
 }
 
 

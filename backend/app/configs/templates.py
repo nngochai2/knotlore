@@ -63,10 +63,18 @@ _AZURE_DEVOPS: dict[str, Any] = {
     "code_roots": [{"name": "main", "prefixes": ["$/Project/Main/"]}],
 }
 
+_GIT: dict[str, Any] = {
+    "name": "Default Git rules",
+    "code_roots": [{"name": "main", "prefixes": [""]}],
+    "issue_keys": [{"pattern": r"\bAB#\d+\b"}, {"pattern": r"\bPROJ-\d+\b"}],
+    "requirement_id": {"pattern": r"\bREQ[-\s]?(\d+)\b", "flags": "IGNORECASE", "format": "REQ{:02d}"},
+}
+
 CONFIG_TEMPLATES: dict[str, dict[str, Any]] = {
     "docx": _DOCX,
     "obsidian": _OBSIDIAN,
     "azure_devops": _AZURE_DEVOPS,
+    "git": _GIT,
 }
 
 
@@ -84,7 +92,8 @@ def rule_count(source_type: str, data: dict[str, Any]) -> int:
     """How many rules a config has, as a config card shows it: a docx rule
     file's layouts, category signals and named extractions; an Obsidian config's
     folder types, type signals, relationship keywords and frontmatter type
-    values; an Azure DevOps config's requirement ID pattern and code roots."""
+    values; an Azure DevOps config's requirement ID pattern and code roots; a Git
+    config's issue key patterns too."""
     if source_type == "docx":
         return (
             _length(data.get("layouts"))
@@ -102,4 +111,10 @@ def rule_count(source_type: str, data: dict[str, Any]) -> int:
         )
     if source_type == "azure_devops":
         return (1 if data.get("requirement_id") else 0) + _length(data.get("code_roots"))
+    if source_type == "git":
+        return (
+            _length(data.get("issue_keys"))
+            + (1 if data.get("requirement_id") else 0)
+            + _length(data.get("code_roots"))
+        )
     return 0

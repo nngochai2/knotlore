@@ -48,7 +48,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     ingest = subparsers.add_parser("ingest", help="Run the pipeline once against a source")
     ingest.add_argument("--source", required=True, choices=sorted(SOURCES))
-    ingest.add_argument("--path", required=True, help="Path to the vault/document folder")
+    ingest.add_argument("--path", required=True, help="Path to the vault or document folder, or the Git repository")
     ingest.add_argument("--sink", required=True, nargs="+", choices=sorted(SINKS))
     ingest.add_argument("--config", required=True, help="Path to the source's YAML config")
     ingest.add_argument(

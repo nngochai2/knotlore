@@ -1434,5 +1434,243 @@
         }
       ]
     }
+  },
+  "git": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Git history source config",
+      "type": "object",
+      "required": [
+        "name",
+        "code_roots"
+      ],
+      "additionalProperties": false,
+      "x-order": [
+        "name",
+        "code_roots",
+        "issue_keys",
+        "requirement_id.pattern",
+        "branch_names",
+        "since",
+        "ref",
+        "max_commits",
+        "max_files_per_commit",
+        "requirement_id.format",
+        "requirement_id.flags"
+      ],
+      "x-summary": [
+        "These rules are called {name}.",
+        "Knotlore will link commits to code under {code_roots}.",
+        "It will read issue keys that look like {issue_keys}.",
+        "It will find requirement IDs that look like {requirement_id.pattern}, and write them as {requirement_id.format}.",
+        "It will read commits since {since}."
+      ],
+      "properties": {
+        "name": {
+          "title": "Config name",
+          "description": "What this set of rules is called in Knotlore.",
+          "type": "string",
+          "minLength": 1,
+          "x-essential": true,
+          "x-question": "What should this config be called?",
+          "x-example": "Billing repository rules"
+        },
+        "code_roots": {
+          "title": "Your code folders",
+          "description": "Folders in the repository that hold your code, so commits link to the files they changed.",
+          "type": "array",
+          "minItems": 1,
+          "x-essential": true,
+          "x-question": "Where does your code live in the repository?",
+          "x-example": "src",
+          "x-line": "{name}: {prefixes}",
+          "x-default-text": "no code folders yet",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "title": "Short name",
+                "description": "What this code folder is called in the graph. Use the same name as your Azure DevOps source to share its files.",
+                "type": "string",
+                "minLength": 1
+              },
+              "prefixes": {
+                "title": "Folders",
+                "description": "Folders in the repository that hold this code. Empty is all of it.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  ""
+                ]
+              }
+            }
+          }
+        },
+        "issue_keys": {
+          "title": "Issue keys",
+          "description": "How issue keys look in commit messages and branch names.",
+          "type": "array",
+          "x-essential": true,
+          "x-question": "How do issue keys look in your commit messages?",
+          "x-example": "ABC-123, AB#456",
+          "x-line": "{pattern}",
+          "x-default-text": "nothing, so no issue keys are read",
+          "items": {
+            "type": "object",
+            "required": [
+              "pattern"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "pattern": {
+                "title": "Pattern",
+                "description": "A regular expression that matches one issue key.",
+                "type": "string",
+                "minLength": 1,
+                "x-kind": "pattern"
+              },
+              "flags": {
+                "title": "Upper and lower case",
+                "description": "Ignoring case matches abc-1 as well as ABC-1.",
+                "type": "string",
+                "x-suggestions": [
+                  "IGNORECASE"
+                ],
+                "x-value-text": {
+                  "IGNORECASE": "ignore upper and lower case"
+                },
+                "x-essential": false,
+                "x-default-text": "Case matters"
+              },
+              "format": {
+                "title": "How the key is written in the graph",
+                "description": "Such as AB#{}, which writes a match of #123 as AB#123.",
+                "type": "string",
+                "x-essential": false,
+                "x-default-text": "as found"
+              }
+            }
+          }
+        },
+        "requirement_id": {
+          "title": "Requirement IDs",
+          "description": "How requirement IDs are found in commit messages and branch names.",
+          "type": "object",
+          "required": [
+            "pattern"
+          ],
+          "additionalProperties": false,
+          "x-group": true,
+          "properties": {
+            "pattern": {
+              "title": "How requirement IDs look",
+              "description": "Knotlore finds these IDs and records them on the commit.",
+              "type": "string",
+              "minLength": 1,
+              "x-kind": "pattern",
+              "x-essential": true,
+              "x-question": "How do requirement IDs look in your commit messages?",
+              "x-example": "BR01, BR-12, br 7"
+            },
+            "format": {
+              "title": "How IDs are written in the graph",
+              "description": "Turns every match into one spelling, so br 1 and BR-01 become one requirement.",
+              "type": "string",
+              "x-essential": false,
+              "x-example": "BR{:02d} writes 1 as BR01",
+              "x-default-text": "found"
+            },
+            "flags": {
+              "title": "Upper and lower case",
+              "description": "Ignoring case matches abc-1 as well as ABC-1.",
+              "type": "string",
+              "x-suggestions": [
+                "IGNORECASE"
+              ],
+              "x-value-text": {
+                "IGNORECASE": "ignore upper and lower case"
+              },
+              "x-essential": false,
+              "x-default-text": "Case matters"
+            }
+          }
+        },
+        "branch_names": {
+          "title": "Read branch names",
+          "description": "Keys in the branch name of a merge commit count for the commits it brought in.",
+          "type": "boolean",
+          "default": true,
+          "x-essential": false,
+          "x-default-text": "On"
+        },
+        "since": {
+          "title": "Read commits since",
+          "description": "A date as 2025-01-31. Commits made before it are left out.",
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "x-essential": false,
+          "x-example": "2025-01-01",
+          "x-default-text": "the first commit"
+        },
+        "ref": {
+          "title": "Branch or tag to read",
+          "description": "Such as origin/main, to keep it while you work on another branch.",
+          "type": "string",
+          "minLength": 1,
+          "default": "HEAD",
+          "x-essential": false,
+          "x-default-text": "the checked-out branch"
+        },
+        "max_commits": {
+          "title": "Most commits to read",
+          "description": "The newest ones are kept.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 10000,
+          "x-essential": false,
+          "x-default-text": "10000"
+        },
+        "max_files_per_commit": {
+          "title": "Most files one commit links",
+          "description": "A commit that changes more, such as a reformat, links no files.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 200,
+          "x-essential": false,
+          "x-default-text": "200"
+        }
+      }
+    },
+    "template": {
+      "name": "Default Git rules",
+      "code_roots": [
+        {
+          "name": "main",
+          "prefixes": [
+            ""
+          ]
+        }
+      ],
+      "issue_keys": [
+        {
+          "pattern": "\\bAB#\\d+\\b"
+        },
+        {
+          "pattern": "\\bPROJ-\\d+\\b"
+        }
+      ],
+      "requirement_id": {
+        "pattern": "\\bREQ[-\\s]?(\\d+)\\b",
+        "flags": "IGNORECASE",
+        "format": "REQ{:02d}"
+      }
+    }
   }
 }
