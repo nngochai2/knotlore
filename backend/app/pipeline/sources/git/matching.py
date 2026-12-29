@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import asdict, dataclass
 from types import TracebackType
 from typing import IO, Any
@@ -24,6 +25,8 @@ from app.pipeline.sources.git.config import PatternRule
 
 # Seconds for one commit's message or one branch name.
 TIME_LIMIT = 5.0
+# Seconds for all of a run's, for patterns that are slow on every one.
+TOTAL_LIMIT = 300.0
 _START_LIMIT = 60.0
 
 _SQUASH_SUFFIX = re.compile(r" \(#\d+\)$")
@@ -87,9 +90,11 @@ def serve() -> None:
 
 
 def _collect(output: IO[str], answers: queue.Queue[str]) -> None:
-    # A thread, because Windows can't wait on a pipe with a time limit.
-    for line in output:
-        answers.put(line)
+    # A thread, because Windows can't wait on a pipe with a time limit. It
+    # closes the pipe, which ends when the process does.
+    with output:
+        for line in output:
+            answers.put(line)
     answers.put("")
 
 
@@ -105,6 +110,7 @@ class Matcher:
         self._requirement_id = requirement_id
         self._process: subprocess.Popen[str] | None = None
         self._answers: queue.Queue[str] = queue.Queue()
+        self._spent = 0.0
 
     def __enter__(self) -> Matcher:
         return self
@@ -161,8 +167,12 @@ class Matcher:
             return References()
         if self._process is None:
             self._start()
+        started = time.monotonic()
         self._send(text)
         answer = self._receive(TIME_LIMIT, "to search it")
+        self._spent += time.monotonic() - started
+        if self._spent > TOTAL_LIMIT:
+            raise PatternError(f"took more than {TOTAL_LIMIT:g} s in all")
         if "error" in answer:
             raise PatternError(f"failed: {answer['error']}")
         return References(tuple(answer["issue_keys"]), tuple(answer["requirement_ids"]))
@@ -174,10 +184,9 @@ class Matcher:
             return
         process.kill()
         process.wait()
-        for pipe in (process.stdin, process.stdout):
-            if pipe is not None:
-                try:
-                    pipe.close()
-                except OSError:
-                    pass
+        if process.stdin is not None:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
         self._answers = queue.Queue()

@@ -9,6 +9,7 @@ import os
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ from app.pipeline.sources.git.adapter import GitSourceAdapter
 from app.pipeline.sources.git.branches import merged_branch
 from app.pipeline.sources.git.config import GitConfig, git_config_from_dict
 from app.pipeline.sources.git.matching import find_references, without_pull_request_numbers
+from app.pipeline.sources.git.text import clean_message
 from app.pipeline.types import Entity, ExtractionResult, JobResult
 from fixtures.git_repo import GitRepo, billing_repository, shallow_clone
 from test_ado_pipeline import OwnershipGraph
@@ -760,3 +762,21 @@ def test_the_repository_is_not_written_to(tmp_path: Path) -> None:
     _read(repo.folder)
 
     assert files() == before
+
+
+def test_patterns_slow_on_every_commit_stop_the_run_too(
+    billing: tuple[Path, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(matching, "TOTAL_LIMIT", 0.0)
+
+    with pytest.raises(SourceUnavailableError, match="in all, on commit [0-9a-f]{12}"):
+        _read(billing[0])
+
+
+@pytest.mark.parametrize("hostile", ["<" + "@" * 20_000, "<" * 20_000, "a@" + "a." * 10_000 + "1", "a" * 20_000])
+def test_a_crafted_message_does_not_stall_the_address_search(hostile: str) -> None:
+    started = time.perf_counter()
+
+    clean_message(hostile, 10_000)
+
+    assert time.perf_counter() - started < 1.0

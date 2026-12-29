@@ -155,9 +155,8 @@ class Repository:
         return self._run(command, *arguments, stdin=stdin)[1]
 
     def _check_version(self) -> None:
-        completed = self._execute(["--version"], b"")
-        found = re.search(rb"version (\d+)\.(\d+)", completed.stdout)
-        if completed.returncode != 0 or found is None:
+        found = re.search(rb"version (\d+)\.(\d+)", self._output("--version"))
+        if found is None:
             raise unavailable("Couldn't tell which version of `git` is installed.")
         version = int(found[1]), int(found[2])
         if version < MINIMUM_VERSION:
