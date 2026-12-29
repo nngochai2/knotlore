@@ -130,3 +130,30 @@ describe("canSuggest", () => {
     expect(canSuggest("azure_devops")).toBe(false);
   });
 });
+
+describe("ticking a layout in a draft without layouts", () => {
+  const layout = (id: string): Suggestion => ({
+    id: `layout:${id}`,
+    label: "Table layout",
+    evidence: "",
+    applied: false,
+    path: ["layouts"],
+    value: { id, name: id, kind: "table", id_headers: ["ID"], text_headers: ["Description"] },
+  });
+
+  it("makes the list, removes it with the last one, and makes it again", () => {
+    const data = { name: "Rules" };
+    const added = addSuggestion(data, layout("ly-1"));
+    expect(added).toEqual({ name: "Rules", layouts: [layout("ly-1").value] });
+    expect(hasSuggestion(added, layout("ly-1"))).toBe(true);
+
+    const removed = removeSuggestion(added, layout("ly-1"));
+    expect(removed).toStrictEqual(data);
+    expect(addSuggestion(removed, layout("ly-1"))).toEqual(added);
+  });
+
+  it("keeps the list while another layout is in it", () => {
+    const both = addSuggestion(addSuggestion({}, layout("ly-1")), layout("ly-2"));
+    expect(removeSuggestion(both, layout("ly-1"))).toEqual({ layouts: [layout("ly-2").value] });
+  });
+});

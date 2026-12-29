@@ -50,7 +50,7 @@ class SuggestionOut(ResponseModel):
 
 class FindingOut(ResponseModel):
     subject: str
-    # no_matching_type | not_included | not_found | unsupported | left_as_status
+    # no_matching_type | not_included | not_found | unsupported | kept_as_written | left_as_status
     reason: str
     evidence: str
 

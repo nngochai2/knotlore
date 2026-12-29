@@ -306,8 +306,16 @@ def _suggested(folder: Path) -> dict[str, str]:
     return {s.id: s.evidence for s in result.proposal.suggestions}
 
 
+def _layouts(folder: Path) -> list[dict[str, object]]:
+    return suggest_config("docx", str(folder)).proposal.draft.get("layouts", [])
+
+
+AMOUNT = "The system shall store the amount."
+DATE = "The system shall store the date."
+
+
 def test_suggesting_ignores_the_blank_rows_of_a_template(tmp_path):
-    rows = [["ID", "Text"], ["BR01", "Store the amount."], ["BR02", "Store the date."]]
+    rows = [["ID", "Text"], ["BR01", AMOUNT], ["BR02", DATE]]
     _write(tmp_path / "spec.docx", rows + [["", ""]] * 4)
 
     assert "id_pattern" in _suggested(tmp_path)
@@ -318,30 +326,31 @@ def test_suggesting_does_not_take_the_next_column_for_an_empty_text(tmp_path):
 
     suggested = _suggested(tmp_path)
 
-    assert "id_pattern" in suggested
+    assert not any(key.startswith("layout:") for key in suggested)
     assert "title_from" not in suggested
 
 
 def test_an_id_column_under_an_empty_header_is_named_by_its_number(tmp_path):
-    _write(tmp_path / "spec.docx", [["Text", ""], ["Store the amount.", "BR01"], ["Store it.", "BR02"]])
+    _write(tmp_path / "spec.docx", [["Text", ""], [AMOUNT, "BR01"], [DATE, "BR02"]])
 
-    result = suggest_config("docx", str(tmp_path))
+    [layout] = _layouts(tmp_path)
 
-    assert "column 2" in [f.subject for f in result.proposal.unmapped]
+    assert (layout["id_column"], layout["text_headers"]) == (2, ["Text"])
 
 
 def test_suggesting_ignores_the_same_empty_columns_as_a_run(tmp_path):
-    _write(tmp_path / "spec.docx", [["", "ID", "Text"], ["", "BR01", "Store it."], ["", "BR02", "Show it."]])
+    _write(tmp_path / "spec.docx", [["", "ID", "Text"], ["", "BR01", AMOUNT], ["", "BR02", DATE]])
 
     assert "id_pattern" in _suggested(tmp_path)
 
 
-def test_suggesting_numbers_a_column_as_the_document_does(tmp_path):
+def test_suggesting_numbers_a_column_as_a_run_does(tmp_path):
     _write(
         tmp_path / "spec.docx",
-        [["", "Text", ""], ["", "Store it.", "BR01"], ["", "Show it.", "BR02"]],
+        [["", "Text", ""], ["", AMOUNT, "BR01"], ["", DATE, "BR02"]],
     )
 
-    result = suggest_config("docx", str(tmp_path))
+    [layout] = _layouts(tmp_path)
 
-    assert "column 3" in [f.subject for f in result.proposal.unmapped]
+    # The empty leading column is left out of the count, as a run leaves it out.
+    assert layout["id_column"] == 2

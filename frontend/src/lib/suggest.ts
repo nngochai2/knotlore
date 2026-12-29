@@ -114,22 +114,26 @@ export function hasSuggestion(data: ConfigData, suggestion: Suggestion): boolean
   return sameValue(current, suggestion.value);
 }
 
+/** Lists a draft may not have yet, and may not hold empty. */
+const OPTIONAL_LISTS = new Set(["layouts"]);
+
 /** Ticking a suggestion: its value goes at its path; a list there gains it. */
 export function addSuggestion(data: ConfigData, suggestion: Suggestion): ConfigData {
   if (hasSuggestion(data, suggestion)) return data;
-  return withValue(data, suggestion.path, (current) =>
-    Array.isArray(current) && !Array.isArray(suggestion.value) ? [...current, suggestion.value] : suggestion.value,
-  );
+  return withValue(data, suggestion.path, (current) => {
+    const list = current === undefined && OPTIONAL_LISTS.has(suggestion.path.join(".")) ? [] : current;
+    return Array.isArray(list) && !Array.isArray(suggestion.value) ? [...list, suggestion.value] : suggestion.value;
+  });
 }
 
 /** Unticking it again: the value comes out (a map key goes, a list loses it). */
 export function removeSuggestion(data: ConfigData, suggestion: Suggestion): ConfigData {
   if (!hasSuggestion(data, suggestion)) return data;
-  return withValue(data, suggestion.path, (current) =>
-    Array.isArray(current) && !Array.isArray(suggestion.value)
-      ? current.filter((item) => !sameItem(item, suggestion.value))
-      : undefined,
-  );
+  return withValue(data, suggestion.path, (current) => {
+    if (!Array.isArray(current) || Array.isArray(suggestion.value)) return undefined;
+    const left = current.filter((item) => !sameItem(item, suggestion.value));
+    return left.length === 0 && OPTIONAL_LISTS.has(suggestion.path.join(".")) ? undefined : left;
+  });
 }
 
 export const FINDING_GROUPS: { reason: string; title: string }[] = [
@@ -137,6 +141,7 @@ export const FINDING_GROUPS: { reason: string; title: string }[] = [
   { reason: "not_included", title: "Not included" },
   { reason: "not_found", title: "Not found, default kept" },
   { reason: "unsupported", title: "Can't be read this way" },
+  { reason: "kept_as_written", title: "IDs kept as written" },
   { reason: "left_as_status", title: "Left as status" },
 ];
 
