@@ -36,12 +36,14 @@ from app.pipeline.rules.schema import CardLayout, TableLayout
 from app.pipeline.types import UnreadTable
 
 # What looks like an ID, whatever the patterns say: letters, then a number.
-# `BR01`, `REQ 12`, `FR-APP-1`, `FR-4.3`, `SRS-AGT-0004`.
-# The ASCII one last: in a class it then stands for itself.
+# `BR01`, `FR-APP-1`, `FR-4.3`, `SRS-AGT-0004`. A space alone joins them only
+# after capitals (`REQ 12`), so that `Firefox 140` isn't one.
+# The ASCII hyphen last: in a class it then stands for itself.
 _HYPHENS = "\u2010\u2011-"
 _ID_SHAPED = re.compile(
-    rf"[A-Za-z]{{1,10}}(?:[_{_HYPHENS}][A-Za-z][A-Za-z0-9]{{0,9}}){{0,3}}"
-    rf"(?:\s?[_{_HYPHENS}]\s?|[\s.])?\d{{1,6}}(?:[._{_HYPHENS}]\d{{1,6}}){{0,4}}[a-z]?"
+    rf"(?:[A-Z]{{1,10}}\s|"
+    rf"[A-Za-z]{{1,10}}(?:[_{_HYPHENS}][A-Za-z][A-Za-z0-9]{{0,9}}){{0,3}}(?:\s?[_{_HYPHENS}]\s?|\.)?)"
+    rf"\d{{1,6}}(?:[._{_HYPHENS}]\d{{1,6}}){{0,4}}[a-z]?"
 )
 
 # How many IDs, and tables, a message names before counting the rest.

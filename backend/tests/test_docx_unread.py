@@ -417,3 +417,13 @@ def test_a_table_cell_is_read_as_before(tmp_path):
     result = _read(tmp_path, _tables([["FR-1.2", "Login."]]), _plain(id_pattern=r"^FR-\d+"))
 
     assert _ids(result) == ["FR-1"]
+
+
+@pytest.mark.parametrize(
+    ("cell", "looks_like_one"),
+    [("REQ 12", True), ("SEC-1", True), ("Req-1", True), ("Firefox 140", False), ("Sprint 3", False)],
+)
+def test_a_word_and_a_number_is_not_an_id(tmp_path, cell, looks_like_one):
+    result = _read(tmp_path, _tables([[cell, "x"]]), _plain(TABLE))
+
+    assert bool(result.unread_tables) is looks_like_one
