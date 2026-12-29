@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import stat
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -618,6 +621,25 @@ def test_a_pattern_too_slow_to_finish_names_the_commit(
         _read(repo.folder, issue_keys=[{"pattern": r"(a+)+$" if where == "message" else r"(a+)+\Z"}])
 
     assert bad[:12] in str(raised.value) and "Nothing was removed." in str(raised.value)
+
+
+def test_a_script_without_a_main_guard_can_read_a_repository(
+    billing: tuple[Path, dict[str, str]], tmp_path: Path
+) -> None:
+    script = tmp_path / "read.py"
+    script.write_text(
+        "from app.pipeline.sources.git.adapter import GitSourceAdapter\n"
+        "from app.pipeline.sources.git.config import git_config_from_dict\n"
+        f"print(len(GitSourceAdapter(git_config_from_dict({CONFIG!r})).discover({str(billing[0])!r})))\n",
+        encoding="utf-8",
+    )
+    path = os.pathsep.join(os.path.abspath(entry) for entry in sys.path)
+
+    done = subprocess.run(
+        [sys.executable, str(script)], env={**os.environ, "PYTHONPATH": path}, capture_output=True, text=True
+    )
+
+    assert done.stdout == "8\n", done.stderr
 
 
 # --- the repository is untrusted ---------------------------------------------

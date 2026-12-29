@@ -2,17 +2,22 @@
 
 The patterns are the user's, and Python can't interrupt a regular expression
 that backtracks for ever, nor run anything else meanwhile. So the matching runs
-in a process of its own, which is stopped if one text takes too long, and the
-run says which commit it was on."""
+in a Python process of its own, which is stopped if one text takes too long, and
+the run says which commit it was on. Lines of JSON go each way. It isn't
+`multiprocessing`, whose child runs the caller's main script again."""
 
 from __future__ import annotations
 
-import multiprocessing
+import json
+import os
+import queue
 import re
-from dataclasses import dataclass
-from multiprocessing.connection import Connection
+import subprocess
+import sys
+import threading
+from dataclasses import asdict, dataclass
 from types import TracebackType
-from typing import Any
+from typing import IO, Any
 
 from app.pipeline.rules.engine import format_requirement_id
 from app.pipeline.sources.git.config import PatternRule
@@ -59,18 +64,33 @@ def find_references(
     return References(tuple(sorted(keys)), tuple(sorted(requirements)))
 
 
-def _serve(
-    connection: Connection, issue_keys: tuple[PatternRule, ...], requirement_id: PatternRule | None
-) -> None:
-    connection.send(None)
-    while True:
-        text = connection.recv()
-        if text is None:
-            return
+_BOOTSTRAP = (
+    "import json, sys; sys.path[:] = json.loads(sys.argv[1]); "
+    "from app.pipeline.sources.git.matching import serve; serve()"
+)
+
+
+def serve() -> None:
+    """The matching process: the rules on the first line, then a text a line."""
+    rules = json.loads(sys.stdin.readline())
+    issue_keys = tuple(PatternRule(**rule) for rule in rules["issue_keys"])
+    requirement = rules["requirement_id"]
+    requirement_id = None if requirement is None else PatternRule(**requirement)
+    print("{}", flush=True)
+    for line in sys.stdin:
         try:
-            connection.send(find_references(text, issue_keys, requirement_id))
+            found = find_references(json.loads(line), issue_keys, requirement_id)
+            answer: dict[str, Any] = asdict(found)
         except Exception as exc:
-            connection.send(f"{type(exc).__name__}: {exc}")
+            answer = {"error": f"{type(exc).__name__}: {exc}"}
+        print(json.dumps(answer), flush=True)
+
+
+def _collect(output: IO[str], answers: queue.Queue[str]) -> None:
+    # A thread, because Windows can't wait on a pipe with a time limit.
+    for line in output:
+        answers.put(line)
+    answers.put("")
 
 
 class PatternError(Exception):
@@ -81,9 +101,10 @@ class Matcher:
     """`find_references` with a time limit. Use as a context manager."""
 
     def __init__(self, issue_keys: tuple[PatternRule, ...], requirement_id: PatternRule | None) -> None:
-        self._rules = (issue_keys, requirement_id)
-        self._process: Any = None
-        self._connection: Connection | None = None
+        self._issue_keys = issue_keys
+        self._requirement_id = requirement_id
+        self._process: subprocess.Popen[str] | None = None
+        self._answers: queue.Queue[str] = queue.Queue()
 
     def __enter__(self) -> Matcher:
         return self
@@ -93,52 +114,70 @@ class Matcher:
     ) -> None:
         self.close()
 
-    def _start(self) -> Connection:
-        # Spawned, not forked: the server has threads.
-        context = multiprocessing.get_context("spawn")
-        ours, theirs = context.Pipe()
-        self._process = context.Process(target=_serve, args=(theirs, *self._rules), daemon=True)
-        self._process.start()
-        theirs.close()
-        self._connection = ours
+    def _start(self) -> subprocess.Popen[str]:
+        path = json.dumps([os.path.abspath(entry) for entry in sys.path])
+        process = subprocess.Popen(
+            [sys.executable, "-c", _BOOTSTRAP, path],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+        )
+        self._process = process
+        assert process.stdout is not None
+        threading.Thread(target=_collect, args=(process.stdout, self._answers), daemon=True).start()
+        requirement = self._requirement_id
+        self._send(
+            {
+                "issue_keys": [asdict(rule) for rule in self._issue_keys],
+                "requirement_id": None if requirement is None else asdict(requirement),
+            }
+        )
         self._receive(_START_LIMIT, "to start")
-        return ours
+        return process
 
-    def _receive(self, limit: float, doing: str) -> Any:
-        assert self._connection is not None
-        if not self._connection.poll(limit):
-            self.close(kill=True)
-            raise PatternError(f"took more than {limit:g} s {doing}")
+    def _send(self, message: object) -> None:
+        assert self._process is not None and self._process.stdin is not None
         try:
-            return self._connection.recv()
-        except EOFError as exc:
-            self.close(kill=True)
-            raise PatternError(f"stopped unexpectedly {doing}") from exc
+            self._process.stdin.write(json.dumps(message) + "\n")
+            self._process.stdin.flush()
+        except OSError as exc:
+            self.close()
+            raise PatternError("stopped unexpectedly") from exc
 
-    def find(self, text: str) -> References:
-        if self._rules == ((), None):
-            return References()
-        connection = self._connection or self._start()
-        connection.send(text)
-        answer = self._receive(TIME_LIMIT, "to search it")
-        if isinstance(answer, str):
-            raise PatternError(f"failed: {answer}")
-        assert isinstance(answer, References)
+    def _receive(self, limit: float, doing: str) -> dict[str, Any]:
+        try:
+            line = self._answers.get(timeout=limit)
+        except queue.Empty as exc:
+            self.close()
+            raise PatternError(f"took more than {limit:g} s {doing}") from exc
+        if not line:
+            self.close()
+            raise PatternError(f"stopped unexpectedly {doing}")
+        answer: dict[str, Any] = json.loads(line)
         return answer
 
-    def close(self, *, kill: bool = False) -> None:
-        process, connection = self._process, self._connection
-        self._process = self._connection = None
-        if connection is not None:
-            if not kill:
+    def find(self, text: str) -> References:
+        if not self._issue_keys and self._requirement_id is None:
+            return References()
+        if self._process is None:
+            self._start()
+        self._send(text)
+        answer = self._receive(TIME_LIMIT, "to search it")
+        if "error" in answer:
+            raise PatternError(f"failed: {answer['error']}")
+        return References(tuple(answer["issue_keys"]), tuple(answer["requirement_ids"]))
+
+    def close(self) -> None:
+        """Stops the process, which keeps nothing."""
+        process, self._process = self._process, None
+        if process is None:
+            return
+        process.kill()
+        process.wait()
+        for pipe in (process.stdin, process.stdout):
+            if pipe is not None:
                 try:
-                    connection.send(None)
+                    pipe.close()
                 except OSError:
                     pass
-            connection.close()
-        if process is not None:
-            if not kill:
-                process.join(1)
-            if process.is_alive():
-                process.kill()
-                process.join()
+        self._answers = queue.Queue()
