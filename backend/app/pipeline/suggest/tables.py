@@ -25,7 +25,7 @@ MIN_DISTINCT_SHARE = 0.5
 LONGER = 2
 # Prefixes requirements are commonly written with.
 COMMON_PREFIXES = frozenset(
-    ["BR", "BRQ", "F", "FR", "FRQ", "FUNC", "NF", "NFR", "REQ", "RQ", "SR", "SRS", "SYR", "SYS", "SYSRS", "UR"]
+    ["BR", "BRQ", "FR", "FRQ", "FUNC", "NF", "NFR", "REQ", "RQ", "SR", "SRS", "SYR", "SYS", "SYSRS", "UR"]
 )
 OTHER_PREFIXES = frozenset(
     ["AI", "BUG", "CHG", "CR", "DEF", "ERR", "ISS", "ISSUE", "PN", "RISK", "RSK", "TC", "TEST", "TST"]
@@ -35,7 +35,8 @@ _NEVER = re.compile(
     r"\b(priority|status|owner|category|type|title|name|module|source|notes?|comments?|rationale|acceptance|"
     r"test|cases?|date|version|author|refs?|references?|id|key|no|number|phase|release|risk|results?)\b"
 )
-_STRONG = re.compile(r"requirement|statement|anforderung|exigence|requisito|requerimiento|yêu cầu|要件|要求|需求")
+# "Statement" counts alone: an "Objective Statement" is something else.
+_STRONG = re.compile(r"requirement|^statement$|anforderung|exigence|requisito|requerimiento|yêu cầu|要件|要求|需求")
 _WEAK = re.compile(
     r"description|\bdetails?\b|specification|\btext\b|story|beschreibung|descripción|descrição|mô tả|内容|説明|描述"
 )

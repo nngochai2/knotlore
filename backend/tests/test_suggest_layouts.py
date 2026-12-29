@@ -213,3 +213,23 @@ def _three() -> Any:
     from app.pipeline.suggest.types import Limits
 
     return Limits(max_docx=3, seconds=3600.0)
+
+
+@pytest.mark.parametrize(
+    ("header", "prefix"),
+    [
+        # A lone `F` also numbers features and findings.
+        (["Ref", "Description"], "F"),
+        # "Statement" within a longer name doesn't say it holds requirements.
+        (["ID", "Objective Statement"], "OBJ"),
+    ],
+)
+def test_weak_evidence_is_left_unticked(header: list[str], prefix: str) -> None:
+    proposal = suggest_docx([_doc("a.docx", _table(header, [f"{prefix}-1", f"{prefix}-2"]))])
+    assert _layouts(proposal) == []
+    assert len(_layouts(proposal, applied=False)) == 1
+
+
+def test_a_lone_f_is_ticked_under_a_requirement_header() -> None:
+    proposal = suggest_docx([_doc("a.docx", _table(["ID", "Requirement"], ["F-1", "F-2"]))])
+    assert len(_layouts(proposal)) == 1

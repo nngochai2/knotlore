@@ -475,7 +475,7 @@ def _id_suggestions(
 def _layout_suggestion(layout: dict[str, Any], group: _Group, evidence: str, applied: bool) -> Suggestion:
     return Suggestion(
         id=f"layout:{layout['id']}",
-        label=f"Table layout: {group.title()}",
+        label=f"Table layout: {layout['name']}",
         evidence=evidence,
         applied=applied,
         path=("layouts",),

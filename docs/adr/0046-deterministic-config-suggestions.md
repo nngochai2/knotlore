@@ -20,3 +20,21 @@ A new source started from a blank or default config, which the user then fitted 
 - Golden tests (`backend/tests/test_suggest.py`, `tests/fixtures/golden/suggest_*.json`) pin the drafts for three synthetic fixtures: a vault shaped like the maintainer's, a vault with type-named folders, frontmatter and keyword phrasing, and the bundled Word sample. A change to a rule shows up as a golden diff to review (`REGEN_SUGGEST_GOLDEN=1`).
 - The suggester takes where a note's NAA header ends from the adapter's `parse_header`, so both read the same body (#157, ADR-0007 amendment).
 - A sample read in path order can miss a folder that sorts late in a vault over the cap; the notice says so, and the cap can be raised.
+
+## Amendment (2026-12-29): table layouts for Word (#183, #190)
+
+Replaces the **Word** bullet of the decision, including "one prefix per config" and the reading of IDs from a first column. The rest of the decision stands: deterministic, with evidence, nothing applied without review.
+
+**Columns.** A table's ID column is the one where at least 80% of the filled cells are an ID and nothing else, with the most distinct IDs. The text column is chosen by its header (`Requirement`, `Statement`; then `Description`, `Details` and the like), by content when two such names differ in length twice over, or, with no familiar name, when one column alone holds long, varied text.
+
+**Layouts.** The draft has one `table` layout (ADR-0049) per way of naming the ID column, the text column's names gathered into it in the order that gives each sampled table its own column; prefixes never split a layout. Tables without a header are named by column number, and their layouts come last.
+
+**Ticked or not.** A layout is ticked when its text column is under a header that says it holds requirements, or its ID prefixes are common ones or appear under such a header elsewhere; it has at least two rows; and it takes no more than a tenth of its rows from a column other than the one expected. Otherwise it is offered unticked. A table that looks like another kind (test cases, change history, actions, parts, risks, traceability) is only listed, with a sample row. A wrong text that looks right is worse than a missed one.
+
+**IDs.** One top-level pattern lists the prefixes of the ticked layouts. Letters-separator-number IDs are written one way, as before (`BR{:02d}`, or `{prefix}{number:02d}` with several prefixes, so `BR-1` and `FR-1` stay apart), since requirement IDs join issues and commits by exact match (ADR-0036). A layout with any other shape (`FR-4.3`, `FR-APP-1`) has its own pattern and keeps IDs as written, and the draft says so. Every drafted pattern matches the IDs it was drafted from (#190). Where prefixes are written with different widths, one width, the longest, applies to all of them.
+
+**Trying the draft.** The drafted rules are run over the sampled tables, and each layout's evidence says how many requirements it read in how many documents, and which rows it didn't.
+
+**Sampling.** Word files are taken from each subfolder in turn.
+
+**Known limit.** A traceability table with the same headers and prefixes as the table that defines the requirements is read as well, and its row wins; a run's duplicate-ID warning reports it.

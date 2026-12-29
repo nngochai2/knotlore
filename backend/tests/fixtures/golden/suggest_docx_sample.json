@@ -72,7 +72,7 @@
     },
     {
       "id": "layout:ly-suggested-01-requirement-id-description",
-      "label": "Table layout: IDs in `Requirement ID`, text in `Description`",
+      "label": "Table layout: IDs in Requirement ID, text in Description",
       "evidence": "IDs in `Requirement ID`, text in `Description`: 2 requirements in 1 document",
       "applied": true,
       "path": [
