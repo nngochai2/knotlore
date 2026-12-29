@@ -312,7 +312,7 @@ def test_preview_gives_each_documents_warnings_and_its_tables_to_check(tmp_path:
 
 
 def test_preview_of_an_upload_gives_its_warnings(tmp_path: Path) -> None:
-    _spec(tmp_path / "a.docx", [["ID", "Requirement"], ["BR-1", ""]])
+    _spec(tmp_path / "a.docx", [["ID", "Requirement"], ["BR1", ""]])
     with _client(_configs(tmp_path)) as client:
         resp = client.post(
             "/api/configs/br_requirements/preview",
@@ -320,5 +320,5 @@ def test_preview_of_an_upload_gives_its_warnings(tmp_path: Path) -> None:
         )
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["warnings"] == ["No text for BR-1."]
+    assert resp.json()["warnings"] == ["No text for BR01."]
     assert resp.json()["folder"] is None

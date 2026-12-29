@@ -20,8 +20,8 @@ import importlib
 import re
 import string
 import unicodedata
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from app.pipeline.rules.schema import (
     CardLayout,
@@ -86,6 +86,15 @@ def format_requirement_id(match: re.Match[str], id_format: str) -> str:
         return id_format.format(int(first))
     except (IndexError, ValueError):
         return id_format.format(match.group(0))
+
+
+def written_id(match: re.Match[str], id_format: str) -> str:
+    """`format_requirement_id` for reporting on what wasn't read, which must
+    not fail a document over an ID it only mentions."""
+    try:
+        return format_requirement_id(match, id_format)
+    except (ValueError, IndexError, KeyError):
+        return match.group(0)
 
 
 def _named_fields(id_format: str) -> tuple[str, ...]:
@@ -153,6 +162,10 @@ class Reading:
     requirements: tuple[Requirement, ...]
     # The places of the blocks it was read from, which are not context.
     used: frozenset[int]
+    # Of those, the paragraphs that start a requirement, and the tables read,
+    # each with the `rule_id` of what read it.
+    started: frozenset[int] = frozenset()
+    claimed: Mapping[int, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -164,7 +177,7 @@ class Extracted:
 
 
 @dataclass(frozen=True)
-class _Layout:
+class CompiledLayout:
     """A `Layout` with its pattern compiled and its place in the list."""
 
     spec: Layout
@@ -181,8 +194,8 @@ class _Layout:
         )
 
 
-def _compiled(spec: Layout, rank: int) -> _Layout:
-    return _Layout(spec, re.compile(spec.id_pattern, parse_flags(spec.id_flags)), rank)
+def _compiled(spec: Layout, rank: int) -> CompiledLayout:
+    return CompiledLayout(spec, re.compile(spec.id_pattern, parse_flags(spec.id_flags)), rank)
 
 
 # Typed before an ID, a bullet is the list item's marker and not part of it.
@@ -194,7 +207,7 @@ _SEPARATORS = r":：;,.\-‐‑‒–—―·•|、。"
 _AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS}]+(?=\s|$))?)*")
 
 
-def _leading_id(id_re: re.Pattern[str], text: str) -> re.Match[str] | None:
+def leading_id(id_re: re.Pattern[str], text: str) -> re.Match[str] | None:
     """The longest match from the start of `text` that ends where a space or
     punctuation mark does, or with the text (ADR-0049)."""
     for end in range(len(text), 0, -1):
@@ -211,7 +224,7 @@ def _header_name(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
+def column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
     """The grid column of the cell called by the earliest of `names` in it."""
     columns = row.columns or tuple((i, i) for i in range(len(row.cells)))
     for name in names:
@@ -222,7 +235,33 @@ def _column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
     return None
 
 
-def _cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]:
+def id_at_start(id_re: re.Pattern[str], text: str) -> tuple[re.Match[str], str] | None:
+    """The ID a paragraph starts with, and the text it was matched in: without
+    the typed bullet before it, if it has one."""
+    match = leading_id(id_re, text)
+    bullet = _BULLET.match(text)
+    if match is None and bullet:
+        text = text[bullet.end() :]
+        match = leading_id(id_re, text)
+    return None if match is None else (match, text)
+
+
+def header_row(table: TableLayout, rows: Sequence[TableRow]) -> tuple[int, int | None, int | None] | None:
+    """(how many rows come before the data, the ID's grid column, the text's),
+    a column being None where no header names it. None if the table lacks the
+    headers the layout names."""
+    if not (table.id_headers or table.text_headers):
+        return 0, None, None
+    # The header row is the first with a name from each list given.
+    for at, row in enumerate(rows):
+        id_grid = column_named(row, table.id_headers) if table.id_headers else None
+        text_grid = column_named(row, table.text_headers) if table.text_headers else None
+        if (id_grid is not None or not table.id_headers) and (text_grid is not None or not table.text_headers):
+            return at + 1, id_grid, text_grid
+    return None
+
+
+def cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]:
     """What stands after a label of a card: the cell after each cell called by
     one of `labels`, those of the earliest name first."""
     found: list[str] = []
@@ -251,6 +290,7 @@ class RuleEngine:
         self._rule_file = rule_file
         self._id_re = re.compile(rule_file.id_pattern, parse_flags(rule_file.id_flags))
         layouts = tuple(_compiled(layout, rank) for rank, layout in enumerate(rule_file.layouts))
+        self.layouts = layouts
         self._table_layouts = tuple(x for x in layouts if isinstance(x.spec, TableLayout | CardLayout))
         self._heading_layouts = tuple(x for x in layouts if isinstance(x.spec, HeadingLayout))
         self._paragraph_layouts = tuple(x for x in layouts if isinstance(x.spec, ParagraphLayout))
@@ -264,7 +304,7 @@ class RuleEngine:
             id_flags=rule_file.id_flags,
         )
         self._first_column = first_column
-        self._first_cell_layout = _Layout(first_column, self._id_re, rank=0)
+        self._first_cell_layout = CompiledLayout(first_column, self._id_re, rank=0)
         self._category_signals: list[tuple[re.Pattern[str], str]] = [
             (re.compile(s.pattern, parse_flags(s.flags)), s.name) for s in rule_file.category_signals
         ]
@@ -272,8 +312,12 @@ class RuleEngine:
             (re.compile(e.pattern, parse_flags(e.flags)), e) for e in rule_file.named_extractions
         ]
 
+    def id_match(self, cell: str) -> re.Match[str] | None:
+        """A match of the rule file's own pattern."""
+        return self._id_re.match(cell)
+
     def row_matches_id(self, first_cell: str) -> bool:
-        return self._id_re.match(first_cell) is not None
+        return self.id_match(first_cell) is not None
 
     @property
     def reads_paragraphs(self) -> bool:
@@ -288,6 +332,8 @@ class RuleEngine:
         in between are not part of its text."""
         found: list[Requirement] = []
         used: set[int] = set()
+        started_at: set[int] = set()
+        claimed: dict[int, str] = {}
         # The requirement still taking paragraphs: its text so far, and its
         # heading level if it is a heading's.
         parts: list[str] | None = None
@@ -305,6 +351,7 @@ class RuleEngine:
                 if in_table is None:
                     continue
                 used.add(at)
+                claimed[at] = in_table[0].rule_id if in_table else ROW_MATCH_RULE_ID
                 if in_table:
                     close()
                     found.extend(in_table)
@@ -315,6 +362,7 @@ class RuleEngine:
                 close()
                 found.append(started)
                 used.add(at)
+                started_at.add(at)
                 if started.own_line is not None:
                     parts, level = [started.body], block.level
             elif parts is not None:
@@ -325,21 +373,17 @@ class RuleEngine:
                     parts.append(text)
                     used.add(at)
         close()
-        return Reading(tuple(found), frozenset(used))
+        return Reading(tuple(found), frozenset(used), frozenset(started_at), claimed)
 
     def _requirement_starting(self, line: Line) -> Requirement | None:
         """The requirement the paragraph starts, by the first layout of its
         sort that finds an ID there."""
         layouts = self._paragraph_layouts if line.level is None else self._heading_layouts
         for layout in layouts:
-            text = line.text
-            match = _leading_id(layout.id_re, text)
-            bullet = _BULLET.match(text)
-            if match is None and bullet:
-                text = text[bullet.end() :]
-                match = _leading_id(layout.id_re, text)
-            if match is None:
+            found = id_at_start(layout.id_re, line.text)
+            if found is None:
                 continue
+            match, text = found
             after = _AFTER_ID.match(text, match.end())
             body = text[after.end() if after else match.end() :].strip()
             requirement = layout.requirement(match, body, match.group(0))
@@ -367,9 +411,9 @@ class RuleEngine:
                 return found
         return None
 
-    def _read_card(self, layout: _Layout, card: CardLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
-        ids = _cells_beside(rows, card.id_labels)
-        texts = _cells_beside(rows, card.text_labels)
+    def _read_card(self, layout: CompiledLayout, card: CardLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
+        ids = cells_beside(rows, card.id_labels)
+        texts = cells_beside(rows, card.text_labels)
         if not texts:
             return ()
         for cell in ids:
@@ -378,22 +422,12 @@ class RuleEngine:
                 return (layout.requirement(match, texts[0], cell),)
         return ()
 
-    def _read_rows(self, layout: _Layout, table: TableLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
-        # Grid columns, where headers name them.
-        id_grid: int | None = None
-        text_grid: int | None = None
-        if table.id_headers or table.text_headers:
-            # The header row is the first with a name from each list given.
-            for at, row in enumerate(rows):
-                id_grid = _column_named(row, table.id_headers) if table.id_headers else None
-                text_grid = _column_named(row, table.text_headers) if table.text_headers else None
-                if (id_grid is not None or not table.id_headers) and (
-                    text_grid is not None or not table.text_headers
-                ):
-                    rows = rows[at + 1 :]
-                    break
-            else:
-                return ()
+    def _read_rows(self, layout: CompiledLayout, table: TableLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
+        header = header_row(table, rows)
+        if header is None:
+            return ()
+        first, id_grid, text_grid = header
+        rows = rows[first:]
 
         names_text = bool(table.text_headers) or table.text_column is not None
         found: list[Requirement] = []

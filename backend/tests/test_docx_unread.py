@@ -90,7 +90,7 @@ def test_ids_in_a_table_no_layout_reads_are_named_with_the_table_and_column(tmp_
     result = _read(tmp_path, build, _plain(TABLE))
 
     assert result.document_warning == (
-        'IDs FR-1, FR-2 weren\'t read: no layout reads the tables they are in: table 1 under "Booking", column "Ref".'
+        'IDs FR-1, FR-2 weren\'t read. No layout reads table 1 under "Booking" (column "Ref").'
     )
 
 
@@ -119,7 +119,7 @@ def test_only_the_unread_ids_of_a_traceability_table_are_reported(tmp_path):
     )
 
     assert result.document_warning == (
-        'ID FR-9 wasn\'t read: no layout reads the tables it is in: table 2, column "Ref".'
+        'ID FR-9 wasn\'t read. No layout reads table 2 (column "Ref").'
     )
 
 
@@ -129,8 +129,8 @@ def test_a_long_list_names_a_few_ids_and_tables_and_counts_the_rest(tmp_path):
     result = _read(tmp_path, _tables(*tables), _plain(TABLE))
 
     assert result.document_warning == (
-        "IDs FR-1, FR-2, FR-3 and 5 more weren't read: no layout reads the tables they are in: "
-        'table 1, column "Ref"; table 2, column "Ref"; table 3, column "Ref"; and 5 more tables.'
+        "IDs FR-1, FR-2, FR-3 and 5 more weren't read. No layout reads "
+        'table 1 (column "Ref"); table 2 (column "Ref"); table 3 (column "Ref"); and 5 more tables.'
     )
 
 
@@ -182,7 +182,7 @@ def test_headings_and_paragraphs_that_no_layout_reads_are_named(tmp_path):
 
     result = _read(tmp_path, build, _plain(TABLE))
 
-    assert result.document_warning == "FR-1, FR-2 start a paragraph or heading that no layout read."
+    assert result.document_warning == "IDs FR-1, FR-2 start a paragraph or heading that no layout read."
 
 
 def test_a_line_about_an_id_read_elsewhere_is_not_reported(tmp_path):
@@ -209,7 +209,7 @@ def test_a_line_taken_into_the_text_above_is_still_reported(tmp_path):
     result = _read(tmp_path, build, _plain(HEADING))
 
     assert result.entities[0].properties["body"] == "Booking\nFR-2 Cancelling."
-    assert result.document_warning == "FR-2 starts a paragraph or heading that no layout read."
+    assert result.document_warning == "ID FR-2 starts a paragraph or heading that no layout read."
 
 
 # --- 3. Rows of a claimed table -----------------------------------------------
@@ -233,8 +233,8 @@ def test_id_cells_that_match_no_pattern_in_a_table_that_was_read_are_named(tmp_p
     result = _read(tmp_path, build, _plain(TABLE))
 
     assert result.document_warning == (
-        "IDs NFR-01, FR-APP-1, SRS-AGT-0004 and 1 more match no ID pattern, in tables that were read: "
-        'table 1 under "Quality".'
+        "IDs NFR-01, FR-APP-1, SRS-AGT-0004 and 1 more match no ID pattern. "
+        'Their rows in table 1 under "Quality" weren\'t read.'
     )
 
 
@@ -251,7 +251,7 @@ def test_a_card_whose_id_matches_no_pattern_beside_one_that_does_is_named(tmp_pa
 
     result = _read(tmp_path, build, _plain(CARD))
 
-    assert result.document_warning == "ID NFR-1 matches no ID pattern, in tables that were read: table 1."
+    assert result.document_warning == "ID NFR-1 matches no ID pattern. Its row in table 1 wasn't read."
 
 
 # --- 4. Unclaimed tables with a layout's headers or labels --------------------
@@ -267,7 +267,8 @@ def test_a_table_with_both_headers_and_a_new_prefix_is_named(tmp_path):
     result = _read(tmp_path, build, _plain(TABLE))
 
     assert result.document_warning == (
-        "IDs SEC-1, SEC-2 match no ID pattern, in tables with a layout's headers or labels: table 3."
+        "IDs SEC-1, SEC-2 match no ID pattern, so nothing was read from table 3, "
+        "despite a layout's headers or labels."
     )
 
 
@@ -275,7 +276,7 @@ def test_a_card_with_both_labels_and_a_new_prefix_is_named(tmp_path):
     result = _read(tmp_path, _tables([["ID", "SEC-1"], ["Description", "Lock."]]), _plain(CARD))
 
     assert result.document_warning == (
-        "ID SEC-1 matches no ID pattern, in tables with a layout's headers or labels: table 1."
+        "ID SEC-1 matches no ID pattern, so nothing was read from table 1, despite a layout's headers or labels."
     )
 
 
