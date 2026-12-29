@@ -133,6 +133,21 @@ def _line(paragraph: Paragraph) -> Line:
     return Line(paragraph.text, None if level == _BODY_TEXT else level)
 
 
+def body_tables(document: Any) -> list[tuple[str, list[TableRow]]]:
+    """Each table of the document's body, with the nearest heading above it."""
+    found: list[tuple[str, list[TableRow]]] = []
+    heading = ""
+    for child in document.element.body:
+        tag = _element_tag(child)
+        if tag == "p":
+            line = _line(Paragraph(child, document))
+            if line.level is not None and line.text.strip():
+                heading = " ".join(line.text.split())
+        elif tag == "tbl":
+            found.append((heading, read_rows(Table(child, document))[1]))
+    return found
+
+
 class DocxSourceAdapter:
     """Ported from NAA's `DocxRuleParser` (ADR-0001), split across
     `discover`/`load`/`extract` per the `SourceAdapter` protocol. `load()`

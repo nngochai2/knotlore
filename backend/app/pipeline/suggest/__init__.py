@@ -19,9 +19,9 @@ from typing import Any
 
 from docx import Document as DocxDocument
 
-from app.pipeline.sources.docx import read_table
+from app.pipeline.sources.docx import body_tables
 from app.pipeline.sources.files import find_files
-from app.pipeline.suggest.docx import DocxTables, suggest_docx
+from app.pipeline.suggest.docx import DocxTable, DocxTables, suggest_docx
 from app.pipeline.suggest.obsidian import NoteFile, suggest_obsidian
 from app.pipeline.suggest.types import Finding, Limits, Proposal, SuggestResult, canonical
 
@@ -35,6 +35,18 @@ class EmptyFolderError(Exception):
 
 def _visible(parts: tuple[str, ...]) -> bool:
     return not parts[-1].startswith(".")
+
+
+def _across_folders(found: list[Path]) -> list[Path]:
+    """The files a subfolder at a time in turn, so that a sample reaches
+    folders that sort late (#183). The same files give the same order."""
+    folders: dict[Path, list[Path]] = {}
+    for path in found:
+        folders.setdefault(path.parent, []).append(path)
+    ranked = [
+        (rank, folder.as_posix(), path) for folder, paths in folders.items() for rank, path in enumerate(paths)
+    ]
+    return [path for _, _, path in sorted(ranked, key=lambda entry: entry[:2])]
 
 
 def suggest_config(
@@ -54,6 +66,8 @@ def suggest_config(
     if not found:
         raise EmptyFolderError(source_path)
 
+    if source_type == "docx":
+        found = _across_folders(found)
     read: list[Path] = []
     for path in found[:cap]:
         if clock() - started > limits.seconds:
@@ -73,17 +87,12 @@ def suggest_config(
         unreadable: list[str] = []
         for path in read:
             try:
-                document = DocxDocument(str(path))
+                tables = body_tables(DocxDocument(str(path)))
             except Exception:  # noqa: BLE001 - a broken file is reported, not fatal
                 unreadable.append(relative(path))
                 continue
-            tables = [read_table(table) for table in document.tables]
             documents.append(
-                DocxTables(
-                    relative(path),
-                    tuple(tuple(rows) for _, rows in tables),
-                    skipped=tuple(skipped for skipped, _ in tables),
-                )
+                DocxTables(relative(path), tuple(DocxTable(tuple(rows), heading) for heading, rows in tables))
             )
         proposal = suggest_docx(documents)
         if unreadable:

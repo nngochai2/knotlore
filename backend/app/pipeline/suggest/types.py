@@ -30,7 +30,8 @@ class Finding:
     `reason` is `no_matching_type` (ADR-0002: it is never made a new type),
     `not_included` (something the draft doesn't read), `not_found` (nothing
     to base a guess on, so the default is kept), `unsupported` (the rules
-    can't read it that way) or `left_as_status`."""
+    can't read it that way), `kept_as_written` (IDs no format can safely
+    rewrite) or `left_as_status`."""
 
     subject: str
     reason: str
@@ -66,12 +67,16 @@ class SuggestResult:
     found: int
 
 
+_IN_ORDER = ("id_headers", "text_headers")
+
+
 def canonical(value: Any) -> Any:
     """`value` with every mapping's keys sorted and every list sorted, so the
     same folder always gives the same draft, byte for byte. Lists of mappings
     sort by their `id`, then their JSON form."""
     if isinstance(value, dict):
-        return {key: canonical(value[key]) for key in sorted(value)}
+        # A layout's header names are tried in order (ADR-0049), so theirs is kept.
+        return {key: value[key] if key in _IN_ORDER else canonical(value[key]) for key in sorted(value)}
     if isinstance(value, (list, tuple)):
         items = [canonical(v) for v in value]
         return sorted(items, key=_sort_key)
@@ -90,6 +95,9 @@ def apply_suggestion(draft: dict[str, Any], suggestion: Suggestion) -> None:
     for key in suggestion.path[:-1]:
         target = target.setdefault(key, {})
     last = suggestion.path[-1]
+    if last == "layouts":
+        # A draft starts without the list, and the first one makes it.
+        target.setdefault(last, [])
     if isinstance(target.get(last), list) and not isinstance(suggestion.value, list):
         if suggestion.value not in target[last]:
             target[last].append(suggestion.value)

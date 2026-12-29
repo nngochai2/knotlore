@@ -22,9 +22,10 @@ from docx import Document
 from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
 from app.pipeline.sources.obsidian import obsidian_config_from_dict
 from app.pipeline.sources.obsidian_schema import validate_obsidian_config
+from app.pipeline.rules.engine import TableRow
 from app.pipeline.rules.schema import validate_rule_file
 from app.pipeline.suggest import EmptyFolderError, as_dict, suggest_config
-from app.pipeline.suggest.docx import DocxTables, suggest_docx
+from app.pipeline.suggest.docx import DocxTable, DocxTables, suggest_docx
 from app.pipeline.suggest.obsidian import (
     HEADING_MIN_SHARE,
     KEYWORD_MIN_NOTES,
@@ -329,7 +330,10 @@ def test_suggesting_writes_nothing_into_the_folder(tmp_path: Path) -> None:
 
 
 def _doc(path: str, *tables: list[list[str]]) -> DocxTables:
-    return DocxTables(path, tuple(tuple(tuple(row) for row in table) for table in tables))
+    return DocxTables(
+        path,
+        tuple(DocxTable(tuple(TableRow(cells=tuple(row)) for row in table)) for table in tables),
+    )
 
 
 def test_a_category_column_gives_unticked_category_signals() -> None:
@@ -350,26 +354,22 @@ def test_a_category_column_gives_unticked_category_signals() -> None:
     assert all(not s["id"].startswith("cs-suggested") for s in proposal.draft["category_signals"])
 
 
-def test_only_the_most_common_prefix_is_read_and_the_other_is_reported() -> None:
-    table = [["BR01", "One"], ["BR02", "Two"], ["BR03", "Three"], ["NFR1", "Four"]]
-    other = [["NFR2", "Five"], ["NFR3", "Six"]]
-    proposal = suggest_docx([_doc("a.docx", table), _doc("b.docx", other)])
-    assert proposal.draft["id_pattern"] == r"^BR[-\s]*(\d+)$"
-    assert any(f.subject == "NFR IDs" and f.reason == "not_included" for f in proposal.unmapped)
-
-
-def test_an_id_column_that_is_not_first_is_reported() -> None:
-    table = [["Title", "Ref"], ["Login", "REQ-1"], ["Logout", "REQ-2"]]
-    proposal = suggest_docx([_doc("a.docx", table)])
-    assert proposal.draft["id_pattern"] == r"^REQ[-\s]*(\d+)$"  # the default, kept
-    reasons = {(f.subject, f.reason) for f in proposal.unmapped}
-    assert ("Ref", "unsupported") in reasons
-    assert ("Requirement IDs", "not_found") in reasons
+def test_an_id_column_that_is_not_first_is_read_by_its_header() -> None:
+    table = [["Title", "Ref", "Requirement"], ["Login", "REQ-1", "Users sign in."], ["Logout", "REQ-2", "Users sign out."]]
+    [layout] = suggest_docx([_doc("a.docx", table)]).draft["layouts"]
+    assert (layout["id_headers"], layout["text_headers"]) == (["Ref"], ["Requirement"])
 
 
 def test_three_digit_ids_keep_their_width() -> None:
-    table = [["Req", "Text"], ["BR101", "One"], ["BR102", "Two"]]
+    table = [["Req", "Requirement"], ["BR101", "Users sign in."], ["BR102", "Users sign out."]]
     assert suggest_docx([_doc("a.docx", table)]).draft["id_format"] == "BR{:03d}"
+
+
+def test_a_folder_with_no_id_tables_keeps_the_default_pattern() -> None:
+    proposal = suggest_docx([_doc("a.docx", [["Name", "Room"], ["Ana", "Blue"]])])
+    assert proposal.draft["id_pattern"] == r"^REQ[-\s]*(\d+)$"
+    assert "layouts" not in proposal.draft
+    assert [(f.subject, f.reason) for f in proposal.unmapped] == [("Requirement IDs", "not_found")]
 
 
 def test_word_tables_are_read_from_the_files(tmp_path: Path) -> None:

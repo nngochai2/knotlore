@@ -22,6 +22,19 @@
     "id_flags": "IGNORECASE",
     "id_format": "BR{:02d}",
     "id_pattern": "^BR[-\\s]*(\\d+)$",
+    "layouts": [
+      {
+        "id": "ly-suggested-01-requirement-id-description",
+        "id_headers": [
+          "Requirement ID"
+        ],
+        "kind": "table",
+        "name": "IDs in Requirement ID, text in Description",
+        "text_headers": [
+          "Description"
+        ]
+      }
+    ],
     "name": "Suggested rules",
     "named_extractions": [
       {
@@ -56,6 +69,26 @@
         "id_pattern"
       ],
       "value": "^BR[-\\s]*(\\d+)$"
+    },
+    {
+      "id": "layout:ly-suggested-01-requirement-id-description",
+      "label": "Table layout: IDs in `Requirement ID`, text in `Description`",
+      "evidence": "IDs in `Requirement ID`, text in `Description`: 2 requirements in 1 document",
+      "applied": true,
+      "path": [
+        "layouts"
+      ],
+      "value": {
+        "id": "ly-suggested-01-requirement-id-description",
+        "id_headers": [
+          "Requirement ID"
+        ],
+        "kind": "table",
+        "name": "IDs in Requirement ID, text in Description",
+        "text_headers": [
+          "Description"
+        ]
+      }
     },
     {
       "id": "title_from",

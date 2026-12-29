@@ -73,9 +73,9 @@ def test_tables_that_want_opposite_columns_get_a_layout_each() -> None:
     first = _table(["ID", "Description", "Requirement"], ["FR-1", "FR-2"], LONG[:2], titles)
     second = _table(["ID", "Description", "Requirement"], ["FR-3", "FR-4"], titles, LONG[2:4])
     proposal = suggest_docx([_doc("a.docx", first, second)])
-    # Same headers, so no layout could tell them apart: the second is left out and said to be.
-    assert len(_layouts(proposal)) == 1
-    assert any("weren't read" in s.evidence for s in proposal.suggestions if s.path == ("layouts",))
+    # Same headers, so no layout could tell them apart: a wrong text would look right.
+    assert _layouts(proposal) == []
+    assert all("another column" in s.evidence for s in proposal.suggestions if s.path == ("layouts",))
 
 
 def test_several_prefixes_share_a_layout_and_stay_apart() -> None:
@@ -175,11 +175,12 @@ def test_tables_without_a_header_are_named_by_column_number() -> None:
 
 
 def test_the_evidence_names_the_columns_and_counts_what_was_read() -> None:
-    table = _table(["ID", "Title", "Requirement"], ["FR-1", "FR-2"], ["Arrivals", "Cancel"], LONG[:2])
+    notes = ["Raised at the desk", "Asked for by staff"]
+    table = _table(["ID", "Description", "Requirement"], ["FR-1", "FR-2"], notes, LONG[:2])
     proposal = suggest_docx([_doc("a.docx", table)])
     [evidence] = [s.evidence for s in proposal.suggestions if s.path == ("layouts",)]
     assert "2 requirements in 1 document" in evidence
-    assert "not `Title`" in evidence
+    assert "text in `Requirement`" in evidence and "not `Description`" in evidence
 
 
 def test_layout_ids_and_order_are_stable() -> None:

@@ -42,7 +42,7 @@ from app.pipeline.types import UnreadTable
 # after capitals (`REQ 12`), so that `Firefox 140` isn't one.
 # The ASCII hyphen last: in a class it then stands for itself.
 _HYPHENS = "\u2010\u2011-"
-_ID_SHAPED = re.compile(
+ID_SHAPED = re.compile(
     # A version such as `v1.0` isn't one.
     rf"(?![Vv]\.?\s?\d)"
     rf"(?:[A-Z]{{1,10}}\s|"
@@ -55,7 +55,7 @@ _AROUND = re.compile(r"^[\[(【]+|(?:\s*[(（][^()（）]*[)）]|[\])】.:;,：�
 
 
 def _looks_like_id(cell: str) -> bool:
-    return _ID_SHAPED.fullmatch(_AROUND.sub("", cell)) is not None
+    return ID_SHAPED.fullmatch(_AROUND.sub("", cell)) is not None
 
 
 # How many IDs, and tables, a message names before counting the rest.
