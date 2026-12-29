@@ -20,6 +20,9 @@ Row = dict[str, Any]
 # Only these labels are ever spliced into Cypher.
 _CITING_LABELS = frozenset({"ISSUE", "COMMIT"})
 
+# How much of a SHA a Git commit's name starts with (ADR-0048).
+_SHA_IN_NAME = 12
+
 
 def _labels(variable: str) -> str:
     """A node's labels without the shared one, which is not a type. Pass
@@ -60,6 +63,9 @@ class GraphReader:
         """Raises if Neo4j can't be reached."""
         self._driver.verify_connectivity()
 
+    # A property only Git commits have is read from `properties(n)`: naming it
+    # on the node makes Neo4j warn on a graph that has no Git commits.
+
     # ── lookup ──────────────────────────────────────────────────────────
 
     def find(self, query: str, types: list[str] | None, limit: int) -> list[Row]:
@@ -68,13 +74,16 @@ class GraphReader:
             "WHERE ($types IS NULL OR any(l IN labels(n) WHERE l IN $types)) "
             "WITH n, toLower(coalesce(n.name, '')) AS name, toLower(coalesce(n.req_id, '')) AS req, "
             "     toLower(coalesce(n.path, '')) AS path, toString(n.work_item_id) AS wid, n.native_id AS nid "
+            # A SHA's first 12 characters are in the commit's name; longer parts aren't.
             "WHERE name CONTAINS $q OR req CONTAINS $q OR path CONTAINS $q OR wid = $raw OR nid = $raw "
+            "   OR (size($q) > $short AND n.vcs = 'git' AND nid CONTAINS $q) "
             f"RETURN {_labels('n')} AS labels, properties(n) AS props, "
             "       CASE WHEN name = $q OR req = $q OR path = $q OR wid = $raw OR nid = $raw "
             "            THEN 0 ELSE 1 END AS rank "
             "ORDER BY rank, name, n.id LIMIT $limit",
             q=query.lower(),
             raw=query,
+            short=_SHA_IN_NAME,
             types=types,
             limit=limit,
             hidden=kg_schema().NODE_LABEL,
@@ -116,11 +125,14 @@ class GraphReader:
         return [row["req_id"] for row in rows if row["req_id"]]
 
     def citing(self, label: str, req_id: str) -> list[Row]:
-        """ISSUE or COMMIT nodes whose `requirement_ids` include `req_id`."""
+        """ISSUE or COMMIT nodes that cite `req_id`: in their own text
+        (`requirement_ids`) or, for a Git commit, in a merged branch's name."""
         if label not in _CITING_LABELS:
             raise ValueError(label)
         return self._read(
-            f"MATCH (n:{label}) WHERE $rid IN coalesce(n.requirement_ids, []) RETURN properties(n) AS props",
+            f"MATCH (n:{label}) WITH n, properties(n) AS p "
+            "WHERE $rid IN coalesce(p.requirement_ids, []) OR $rid IN coalesce(p.branch_requirement_ids, []) "
+            "RETURN properties(n) AS props",
             rid=req_id,
         )
 
@@ -133,6 +145,24 @@ class GraphReader:
             "RETURN properties(i) AS props ORDER BY i.project_url",
             wid=work_item_id,
             project=project_url,
+        )
+
+    def azure_work_items(self, work_item_ids: list[int]) -> list[Row]:
+        """Azure DevOps work items with these ids, in any project."""
+        return self._read(
+            "MATCH (i:ISSUE) WHERE i.tracker = 'azure-devops' AND i.work_item_id IN $ids "
+            "RETURN properties(i) AS props",
+            ids=work_item_ids,
+        )
+
+    def commits_citing_keys(self, keys: list[str]) -> list[Row]:
+        """Commits with one of these issue keys, from the message or a branch name."""
+        return self._read(
+            "MATCH (c:COMMIT) WITH c, properties(c) AS p "
+            "WHERE any(k IN coalesce(p.issue_keys, []) WHERE k IN $keys) "
+            "   OR any(k IN coalesce(p.branch_issue_keys, []) WHERE k IN $keys) "
+            "RETURN properties(c) AS props",
+            keys=keys,
         )
 
     # "Same project" is null-safe: an issue written without a project_url
@@ -251,6 +281,14 @@ class GraphReader:
             "       sum(CASE WHEN n:ISSUE THEN 1 ELSE 0 END) AS issues, "
             "       sum(CASE WHEN n:COMMIT THEN 1 ELSE 0 END) AS commits "
             "ORDER BY project_url"
+        )
+
+    def repository_counts(self) -> list[Row]:
+        """Commits per repository. Only Git commits carry `repository`."""
+        return self._read(
+            "MATCH (c:COMMIT) WITH properties(c) AS p WHERE p.repository IS NOT NULL "
+            "RETURN p.repository AS name, p.vcs AS vcs, count(*) AS commits "
+            "ORDER BY name, vcs"
         )
 
     def code_root_counts(self) -> list[Row]:

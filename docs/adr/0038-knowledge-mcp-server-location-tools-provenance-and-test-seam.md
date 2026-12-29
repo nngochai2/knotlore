@@ -3,6 +3,8 @@
 ## Status
 Accepted (2026-12-03). Implements #32. Settles the layout ADR-0028 left open, and the tool and output shape that ADR-0034, ADR-0035 and ADR-0036 describe only by example.
 
+Amended (2026-12-29, [#175](https://github.com/nngochai2/knotlore/issues/175)): Git commits and bounded answers, at the end.
+
 ## Context
 ADR-0028 moves NAA's knowledge-graph MCP server into this repo as a separate process that reads the graph through `kg-schema` and never imports pipeline code. ADR-0031 makes it Streamable HTTP, ADR-0032 binds it to localhost by default, and ADR-0034 asks for traceability-shaped tools rather than raw graph lookups. ADR-0035/0036/0037 leave several links to be joined at query time: `requirement_ids` → `REQUIREMENT.req_id`, `attachment_names`/`attachment_md5s` → ingested documents, and `parent_id`/`related_ids` → other work items.
 
@@ -61,3 +63,29 @@ The same backend setup carries the live checks #40 left open: that `SET n.x = nu
 - The seed adds a copy of the docx table fixture named after the fixture work item's spec attachment, so the filename join is exercised. The MD5 join is covered by a dedicated MCP test, because the recorded attachment's bytes are asserted by the adapter's own tests and can't become a real docx.
 - Neo4j-backed tests need Docker locally. CI is the gate.
 - ADR-0028's suggested `mcp/knowledge/` path is not used.
+
+## Amendment (2026-12-29): Git commits, bounded answers and repositories (#175)
+
+The server reads the Git commits of [ADR-0048](0048-git-history-source-commits-keys-and-identity.md). The tools and their arguments stay, apart from the additions below, and answers about Azure DevOps data change only by gaining fields.
+
+**Query-time joins**, added to those above:
+- **Requirements:** a commit's `branch_requirement_ids` as well as its `requirement_ids`.
+- **Azure DevOps work items:** `AB#<n>` in `issue_keys` or `branch_issue_keys` matches every `ISSUE` with `tracker: azure-devops` and `work_item_id: <n>`, in any project. It's followed both ways: `trace_file` lists the work items; `trace_requirement` counts a commit that cites a work item citing the requirement, as it does a changeset with a `REFERENCES` edge; `issue_history` lists the commits under `changesets`, with their files.
+- **Any other key**, and an `AB#` key with no ingested work item, is `unresolved`, kind `issue`. So a plain `#123` never resolves.
+
+**`via`** says where a key or ID was found: `issue_keys of commit 1a2b3c4d5e6f`, or for a branch `branch_issue_keys of commit 1a2b3c4d5e6f: merge 9f8e7d6c5b4a (feature/ABC-2)`, one entry holding every such merge, joined with `; `.
+
+**Answers are bounded.** `trace_requirement`, `trace_file` and `issue_history` take `limit` (default 50, at most 500).
+- The newest `limit` commits and changesets are listed, by `committed_at` read as a time (each Git commit has its own offset). Changesets keep their order, by project and number; Git commits follow, newest first.
+- Links are followed from **every** commit, listed or not.
+- `files`, `issues`, `requirements`, `unresolved` and the files a path matches are cut at `limit` too. Kept: the files the newest commits changed, the highest work item ids, the first requirement IDs, and of `unresolved` the requirements before the issue keys (keys of newer commits first).
+- A `via` list holds up to `limit` entries, or 5 once the answer has more commits than it lists.
+- A listed Git commit's `comment` is cut to 200 characters; `get_node` gives it in full.
+- Each cut list has a count beside it: `commits_omitted`, `via_omitted` and so on.
+- `get_node`, and `attached_to`, `children` and `related`, are not bounded.
+
+**Commits from Git** also carry `repository` (in `CommitRef` and `NodeRef`), since two sources on clones of one repository list each commit twice, under one SHA. `find` matches any 13 or more characters of a SHA; shorter prefixes, up to the 12 in the commit's name, matched already.
+
+**`graph_overview`** adds `repositories`: name, `vcs` and commit count, from `COMMIT.repository`. Two repositories with one code root name count as one.
+
+**Test seam.** The same backend test writes a second snapshot, `knowledge-mcp/tests/git_seed_graph.json`, from the synthetic Git repository through the real adapter, pipeline and sink: one source, and a second on a clone of its newest commits. Its code root is the sample's, so the two snapshots share `SOURCE_FILE` nodes. `REGEN_SEED_GRAPH=1` rewrites both.

@@ -1,0 +1,949 @@
+{
+ "nodes": [
+  {
+   "id": "05056541536f027d",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "05056541536f027d",
+    "name": "src/Billing/Legacy.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Legacy.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "06e034fcd4b9b863",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "AB#123: print totals",
+    "committed_at": "2023-11-15T12:13:20+00:00",
+    "content_hash": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "id": "06e034fcd4b9b863",
+    "issue_keys": [
+     "AB#123"
+    ],
+    "name": "5ff9e1bb921f AB#123: print totals",
+    "native_id": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "1e08dae187e28944",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "0d6914e861ff0938",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "OPS-7 rename the tax rule",
+    "committed_at": "2023-11-15T04:13:20+00:00",
+    "content_hash": "c05e525c68400cb92e5ac92a36d8ddf0b99445e2",
+    "id": "0d6914e861ff0938",
+    "issue_keys": [
+     "OPS-7"
+    ],
+    "name": "c05e525c6840 OPS-7 rename the tax rule",
+    "native_id": "c05e525c68400cb92e5ac92a36d8ddf0b99445e2",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "be0408aa7849d5bb",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "1f106a48950782e5",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "1f106a48950782e5",
+    "name": "src/Billing/Rounding.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Rounding.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "23f7e91540aa5454",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Merge branch 'feature/ABC-2-rounding'",
+    "committed_at": "2023-11-15T03:13:20+00:00",
+    "content_hash": "c24cced673256a204b9e671de27e0af53372347c",
+    "id": "23f7e91540aa5454",
+    "issue_keys": [
+     "ABC-2"
+    ],
+    "name": "c24cced67325 Merge branch 'feature/ABC-2-rounding'",
+    "native_id": "c24cced673256a204b9e671de27e0af53372347c",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "397bd0c43d71b366",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "278911846ea3ae2d",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "ABC-1: tax rule for br 2\n\nCo-authored-by: Dev Two <[email]>",
+    "committed_at": "2023-11-15T00:13:20+00:00",
+    "content_hash": "2911e09b6784e6e81061b6a0198cc9d5fd779bb0",
+    "id": "278911846ea3ae2d",
+    "issue_keys": [
+     "ABC-1"
+    ],
+    "name": "2911e09b6784 ABC-1: tax rule for br 2",
+    "native_id": "2911e09b6784e6e81061b6a0198cc9d5fd779bb0",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [
+     "BR02"
+    ],
+    "schema_version": "1.3.0",
+    "source_doc": "98a834ae067eeae9",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "3bf66b86aa802359",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [
+     "merge c24cced67325 (feature/ABC-2-rounding)"
+    ],
+    "branch_issue_keys": [
+     "ABC-2"
+    ],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Round totals",
+    "committed_at": "2023-11-15T01:13:20+00:00",
+    "content_hash": "5893334e6871efd9cce429bd13b0e6bb04ae6136:10f32410407a1571",
+    "id": "3bf66b86aa802359",
+    "issue_keys": [],
+    "name": "5893334e6871 Round totals",
+    "native_id": "5893334e6871efd9cce429bd13b0e6bb04ae6136",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "0e05e3d9ec2aa819",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "410abb717ac34449",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "AB#123: print totals",
+    "committed_at": "2023-11-15T12:13:20+00:00",
+    "content_hash": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "id": "410abb717ac34449",
+    "issue_keys": [
+     "AB#123"
+    ],
+    "name": "5ff9e1bb921f AB#123: print totals",
+    "native_id": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "b7f322952e4805f4",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "64e7c9424fe0478d",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Correct the tax table",
+    "committed_at": "2023-11-16T06:13:20-09:00",
+    "content_hash": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "id": "64e7c9424fe0478d",
+    "issue_keys": [],
+    "name": "593b10b5ed3f Correct the tax table",
+    "native_id": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "4e385345f5e961d3",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "653089d3fa9541df",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [
+     "merge 3b9edfbca2b2 (feature/ABC-3-BR-2)"
+    ],
+    "branch_issue_keys": [
+     "ABC-3"
+    ],
+    "branch_requirement_id_vias": [
+     "merge 3b9edfbca2b2 (feature/ABC-3-BR-2)"
+    ],
+    "branch_requirement_ids": [
+     "BR02"
+    ],
+    "comment": "ABC-3: round half up\n\nCloses #123",
+    "committed_at": "2023-11-15T07:13:20+00:00",
+    "content_hash": "e6ee63a510ccbac23125e8afbbcf10d8a7948777:73bd7c7d5cd761e6",
+    "id": "653089d3fa9541df",
+    "issue_keys": [
+     "#123",
+     "ABC-3"
+    ],
+    "name": "e6ee63a510cc ABC-3: round half up",
+    "native_id": "e6ee63a510ccbac23125e8afbbcf10d8a7948777",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "0895bd79a22435e4",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "67baa0d6c13cf563",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "67baa0d6c13cf563",
+    "name": "src/Billing/Überweisung.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Überweisung.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "691b1faf41d4f811",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Merge branch 'bugfix/AB#102-rounding'",
+    "committed_at": "2023-11-15T10:13:20+00:00",
+    "content_hash": "b99fd41cb23cc022186a4fee3a25c93d6c9cddad",
+    "id": "691b1faf41d4f811",
+    "issue_keys": [
+     "AB#102"
+    ],
+    "name": "b99fd41cb23c Merge branch 'bugfix/AB#102-rounding'",
+    "native_id": "b99fd41cb23cc022186a4fee3a25c93d6c9cddad",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "188fabfcb9233eef",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "79caae3dfed0d5dc",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "79caae3dfed0d5dc",
+    "name": "src/Billing/Tax.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Tax.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "889688d17976e5b8",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Merge branch 'feature/ABC-3-BR-2'",
+    "committed_at": "2023-11-15T08:13:20+00:00",
+    "content_hash": "3b9edfbca2b20d306601fb728eddc72cacaeabb6",
+    "id": "889688d17976e5b8",
+    "issue_keys": [
+     "ABC-3"
+    ],
+    "name": "3b9edfbca2b2 Merge branch 'feature/ABC-3-BR-2'",
+    "native_id": "3b9edfbca2b20d306601fb728eddc72cacaeabb6",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [
+     "BR02"
+    ],
+    "schema_version": "1.3.0",
+    "source_doc": "3b03ec5d464bde92",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "8ac21683da197070",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Remove the legacy code (#12)",
+    "committed_at": "2023-11-15T05:13:20+00:00",
+    "content_hash": "8c4a30a8062e828f825b2c15191bcbac9236758a",
+    "id": "8ac21683da197070",
+    "issue_keys": [],
+    "name": "8c4a30a8062e Remove the legacy code (#12)",
+    "native_id": "8c4a30a8062e828f825b2c15191bcbac9236758a",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "891e9fa0c84867dc",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "96b06cb29d49b4c9",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "96b06cb29d49b4c9",
+    "name": "src/Billing/CreditNote.cs",
+    "origin": "explicit",
+    "path": "src/Billing/CreditNote.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "9db2d017ea744f5c",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Correct the tax table",
+    "committed_at": "2023-11-16T06:13:20-09:00",
+    "content_hash": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "id": "9db2d017ea744f5c",
+    "issue_keys": [],
+    "name": "593b10b5ed3f Correct the tax table",
+    "native_id": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "7795e77234391c8a",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "a3c71cbe56c4248a",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Add the tax table",
+    "committed_at": "2023-11-16T23:13:20+09:00",
+    "content_hash": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "id": "a3c71cbe56c4248a",
+    "issue_keys": [],
+    "name": "fb25c299b3a1 Add the tax table",
+    "native_id": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "83623a4ad3103274",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "b1c40e7a1893707e",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "b1c40e7a1893707e",
+    "name": "docs/readme.md",
+    "origin": "explicit",
+    "path": "docs/readme.md",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "bb3e576c35328032",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Tidy the readme",
+    "committed_at": "2023-11-15T02:13:20+00:00",
+    "content_hash": "f4d9fdfd63929ffd0b2ac71a14a8d24196a0acba",
+    "id": "bb3e576c35328032",
+    "issue_keys": [],
+    "name": "f4d9fdfd6392 Tidy the readme",
+    "native_id": "f4d9fdfd63929ffd0b2ac71a14a8d24196a0acba",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "23a956bc03efcc28",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "c1f776c884aff1df",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "AB#101 show the tax rate",
+    "committed_at": "2023-11-15T11:13:20+00:00",
+    "content_hash": "9a43effd30f9d8241d0b9f9545bcddbb96aa7a69",
+    "id": "c1f776c884aff1df",
+    "issue_keys": [
+     "AB#101"
+    ],
+    "name": "9a43effd30f9 AB#101 show the tax rate",
+    "native_id": "9a43effd30f9d8241d0b9f9545bcddbb96aa7a69",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "7f610d5ae1bb733d",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "c3f52801fef29199",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [
+     "merge b99fd41cb23c (bugfix/AB#102-rounding)"
+    ],
+    "branch_issue_keys": [
+     "AB#102"
+    ],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Fix the rounding of credit notes",
+    "committed_at": "2023-11-15T09:13:20+00:00",
+    "content_hash": "c27a373b29f31ad9f0601057ef495ccf80d377ae:27a432ca674c1a1a",
+    "id": "c3f52801fef29199",
+    "issue_keys": [],
+    "name": "c27a373b29f3 Fix the rounding of credit notes",
+    "native_id": "c27a373b29f31ad9f0601057ef495ccf80d377ae",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "62c8d494108b954e",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "c86b42db62aa2eb4",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "AB#42 add transfers",
+    "committed_at": "2023-11-15T06:13:20+00:00",
+    "content_hash": "04df3174d7926b3bd6f6529caeda293d6d3a5a6c",
+    "id": "c86b42db62aa2eb4",
+    "issue_keys": [
+     "AB#42"
+    ],
+    "name": "04df3174d792 AB#42 add transfers",
+    "native_id": "04df3174d7926b3bd6f6529caeda293d6d3a5a6c",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "8c42305fdbcdaaed",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "cd948b75eefa3ce8",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Add the billing module (BR-1)",
+    "committed_at": "2023-11-14T23:13:20+00:00",
+    "content_hash": "7bfa4895f2beaf8d15890deea1e6c9656fb21ee7",
+    "id": "cd948b75eefa3ce8",
+    "issue_keys": [],
+    "name": "7bfa4895f2be Add the billing module (BR-1)",
+    "native_id": "7bfa4895f2beaf8d15890deea1e6c9656fb21ee7",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [
+     "BR01"
+    ],
+    "schema_version": "1.3.0",
+    "source_doc": "ee512ab4907c2edf",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "d2c5d435d1fb2bc2",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "d2c5d435d1fb2bc2",
+    "name": "src/Billing/Invoice.cs",
+    "origin": "explicit",
+    "path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0"
+   }
+  },
+  {
+   "id": "d2e7a5fd58a423f8",
+   "labels": [
+    "COMMIT",
+    "_Knotlore"
+   ],
+   "properties": {
+    "author": "Dev One",
+    "branch_issue_key_vias": [],
+    "branch_issue_keys": [],
+    "branch_requirement_id_vias": [],
+    "branch_requirement_ids": [],
+    "comment": "Add the tax table",
+    "committed_at": "2023-11-16T23:13:20+09:00",
+    "content_hash": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "id": "d2e7a5fd58a423f8",
+    "issue_keys": [],
+    "name": "fb25c299b3a1 Add the tax table",
+    "native_id": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "origin": "explicit",
+    "repository": "billing",
+    "requirement_ids": [],
+    "schema_version": "1.3.0",
+    "source_doc": "3515477dd9cbb74e",
+    "vcs": "git"
+   }
+  },
+  {
+   "id": "e687108574a9139d",
+   "labels": [
+    "SOURCE_FILE",
+    "_Knotlore"
+   ],
+   "properties": {
+    "code_root": "billing",
+    "id": "e687108574a9139d",
+    "name": "src/Billing/TaxRule.cs",
+    "origin": "explicit",
+    "path": "src/Billing/TaxRule.cs",
+    "schema_version": "1.3.0"
+   }
+  }
+ ],
+ "relationships": [
+  {
+   "from": "06e034fcd4b9b863",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "1e08dae187e28944",
+    "via": "commit 5ff9e1bb921f"
+   }
+  },
+  {
+   "from": "0d6914e861ff0938",
+   "type": "CHANGES",
+   "to": "79caae3dfed0d5dc",
+   "properties": {
+    "change": "rename",
+    "content_hash": "c05e525c68400cb92e5ac92a36d8ddf0b99445e2",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Tax.cs",
+    "renamed_from": "src/Billing/TaxRule.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "be0408aa7849d5bb",
+    "via": "commit c05e525c6840"
+   }
+  },
+  {
+   "from": "278911846ea3ae2d",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "2911e09b6784e6e81061b6a0198cc9d5fd779bb0",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "98a834ae067eeae9",
+    "via": "commit 2911e09b6784"
+   }
+  },
+  {
+   "from": "278911846ea3ae2d",
+   "type": "CHANGES",
+   "to": "e687108574a9139d",
+   "properties": {
+    "change": "add",
+    "content_hash": "2911e09b6784e6e81061b6a0198cc9d5fd779bb0",
+    "origin": "explicit",
+    "raw_path": "src/Billing/TaxRule.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "98a834ae067eeae9",
+    "via": "commit 2911e09b6784"
+   }
+  },
+  {
+   "from": "3bf66b86aa802359",
+   "type": "CHANGES",
+   "to": "1f106a48950782e5",
+   "properties": {
+    "change": "add",
+    "content_hash": "5893334e6871efd9cce429bd13b0e6bb04ae6136:10f32410407a1571",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Rounding.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "0e05e3d9ec2aa819",
+    "via": "commit 5893334e6871"
+   }
+  },
+  {
+   "from": "410abb717ac34449",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "5ff9e1bb921f2c920d1865b584ccdd5a9b08f622",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "b7f322952e4805f4",
+    "via": "commit 5ff9e1bb921f"
+   }
+  },
+  {
+   "from": "64e7c9424fe0478d",
+   "type": "CHANGES",
+   "to": "79caae3dfed0d5dc",
+   "properties": {
+    "change": "edit",
+    "content_hash": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Tax.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "4e385345f5e961d3",
+    "via": "commit 593b10b5ed3f"
+   }
+  },
+  {
+   "from": "653089d3fa9541df",
+   "type": "CHANGES",
+   "to": "1f106a48950782e5",
+   "properties": {
+    "change": "edit",
+    "content_hash": "e6ee63a510ccbac23125e8afbbcf10d8a7948777:73bd7c7d5cd761e6",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Rounding.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "0895bd79a22435e4",
+    "via": "commit e6ee63a510cc"
+   }
+  },
+  {
+   "from": "8ac21683da197070",
+   "type": "CHANGES",
+   "to": "05056541536f027d",
+   "properties": {
+    "change": "delete",
+    "content_hash": "8c4a30a8062e828f825b2c15191bcbac9236758a",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Legacy.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "891e9fa0c84867dc",
+    "via": "commit 8c4a30a8062e"
+   }
+  },
+  {
+   "from": "9db2d017ea744f5c",
+   "type": "CHANGES",
+   "to": "79caae3dfed0d5dc",
+   "properties": {
+    "change": "edit",
+    "content_hash": "593b10b5ed3f01de60e0bb7f4f3b79898e0352b8",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Tax.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "7795e77234391c8a",
+    "via": "commit 593b10b5ed3f"
+   }
+  },
+  {
+   "from": "a3c71cbe56c4248a",
+   "type": "CHANGES",
+   "to": "79caae3dfed0d5dc",
+   "properties": {
+    "change": "edit",
+    "content_hash": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Tax.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "83623a4ad3103274",
+    "via": "commit fb25c299b3a1"
+   }
+  },
+  {
+   "from": "bb3e576c35328032",
+   "type": "CHANGES",
+   "to": "b1c40e7a1893707e",
+   "properties": {
+    "change": "edit",
+    "content_hash": "f4d9fdfd63929ffd0b2ac71a14a8d24196a0acba",
+    "origin": "explicit",
+    "raw_path": "docs/readme.md",
+    "schema_version": "1.3.0",
+    "source_doc": "23a956bc03efcc28",
+    "via": "commit f4d9fdfd6392"
+   }
+  },
+  {
+   "from": "c1f776c884aff1df",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "edit",
+    "content_hash": "9a43effd30f9d8241d0b9f9545bcddbb96aa7a69",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "7f610d5ae1bb733d",
+    "via": "commit 9a43effd30f9"
+   }
+  },
+  {
+   "from": "c3f52801fef29199",
+   "type": "CHANGES",
+   "to": "96b06cb29d49b4c9",
+   "properties": {
+    "change": "add",
+    "content_hash": "c27a373b29f31ad9f0601057ef495ccf80d377ae:27a432ca674c1a1a",
+    "origin": "explicit",
+    "raw_path": "src/Billing/CreditNote.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "62c8d494108b954e",
+    "via": "commit c27a373b29f3"
+   }
+  },
+  {
+   "from": "c86b42db62aa2eb4",
+   "type": "CHANGES",
+   "to": "67baa0d6c13cf563",
+   "properties": {
+    "change": "add",
+    "content_hash": "04df3174d7926b3bd6f6529caeda293d6d3a5a6c",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Überweisung.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "8c42305fdbcdaaed",
+    "via": "commit 04df3174d792"
+   }
+  },
+  {
+   "from": "cd948b75eefa3ce8",
+   "type": "CHANGES",
+   "to": "05056541536f027d",
+   "properties": {
+    "change": "add",
+    "content_hash": "7bfa4895f2beaf8d15890deea1e6c9656fb21ee7",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Legacy.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "ee512ab4907c2edf",
+    "via": "commit 7bfa4895f2be"
+   }
+  },
+  {
+   "from": "cd948b75eefa3ce8",
+   "type": "CHANGES",
+   "to": "b1c40e7a1893707e",
+   "properties": {
+    "change": "add",
+    "content_hash": "7bfa4895f2beaf8d15890deea1e6c9656fb21ee7",
+    "origin": "explicit",
+    "raw_path": "docs/readme.md",
+    "schema_version": "1.3.0",
+    "source_doc": "ee512ab4907c2edf",
+    "via": "commit 7bfa4895f2be"
+   }
+  },
+  {
+   "from": "cd948b75eefa3ce8",
+   "type": "CHANGES",
+   "to": "d2c5d435d1fb2bc2",
+   "properties": {
+    "change": "add",
+    "content_hash": "7bfa4895f2beaf8d15890deea1e6c9656fb21ee7",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Invoice.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "ee512ab4907c2edf",
+    "via": "commit 7bfa4895f2be"
+   }
+  },
+  {
+   "from": "d2e7a5fd58a423f8",
+   "type": "CHANGES",
+   "to": "79caae3dfed0d5dc",
+   "properties": {
+    "change": "edit",
+    "content_hash": "fb25c299b3a1d8f77322ea4451997e84d6e875ee",
+    "origin": "explicit",
+    "raw_path": "src/Billing/Tax.cs",
+    "schema_version": "1.3.0",
+    "source_doc": "3515477dd9cbb74e",
+    "via": "commit fb25c299b3a1"
+   }
+  }
+ ]
+}
