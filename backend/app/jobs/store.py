@@ -496,6 +496,7 @@ _SOURCE_LABELS = {
     "obsidian": "Obsidian vault",
     "docx": "Documents folder",
     "azure_devops": "Azure DevOps project",
+    "git": "Git repository",
 }
 
 

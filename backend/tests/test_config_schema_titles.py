@@ -10,6 +10,7 @@ import pytest
 
 from app.pipeline.rules.schema import RULE_FILE_SCHEMA
 from app.pipeline.sources.azure_devops.config import AZURE_DEVOPS_CONFIG_SCHEMA
+from app.pipeline.sources.git.config import GIT_CONFIG_SCHEMA
 from app.pipeline.sources.obsidian_schema import OBSIDIAN_CONFIG_SCHEMA
 
 
@@ -27,8 +28,8 @@ def _properties(schema: dict[str, Any], path: str = "") -> Iterator[tuple[str, d
 
 @pytest.mark.parametrize(
     "schema",
-    [RULE_FILE_SCHEMA, OBSIDIAN_CONFIG_SCHEMA, AZURE_DEVOPS_CONFIG_SCHEMA],
-    ids=["docx", "obsidian", "azure_devops"],
+    [RULE_FILE_SCHEMA, OBSIDIAN_CONFIG_SCHEMA, AZURE_DEVOPS_CONFIG_SCHEMA, GIT_CONFIG_SCHEMA],
+    ids=["docx", "obsidian", "azure_devops", "git"],
 )
 def test_every_property_has_a_title(schema: dict[str, Any]) -> None:
     properties = list(_properties(schema))

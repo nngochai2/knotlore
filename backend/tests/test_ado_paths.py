@@ -1,7 +1,7 @@
 """Folding TFVC server paths, diff paths and checkout paths onto one code
 root + repo-relative path (ADR-0035, ADR-0037)."""
 
-from app.pipeline.sources.azure_devops.paths import CodeRoot, CodeRoots, ResolvedPath
+from app.pipeline.sources.code_files import CodeRoot, CodeRoots, ResolvedPath
 
 ROOTS = CodeRoots(
     [

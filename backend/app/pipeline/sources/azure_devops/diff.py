@@ -8,27 +8,15 @@ line that can't belong to a hunk ends it early, for headers that miscount.
 Handles git-style diffs (`a/`/`b/` prefixes) and `tf diff /format:unified`
 output (TFVC server paths with a `;C<n>` version suffix). Paths are
 returned with `/` separators and the `a/`/`b/` prefix stripped; mapping
-them onto a code root is `paths.py`'s job.
+them onto a code root is `code_files.py`'s job.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
 
-from app.pipeline.sources.azure_devops.paths import to_posix
-
-# How a change touched a file. Diffs yield add/edit/delete; TFVC changesets
-# can also report a rename. When several sources name one file, the
-# strongest kind wins (see `strongest`).
-ChangeKind = Literal["add", "edit", "delete", "rename"]
-_STRENGTH: dict[ChangeKind, int] = {"edit": 0, "rename": 1, "add": 2, "delete": 3}
-
-
-def strongest(a: ChangeKind, b: ChangeKind) -> ChangeKind:
-    return a if _STRENGTH[a] >= _STRENGTH[b] else b
-
+from app.pipeline.sources.code_files import ChangeKind, to_posix
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 _DEV_NULL = "/dev/null"

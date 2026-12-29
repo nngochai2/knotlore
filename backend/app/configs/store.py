@@ -30,17 +30,20 @@ from app.pipeline.sources.azure_devops.config import (
     AZURE_DEVOPS_CONFIG_SCHEMA,
     validate_azure_devops_config,
 )
+from app.pipeline.sources.git.config import GIT_CONFIG_SCHEMA, validate_git_config, with_text_dates
 from app.pipeline.sources.obsidian_schema import OBSIDIAN_CONFIG_SCHEMA, validate_obsidian_config
 
 _SCHEMAS_BY_SOURCE_TYPE: dict[str, dict[str, Any]] = {
     "docx": RULE_FILE_SCHEMA,
     "obsidian": OBSIDIAN_CONFIG_SCHEMA,
     "azure_devops": AZURE_DEVOPS_CONFIG_SCHEMA,
+    "git": GIT_CONFIG_SCHEMA,
 }
 _VALIDATORS_BY_SOURCE_TYPE: dict[str, Callable[[dict[str, Any]], None]] = {
     "docx": validate_rule_file,
     "obsidian": validate_obsidian_config,
     "azure_devops": validate_azure_devops_config,
+    "git": validate_git_config,
 }
 
 # No path separators, no ".." anywhere, and must not be entirely dots -- a
@@ -151,6 +154,15 @@ def _validate(source_type: str, raw: dict[str, Any]) -> None:
         raise ConfigSchemaValidationError([SchemaError(path="", message=str(exc))]) from exc
 
 
+def _telling_its_type(source_type: str, data: dict[str, Any]) -> dict[str, Any]:
+    """`data` as written to disk, where the file alone says its source type. A
+    Git config with none of the settings only Git has is a valid Azure DevOps
+    one too, so a default is written out, which changes nothing it reads."""
+    if source_type == "git" and detect_source_type(data) != "git":
+        return {**data, "branch_names": data.get("branch_names", True)}
+    return data
+
+
 def _validate_id(config_id: str) -> None:
     if ".." in config_id or not _VALID_ID_RE.match(config_id):
         raise InvalidConfigIdError(
@@ -204,7 +216,7 @@ class ConfigsStore:
     @staticmethod
     def _read_yaml(path: Path) -> dict[str, Any]:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
+        return with_text_dates(raw) if isinstance(raw, dict) else {}
 
     def list_configs(self) -> list[ConfigSummary]:
         summaries: list[ConfigSummary] = []
@@ -246,6 +258,7 @@ class ConfigsStore:
         _validate(source_type, data)
 
         path = self._dir / f"{config_id}.yml"
+        data = _telling_its_type(source_type, data)
         path.write_text(_dump_yaml(data), encoding="utf-8")
         return ConfigDetail(
             id=config_id,
@@ -257,7 +270,7 @@ class ConfigsStore:
 
     def update_config(self, config_id: str, data: dict[str, Any]) -> ConfigDetail:
         path, detail = self._checked_update(config_id, data)
-        path.write_text(_dump_yaml(data), encoding="utf-8")
+        path.write_text(_dump_yaml(detail.data), encoding="utf-8")
         return detail
 
     def check_update(self, config_id: str, data: dict[str, Any]) -> ConfigDetail:
@@ -275,6 +288,7 @@ class ConfigsStore:
         if existing_source_type is None:
             raise ConfigNotFoundError(config_id)
         _validate(existing_source_type, data)
+        data = _telling_its_type(existing_source_type, data)
 
         return path, ConfigDetail(
             id=config_id,

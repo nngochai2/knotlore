@@ -445,8 +445,12 @@ def create_preview_router(
                 f"Found no documents in '{source_path}' that this config reads.{hint}",
             )
 
-        by_name = {_relative_posix(doc.path, root): doc for doc in found}
-        documents = sorted(by_name)
+        if getattr(adapter, "names_documents_by_label", False):
+            by_name = {doc.label: doc for doc in found}
+            documents = list(by_name)  # in the adapter's order, newest first
+        else:
+            by_name = {_relative_posix(doc.path, root): doc for doc in found}
+            documents = sorted(by_name)
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:
@@ -527,7 +531,7 @@ def create_preview_router(
             raise HTTPException(
                 422,
                 f"{detail.source_type!r} configs preview against a fixture_id only; "
-                "an uploaded sample can't stand in for a tracker project",
+                "an uploaded sample can't stand in for a tracker project or a repository",
             )
         content = await sample.read()
         with TemporaryDirectory() as tmp:
