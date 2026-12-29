@@ -167,10 +167,10 @@ class Matcher:
             return References()
         if self._process is None:
             self._start()
-        started = time.monotonic()
+        started = time.perf_counter()  # monotonic() is coarse on Windows
         self._send(text)
         answer = self._receive(TIME_LIMIT, "to search it")
-        self._spent += time.monotonic() - started
+        self._spent += time.perf_counter() - started
         if self._spent > TOTAL_LIMIT:
             raise PatternError(f"took more than {TOTAL_LIMIT:g} s in all")
         if "error" in answer:

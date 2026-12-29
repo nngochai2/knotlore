@@ -128,7 +128,10 @@ GIT_CONFIG_SCHEMA: dict[str, Any] = {
                     "flags": _flags(),
                     "format": {
                         "title": "How the key is written in the graph",
-                        "description": "Such as AB#{}, which writes a match of #123 as AB#123.",
+                        "description": (
+                            "Such as AB#{}. It fills in the pattern's first group, so the pattern #(\\d+) writes "
+                            "#123 as AB#123, while #\\d+ with no group writes AB##123."
+                        ),
                         "type": "string",
                         "x-essential": False,
                         "x-default-text": "as found",

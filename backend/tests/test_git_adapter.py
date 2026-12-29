@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from app.pipeline.sources.git.adapter import GitSourceAdapter
 from app.pipeline.sources.git.branches import merged_branch
 from app.pipeline.sources.git.config import GitConfig, git_config_from_dict
 from app.pipeline.sources.git.matching import find_references, without_pull_request_numbers
-from app.pipeline.sources.git.text import clean_message
+from app.pipeline.sources.git.text import clean_line, clean_message
 from app.pipeline.types import Entity, ExtractionResult, JobResult
 from fixtures.git_repo import GitRepo, billing_repository, shallow_clone
 from test_ado_pipeline import OwnershipGraph
@@ -439,7 +440,9 @@ def test_a_repository_that_cannot_be_read_removes_nothing(
     else:
         # A commit's tree is gone, so `diff-tree` fails after the listing worked.
         tree = repo.git("rev-parse", "HEAD^{tree}")
-        (repo.folder / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
+        object_file = repo.folder / ".git" / "objects" / tree[:2] / tree[2:]
+        object_file.chmod(stat.S_IWUSR | stat.S_IRUSR)  # read-only, which Windows won't delete
+        object_file.unlink()
 
     with pytest.raises(expected) as raised:
         _run(folder, graph, store, **settings)
@@ -795,3 +798,42 @@ def test_the_committer_date_is_written_the_same_by_every_git(
     monkeypatch.setattr(repository, "_output", lambda *arguments, **options: record)
 
     assert repository.details(["abc"])["abc"].committed_at == stored
+
+
+@pytest.mark.parametrize("clean", [lambda text: clean_message(text, 10_000), lambda text: clean_line(text, 1000)])
+def test_no_part_of_an_address_is_left_at_the_cut(clean: Callable[[str], str]) -> None:
+    # Replacing long addresses shortens the text to under the limit, so what
+    # was cut through would show.
+    text = ", ".join(f"person.number{i}@very-long-domain-name.example.test" for i in range(600))
+
+    cleaned = clean(text)
+
+    assert set(cleaned.split(", ")) - {"[email]"} <= {"[email", "[emai", "[ema", "[em", "[e", "["}
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        '"o.k"@ex.com',
+        '"john doe"@ex.com',
+        '"a@b"@ex.com',
+        '<"john doe"@localhost>',
+        "o'brien@ex.com",
+        "a{b}@ex.com",
+        "root@[192.168.0.1]",
+    ],
+)
+def test_an_address_in_any_form_is_replaced(address: str) -> None:
+    assert clean_line(f"from {address} today").replace("<[email]>", "[email]") == "from [email] today"
+
+
+@pytest.mark.parametrize(
+    "hostile",
+    ['"' * 200_000, '"a' * 100_000, "a@" * 100_000, ("a@" + "b." * 50 + "1 ") * 2000, "<\"" * 100_000, "x" * 1_000_000],
+)
+def test_a_huge_crafted_message_is_searched_quickly(hostile: str) -> None:
+    started = time.perf_counter()
+
+    clean_message(hostile, 10_000)
+
+    assert time.perf_counter() - started < 5.0

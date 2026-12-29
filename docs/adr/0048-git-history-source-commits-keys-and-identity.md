@@ -101,7 +101,7 @@ The adapter detects a shallow clone and reads its boundary commits.
 - A commit that changes more than `max_files_per_commit` files (default 200) gets its node and no `CHANGES` edges, with a warning. A reformat or a vendored library would otherwise link every requirement it cites to everything.
 
 ### 9. The `git` program, plumbing commands only
-No Python dependency. The adapter runs `rev-parse`, `rev-list`, `diff-tree` and `config` (to read), which ignore nearly all of the display settings that change what `git log` prints and runs. Git 2.39 or later is required; the backend image adds the package ([#174](https://github.com/nngochai2/knotlore/issues/174)).
+No Python dependency. The adapter runs `rev-parse`, `rev-list`, `diff-tree` and `config` (to read), and `git --version`. The four commands ignore nearly all of the display settings that change what `git log` prints and runs. Git 2.39 or later is required; the backend image adds the package ([#174](https://github.com/nngochai2/knotlore/issues/174)).
 
 **Changed files are read in one `diff-tree --stdin` process, not one per commit.** For 10,000 commits that took 0.3 s against 17 s; the metadata took 0.1 s.
 
@@ -135,6 +135,17 @@ A run that finds no commits where the source had some still needs confirming (#1
 
 ### 12. Personal data
 The author's name is stored, never an email address: a link to a file needs no address, and the graph is readable by anyone who can reach it (ADR-0032). Messages carry addresses too, in trailers such as `Co-authored-by:`, so every email address in a name, message or branch name is replaced with `[email]` before anything is stored or shown. The committer is not stored.
+
+## Settled while building (#30)
+
+Decided in [#204](https://github.com/nngochai2/knotlore/pull/204) and agreed on review:
+
+- **"The innermost keyed merge wins" applies to issue keys and requirement IDs separately** (section 4). A commit with an issue key from an inner merge still gets a requirement ID that only an outer branch names.
+- **`since` means 00:00 UTC on that date** (section 6).
+- **The SHA counts towards the 72 characters** of a `COMMIT`'s name.
+- **`git --version` runs too** (section 9), with the same arguments and environment, so that a Git older than 2.39 is refused (section 11).
+- **Patterns have two time limits:** 5 s for one message or branch name, and 300 s for all of a run's. Python can't interrupt a regular expression, so matching runs in a process of its own. Going over either fails the run, names the commit and removes nothing.
+- **Windows has been tried**, on review: the source read real and large repositories, and its tests ran there without Neo4j.
 
 ## Sample config
 
@@ -209,7 +220,7 @@ No `project_url`: that stays an Azure DevOps property.
 
   Extrapolated to 10,000, that is about 10 minutes for a first run and 15 to 20 to read them again. A changed pattern, code root or file limit costs the second figure. An ordinary run, or a changed range, writes only what changed. Indexing is a sink change, [#191](https://github.com/nngochai2/knotlore/issues/191), to be fixed before v0.3 ships.
 - Commits that cite no key link files to nothing else. #176 shows that share before a user adds the source.
-- The backend run outside Docker needs `git` on `PATH`. Windows and macOS were not tried.
+- The backend run outside Docker needs `git` on `PATH`. macOS was not tried.
 
 ## Tried on throwaway repositories
 
