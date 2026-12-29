@@ -427,3 +427,15 @@ def test_a_word_and_a_number_is_not_an_id(tmp_path, cell, looks_like_one):
     result = _read(tmp_path, _tables([[cell, "x"]]), _plain(TABLE))
 
     assert bool(result.unread_tables) is looks_like_one
+
+
+def test_a_title_row_across_the_table_is_not_taken_for_the_header(tmp_path):
+    def build(document: Document) -> None:
+        _table(document, ["", ""], ["Ref", "Statement"], ["FR-1", "Book."])
+        table = document.tables[0]
+        table.cell(0, 0).merge(table.cell(0, 1)).text = "Booking rules"
+
+    result = _read(tmp_path, build, _plain(TABLE))
+
+    assert result.document_warning == 'ID FR-1 wasn\'t read. No layout reads table 1 (column "Ref").'
+    assert [table.column for table in result.unread_tables] == ['column "Ref"']

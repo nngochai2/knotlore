@@ -114,8 +114,10 @@ def _columns(row: TableRow) -> Iterable[tuple[int, str]]:
 
 
 def _column_name(rows: Sequence[TableRow], column: int, layouts: Sequence[CompiledLayout]) -> str:
-    index = rows[0].cell_at(column)
-    header = " ".join(rows[0].cells[index].split()) if index is not None else ""
+    # A title merged across the table is above the header, not it.
+    top = next((row for row in rows if len(row.cells) > 1), rows[0])
+    index = top.cell_at(column)
+    header = " ".join(top.cells[index].split()) if index is not None else ""
     if header and not _ID_SHAPED.fullmatch(header) and not _matches_a_pattern(layouts, header):
         return f'column "{header}"'
     return f"column {column + 1}"
