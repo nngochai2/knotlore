@@ -73,6 +73,8 @@ Per document can't express a file with two layouts. Per folder path ties the rul
 
 **Where the ID ends** outside a table. The same `id_pattern` is used, usually written for a whole cell (`…$`). It is matched against the start of the paragraph up to each space or punctuation mark, and the longest full match is the ID. The punctuation after it is dropped, and the rest is the text.
 
+An ID can't end right before a dot or hyphen (also U+2010 and U+2011) that is followed by a digit: such a line is left unread, and [reported](#6-what-wasnt-read). Otherwise a pattern that doesn't allow for dots reads `FR-1.2 Login` as `FR-1` with the text `2 Login`, and sub-requirements collapse into one. `FR-1. Login`, `FR-1 - Login` and `FR-1: 2 users` are read, and dashes always separate. The accepted cost is that `FR-1-2 users can …` isn't read under `^FR-\d+$`. Table cells aren't affected. (Decided 2026-12-29.)
+
 ### 3. Columns: by header or by position
 - **By header** (`id_headers`, `text_headers`): each is a list of names that mean the same column, such as `[Requirement, Requirement Description]`, matched whole, ignoring case and extra spaces. The header row is the first row that has a name from each list given; rows above it are ignored. If a row has several names from one list, the earliest in the list is used. A table without them is not this layout's. This is what tells a definition table from a traceability table with the same IDs.
 - **By position** (`id_column`, `text_column`, counted from 1 as cells are read today): `id_column` defaults to 1, for tables with no header row.
@@ -103,7 +105,7 @@ The id formula is unchanged. A file without `layouts` gives the same ids, and mo
 This extends the #179 warning. It is a **document warning** (`ExtractionResult.document_warning`), shown with its document in the job result and the preview. It warns about:
 
 1. IDs matching any layout's pattern in a table no layout claimed, naming the column;
-2. headings and paragraphs starting with such an ID that no layout read;
+2. headings and paragraphs starting with such an ID that no layout read, and those where a pattern matches only the start of the ID (see [section 2](#2-choosing-per-table-or-paragraph-first-match-in-order)). The latter are named by their whole ID (`FR-1.2`), even where `FR-1` was read. With `reads_on`, or under a heading, such a line is still taken into the text of the requirement above, and is reported all the same;
 3. rows of a claimed table whose ID cell looks like an ID (letters, then a number) but matches no pattern, such as `NFR-01` where only `BR` is configured;
 4. an unclaimed table that has the headers a `table` layout names for both the ID and the text, or the labels of a `card` layout, and whose IDs look like IDs but match no pattern. This is how a later document with a new prefix shows up.
 

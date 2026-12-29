@@ -3,7 +3,8 @@
 Extends the #179 warning, for rule files with `layouts`, to four cases:
 
 1. IDs matching a layout's pattern in a table no layout read;
-2. headings and paragraphs starting with such an ID that no layout read;
+2. headings and paragraphs starting with such an ID that no layout read, or
+   with an ID that a pattern matches only the start of;
 3. ID cells of a table that was read which match no pattern;
 4. a table no layout read that has a layout's headers or labels, and IDs that
    match no pattern.
@@ -26,6 +27,7 @@ from app.pipeline.rules.engine import (
     RuleEngine,
     TableRow,
     cells_beside,
+    cut_id,
     header_row,
     id_at_start,
     written_id,
@@ -77,7 +79,7 @@ def find_unread(engine: RuleEngine, blocks: Sequence[Block], tables: Sequence[Bo
     read = {requirement.req_id for requirement in reading.requirements}
     remarks = [
         _in_unclaimed_tables(layouts, unclaimed, read),
-        _in_lines(layouts, blocks, reading, read),
+        *_in_lines(layouts, blocks, reading, read),
         _in_claimed_tables(layouts, tables, reading),
         _in_familiar_tables(layouts, unclaimed),
     ]
@@ -157,21 +159,40 @@ def _in_unclaimed_tables(layouts: Sequence[CompiledLayout], unclaimed: Sequence[
     return f"{_ids(list(ids))} {verb} read. No layout reads {_places(places)}."
 
 
-def _in_lines(layouts: Sequence[CompiledLayout], blocks: Sequence[Block], reading: Reading, read: set[str]) -> str:
+def _in_lines(
+    layouts: Sequence[CompiledLayout], blocks: Sequence[Block], reading: Reading, read: set[str]
+) -> tuple[str, str]:
+    """Of the lines no layout read: those starting with an ID, and those whose
+    ID no pattern covers all of."""
     ids: dict[str, None] = {}
+    cut: dict[str, None] = {}
     for at, block in enumerate(blocks):
         # A line taken into the requirement above counts as not read.
         if not isinstance(block, Line) or at in reading.started:
             continue
         text = block.text.strip()
-        matches = ((layout, found[0]) for layout in layouts if (found := id_at_start(layout.id_re, text)))
-        found_id = _unread_id(matches, read)
-        if found_id is not None:
-            ids[found_id] = None
-    if not ids:
-        return ""
-    verb = "starts" if len(ids) == 1 else "start"
-    return f"{_ids(list(ids))} {verb} a paragraph or heading that no layout read."
+        matches = [(layout, found[0]) for layout in layouts if (found := id_at_start(layout.id_re, text))]
+        if matches:
+            found_id = _unread_id(matches, read)
+            if found_id is not None:
+                ids[found_id] = None
+            continue
+        # The longest, where patterns stop at different places.
+        whole = max((i for layout in layouts if (i := cut_id(layout.id_re, text))), key=len, default=None)
+        if whole is not None and whole not in read:
+            cut[whole] = None
+
+    remarks = ["", ""]
+    if ids:
+        verb = "starts" if len(ids) == 1 else "start"
+        remarks[0] = f"{_ids(list(ids))} {verb} a paragraph or heading that no layout read."
+    if cut:
+        one = len(cut) == 1
+        remarks[1] = (
+            f"{_ids(list(cut))} {'starts' if one else 'start'} a paragraph or heading, but no ID pattern covers all of "
+            f"{'it' if one else 'them'}, so {'it wasn' if one else 'they weren'}'t read."
+        )
+    return remarks[0], remarks[1]
 
 
 def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[str]:

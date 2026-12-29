@@ -207,11 +207,18 @@ _SEPARATORS = r":：;,.\-‐‑‒–—―·•|、。"
 _AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS}]+(?=\s|$))?)*")
 
 
-def leading_id(id_re: re.Pattern[str], text: str) -> re.Match[str] | None:
+# A dot or hyphen before a digit: the ID goes on. A dash separates.
+_ID_GOES_ON = re.compile(r"(?:[.\-\u2010\u2011]\d[^\W_]*)+")
+
+
+def leading_id(id_re: re.Pattern[str], text: str, cut: bool = False) -> re.Match[str] | None:
     """The longest match from the start of `text` that ends where a space or
-    punctuation mark does, or with the text (ADR-0049)."""
+    punctuation mark does, or with the text (ADR-0049). It doesn't end before a
+    dot or hyphen and a digit, unless `cut` says it may."""
     for end in range(len(text), 0, -1):
         if end < len(text) and not (text[end].isspace() or unicodedata.category(text[end]).startswith("P")):
+            continue
+        if not cut and _ID_GOES_ON.match(text, end):
             continue
         # `endpos` lets a pattern written for a whole cell (`…$`) match.
         match = id_re.match(text, 0, end)
@@ -235,15 +242,26 @@ def column_named(row: TableRow, names: tuple[str, ...]) -> int | None:
     return None
 
 
-def id_at_start(id_re: re.Pattern[str], text: str) -> tuple[re.Match[str], str] | None:
+def id_at_start(id_re: re.Pattern[str], text: str, cut: bool = False) -> tuple[re.Match[str], str] | None:
     """The ID a paragraph starts with, and the text it was matched in: without
     the typed bullet before it, if it has one."""
-    match = leading_id(id_re, text)
+    match = leading_id(id_re, text, cut)
     bullet = _BULLET.match(text)
     if match is None and bullet:
         text = text[bullet.end() :]
-        match = leading_id(id_re, text)
+        match = leading_id(id_re, text, cut)
     return None if match is None else (match, text)
+
+
+def cut_id(id_re: re.Pattern[str], text: str) -> str | None:
+    """The whole ID of a paragraph whose start only a part of matches the
+    pattern, such as `FR-1.2` where the pattern stops at `FR-1`."""
+    found = id_at_start(id_re, text, cut=True)
+    if found is None:
+        return None
+    match, text = found
+    rest = _ID_GOES_ON.match(text, match.end())
+    return None if rest is None else text[match.start() : rest.end()]
 
 
 def header_row(table: TableLayout, rows: Sequence[TableRow]) -> tuple[int, int | None, int | None] | None:
