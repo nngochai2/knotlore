@@ -780,3 +780,18 @@ def test_a_crafted_message_does_not_stall_the_address_search(hostile: str) -> No
     clean_message(hostile, 10_000)
 
     assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    "written, stored",
+    [("2023-11-15T00:13:20Z", "2023-11-15T00:13:20+00:00"), ("2023-11-15T00:13:20+07:00", "2023-11-15T00:13:20+07:00")],
+)
+def test_the_committer_date_is_written_the_same_by_every_git(
+    billing: tuple[Path, dict[str, str]], written: str, stored: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git 2.56 writes UTC as `Z`; earlier ones as `+00:00`."""
+    repository = repository_module.Repository(str(billing[0]))
+    record = f"abc\0Dev One\0{written}\0message\0\n".encode()
+    monkeypatch.setattr(repository, "_output", lambda *arguments, **options: record)
+
+    assert repository.details(["abc"])["abc"].committed_at == stored

@@ -62,6 +62,12 @@ def _path(raw: bytes) -> str:
     return raw.decode("utf-8", errors="backslashreplace")
 
 
+def _date(raw: bytes) -> str:
+    # Git 2.56 writes UTC as `Z`, earlier ones as `+00:00`.
+    date = _decode(raw)
+    return f"{date[:-1]}+00:00" if date.endswith("Z") else date
+
+
 def _records(output: bytes, fields: int) -> list[list[bytes]]:
     """`--format` output of NUL-ended fields, each record on a new line."""
     parts = output.split(b"\0")[:-1]
@@ -231,7 +237,7 @@ class Repository:
             stdin="".join(f"{sha}\n" for sha in shas).encode(),
         )
         return {
-            _decode(sha): CommitDetail(_decode(author), _decode(date), _decode(message))
+            _decode(sha): CommitDetail(_decode(author), _date(date), _decode(message))
             for sha, author, date, message in _records(output, 4)
         }
 
