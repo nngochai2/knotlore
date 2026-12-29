@@ -120,7 +120,7 @@ async def test_a_cited_requirement_with_no_spec_is_reported_unresolved(graph: Gr
     assert result["specified_in"] == []
     assert [i["work_item_id"] for i in result["issues"]] == [101]
     assert result["unresolved"] == [
-        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"]}
+        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"], "via_omitted": 0}
     ]
 
 
@@ -154,7 +154,7 @@ async def test_trace_file_reaches_issues_commits_and_requirements(graph: GraphRe
     assert requirements["BR02"]["via"] == ["requirement_ids of work item 101", "requirement_ids of work item 102"]
     assert [s["source_file"] for s in requirements["BR01"]["specified_in"]] == ["Billing spec.docx"]
     assert trace["unresolved"] == [
-        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"]}
+        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"], "via_omitted": 0}
     ]
 
 
@@ -214,7 +214,7 @@ async def test_issue_history_gathers_links_files_attachments_and_requirements(gr
     requirements = by(issue["requirements"], "req_id")
     assert set(requirements) == {"BR01", "BR02"}
     assert issue["unresolved"] == [
-        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"]}
+        {"kind": "requirement", "ref": "BR03", "via": ["requirement_ids of work item 101"], "via_omitted": 0}
     ]
 
 
@@ -226,7 +226,7 @@ async def test_issue_history_lists_children_and_reports_unmatched_attachments(gr
     assert [c["native_id"] for c in bug["changesets"]] == ["2001", "2002"]
     # The oversized diff wrote no CHANGES edges, so it's an attachment that
     # matched nothing; the parsed patch is a diff, not a missing document.
-    assert {"kind": "attachment", "ref": "huge.diff", "via": ["attachments of work item 102"]} in bug["unresolved"]
+    assert {"kind": "attachment", "ref": "huge.diff", "via": ["attachments of work item 102"], "via_omitted": 0} in bug["unresolved"]
     assert not any(u["ref"] == "rounding.PATCH" for u in bug["unresolved"])
 
 

@@ -1,7 +1,8 @@
 """Shared test setup: a real Neo4j loaded with the seed graph (ADR-0038).
 
 `seed_graph.json` is produced by the backend's `test_seed_graph.py` from the
-synthetic sample project through the real sink. It's loaded here with
+synthetic sample project through the real sink, and `git_seed_graph.json`
+from a synthetic Git repository by the same test. They're loaded here with
 generic Cypher, so these tests never import backend code.
 """
 
@@ -24,6 +25,7 @@ from knowledge_mcp.server import build_server
 from knowledge_mcp.settings import Settings
 
 SEED_PATH = Path(__file__).resolve().parent / "seed_graph.json"
+GIT_SEED_PATH = SEED_PATH.with_name("git_seed_graph.json")
 PROJECT = "https://ado.example.test/DefaultCollection/Sample"
 
 
@@ -40,15 +42,23 @@ def _label(name: str) -> str:
     return name
 
 
-def load_seed(driver: Driver, seed: dict[str, Any]) -> None:
+def load_seed(driver: Driver, *seeds: dict[str, Any]) -> None:
+    """Replace the graph with these snapshots. Nodes they share (source files
+    under one code root) are made once."""
     with driver.session() as session:
         session.run("MATCH (n) DETACH DELETE n").consume()
+    for seed in seeds:
+        _add_seed(driver, seed)
+
+
+def _add_seed(driver: Driver, seed: dict[str, Any]) -> None:
+    with driver.session() as session:
         by_labels: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
         for node in seed["nodes"]:
             by_labels[tuple(node["labels"])].append(node["properties"])
         for labels, rows in by_labels.items():
             label_clause = "".join(f":{_label(label)}" for label in labels)
-            session.run(f"UNWIND $rows AS row CREATE (n{label_clause}) SET n = row", rows=rows).consume()
+            session.run(f"UNWIND $rows AS row MERGE (n{label_clause} {{id: row.id}}) ON CREATE SET n = row", rows=rows).consume()
         by_type: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for rel in seed["relationships"]:
             by_type[rel["type"]].append(rel)
@@ -82,11 +92,31 @@ def seed() -> dict[str, Any]:
     return data
 
 
+@pytest.fixture(scope="session")
+def git_seed() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(GIT_SEED_PATH.read_text(encoding="utf-8"))
+    return data
+
+
 @pytest.fixture
 def graph(neo4j_driver: Driver, seed: dict[str, Any]) -> GraphReader:
     """The seed graph, reloaded per test so a test that adds a node can't
     leak it into the next one."""
     load_seed(neo4j_driver, seed)
+    return GraphReader(neo4j_driver)
+
+
+@pytest.fixture
+def git_graph(neo4j_driver: Driver, seed: dict[str, Any], git_seed: dict[str, Any]) -> GraphReader:
+    """The sample project and the Git repository."""
+    load_seed(neo4j_driver, seed, git_seed)
+    return GraphReader(neo4j_driver)
+
+
+@pytest.fixture
+def git_only(neo4j_driver: Driver, git_seed: dict[str, Any]) -> GraphReader:
+    """The Git repository alone: no issues, no spec."""
+    load_seed(neo4j_driver, git_seed)
     return GraphReader(neo4j_driver)
 
 

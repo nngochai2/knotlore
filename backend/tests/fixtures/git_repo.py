@@ -21,8 +21,8 @@ class GitRepo:
         folder.mkdir(parents=True, exist_ok=True)
         self.git("init", "--quiet", "--initial-branch=main")
 
-    def environment(self, at: int | None = None) -> dict[str, str]:
-        date = f"{_START + 3600 * (self.commits if at is None else at)} +0000"
+    def environment(self, at: int | None = None, offset: str = "+0000") -> dict[str, str]:
+        date = f"{_START + 3600 * (self.commits if at is None else at)} {offset}"
         return {
             "PATH": os.environ["PATH"],
             "HOME": str(self.folder),
@@ -36,11 +36,13 @@ class GitRepo:
             "GIT_COMMITTER_DATE": date,
         }
 
-    def git(self, *arguments: str, stdin: bytes | None = None, at: int | None = None) -> str:
+    def git(
+        self, *arguments: str, stdin: bytes | None = None, at: int | None = None, offset: str = "+0000"
+    ) -> str:
         done = subprocess.run(
             ["git", "-c", "core.autocrlf=false", "-c", "protocol.file.allow=always", *arguments],
             cwd=self.folder,
-            env=self.environment(at),
+            env=self.environment(at, offset),
             input=stdin,
             capture_output=True,
             check=True,
@@ -57,12 +59,20 @@ class GitRepo:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8", newline="\n")
 
-    def commit(self, message: str, files: dict[str, str | None] | None = None, *, at: int | None = None) -> str:
-        """`at` is the commit's time in hours from the start, out of order if wanted."""
+    def commit(
+        self,
+        message: str,
+        files: dict[str, str | None] | None = None,
+        *,
+        at: int | None = None,
+        offset: str = "+0000",
+    ) -> str:
+        """`at` is the commit's time in hours from the start, out of order if
+        wanted; `offset` the UTC offset it was made in."""
         self.commits += 1
         self.write(files or {})
         self.git("add", "--all")
-        self.git("commit", "--quiet", "--allow-empty", "--message", message, at=at)
+        self.git("commit", "--quiet", "--allow-empty", "--message", message, at=at, offset=offset)
         return self.git("rev-parse", "HEAD")
 
     def branch(self, name: str) -> None:

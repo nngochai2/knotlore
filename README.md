@@ -107,6 +107,8 @@ NEO4J_PASSWORD=... uv run --locked python -m knowledge_mcp    # also KNOTLORE_BI
 
 Its tools are `find`, `trace_requirement`, `trace_file`, `issue_history`, `get_node` and `graph_overview`. Every link in an answer says where it came from (`via`), and links the sources name but the graph can't follow are listed as `unresolved` ([ADR-0038](docs/adr/0038-knowledge-mcp-server-location-tools-provenance-and-test-seam.md)).
 
+The tools answer for Azure DevOps (work items and TFVC changesets) and for Git repositories. A Git commit links to what its message or its merged branch's name cites: requirement IDs, and issue keys, of which `AB#123` resolves to Azure DevOps work item 123 and any other is `unresolved` until its tracker is ingested. `trace_requirement`, `trace_file` and `issue_history` list the newest 50 commits and say how many they left out; ask for more with their `limit` argument.
+
 Or let the backend run it: the **MCP / Plugins** page lists every plugin with its support tier (core, maintained, example, or third-party for servers registered by URL), starts and stops the ones Knotlore runs, stores their credentials outside the repository (`KNOTLORE_DATA_DIR`, default `./data`), and shows the URL and snippets to paste into your AI assistant ([ADR-0039](docs/adr/0039-plugin-manifest-v1-discovery-lifecycle-credentials-and-external-registration.md)). The backend runs local plugins with `uv run`, so `uv` must be on its `PATH`.
 
 Or ingest from the CLI without the API or UI, in `backend/` with the same settings and `PYTHONPATH` as above:
