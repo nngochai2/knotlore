@@ -7,17 +7,21 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import fields, is_dataclass
 
 
-def config_fingerprint(config: object, parser_version: int) -> str:
+def config_fingerprint(config: object, parser_version: int, leave_out: Collection[str] = ()) -> str:
     """Taken from the parsed config, so comments, key order and a default
     written out change nothing. Nor does the config's own `name`, which only
-    labels it; the names of rules inside it do count. List order counts."""
+    labels it; the names of rules inside it do count. List order counts.
+
+    `leave_out` names further top-level settings that change nothing a document
+    says (a source's `unfingerprinted_settings`)."""
     parsed = _plain(config)
     if isinstance(parsed, dict):
-        parsed.pop("name", None)
+        for setting in ("name", *leave_out):
+            parsed.pop(setting, None)
     canonical = json.dumps([parser_version, parsed], sort_keys=True, default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()
 

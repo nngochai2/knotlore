@@ -81,9 +81,10 @@ class Pipeline:
         rolled back and the doc in flight either finishes clean or (if
         cancellation lands between docs) never starts.
 
-        A document is also read again when `config`, apart from its `name`, or
-        the source's `parser_version` differs from what it was last read with
-        (ADR-0020, #172).
+        A document is also read again when `config`, apart from its `name` and
+        the source's `unfingerprinted_settings`, or the source's
+        `parser_version` differs from what it was last read with (ADR-0020,
+        #172).
 
         `extraction_version` (ADR-0020) is this run's LLM prompt/model
         fingerprint, or `None` for sources/configs with no such concept.
@@ -113,7 +114,11 @@ class Pipeline:
             raise ValueError("a run with a store needs the instance_id its hash rows belong to")
         if keys is not None and instance_id is not None and isinstance(source, KeyedSource):
             source.source_key = source_key_for(keys, instance_id, source, source_path, sinks)
-        fingerprint = config_fingerprint(config, getattr(source, "parser_version", 0))
+        fingerprint = config_fingerprint(
+            config,
+            getattr(source, "parser_version", 0),
+            getattr(source, "unfingerprinted_settings", ()),
+        )
         docs = source.discover(source_path)
         relinks = getattr(source, "links_resolve_against_other_documents", False)
         # Skipped documents, with the position of their status in the result.
