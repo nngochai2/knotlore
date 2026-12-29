@@ -318,3 +318,70 @@ describe("sameConfig", () => {
     expect(sameConfig({ a: 1, flags: undefined }, { a: 1 })).toBe(true);
   });
 });
+
+describe("a docx config with layouts (ADR-0049)", () => {
+  const layouts = [
+    { id: "ly-ferry", name: "Ferry tables", kind: "table", id_headers: ["Ref"], text_headers: ["Statement", "Wording"] },
+    { id: "ly-bare", name: "Bare tables", kind: "table", id_column: 2 },
+    { id: "ly-own", name: "Use cases", kind: "table", id_pattern: "^UC-\\d+$", text_column: 3 },
+  ];
+  const data: ConfigData = { ...docxData, layouts };
+  const said = (config: ConfigData) =>
+    summarySentences(docx.schema, config).map((parts) =>
+      parts.map((p) => (typeof p === "string" ? p : `{${p.key}}`)).join(""),
+    );
+
+  it("says it reads with its layouts, and only then", () => {
+    expect(said(data)).toEqual([
+      "These rules are called {name}.",
+      "Knotlore will read your documents with these layouts, trying them in order.",
+      "{layouts}",
+      "Unless a layout says otherwise, IDs look like {id_pattern}.",
+      "Each requirement becomes a {node_label}.",
+      "Its title comes from {title_from}.",
+    ]);
+    expect(said(docxData)[1]).toBe("Knotlore will read each table row whose ID looks like {id_pattern}.");
+  });
+
+  it("says each layout in one line", () => {
+    const lines = valueLines(setting(docx.schema, "layouts"), data).map((l) => l.text);
+
+    expect(lines[0]).toBe("Ferry tables: table rows, ID under Ref, text under Statement or Wording");
+    expect(lines[1]).toBe("Bare tables: table rows, ID in column 2, text in the next cell");
+    expect(lines[2]).toMatch(/^Use cases: table rows, ID in column 1, text in column 3, IDs like /);
+  });
+
+  it("says a layout of each kind in one line", () => {
+    const kinds = [
+      { id: "ly-card", name: "Cards", kind: "card", id_labels: ["ID"], text_labels: ["Description", "Statement"] },
+      { id: "ly-head", name: "Headings", kind: "heading" },
+      { id: "ly-list", name: "Lists", kind: "paragraph", reads_on: false },
+      { id: "ly-long", name: "Long lists", kind: "paragraph", reads_on: true },
+    ];
+    const config = { ...docxData, layouts: kinds };
+
+    expect(valueLines(setting(docx.schema, "layouts"), config).map((l) => l.text)).toEqual([
+      "Cards: a table for each requirement, ID beside ID, text beside Description or Statement",
+      "Headings: headings that start with an ID, and what is under them",
+      "Lists: paragraphs and list items that start with an ID",
+      "Long lists: paragraphs and list items that start with an ID, with the paragraphs below",
+    ]);
+    expect(configErrors(docx.schema, config)).toEqual([]);
+  });
+
+  it("lists layouts among the other settings neither with nor without them", () => {
+    for (const config of [data, docxData]) {
+      expect(restSettings(docx.schema, config).map((s) => s.key)).not.toContain("layouts");
+    }
+  });
+
+  it("is valid, and keeps the list through an edit of another setting", () => {
+    expect(configErrors(docx.schema, data)).toEqual([]);
+
+    const next = settingEntry(setting(docx.schema, "name"), data).write(data, { name: "Renamed" });
+
+    expect(next.layouts).toEqual(layouts);
+    expect(sameConfig({ ...next, name: "BR" }, data)).toBe(true);
+    expect(addRule(next, "category_signals").data.layouts).toEqual(layouts);
+  });
+});

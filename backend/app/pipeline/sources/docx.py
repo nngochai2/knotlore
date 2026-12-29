@@ -2,7 +2,7 @@
 
 Owns all python-docx-specific mechanics — opening a `.docx` file, walking
 its body for paragraphs vs. tables, and reading each table row as one text
-per cell (`read_table`). Row matching and extraction
+per cell (`read_rows`). Row matching and extraction
 (id/title/category/named-extraction logic) is delegated to
 `pipeline/rules/engine.py`, ported from NAA's `DocxRuleParser`
 (`NAA/webapp/src/docx_generic_parser.py`, ADR-0001).
@@ -18,16 +18,20 @@ the rule-config level instead.
 from __future__ import annotations
 
 import hashlib
+import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from docx import Document as DocxDocument
+from docx.oxml.ns import qn
 from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
-from app.pipeline.rules.engine import RuleEngine, TableRow
+from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow, written_id
 from app.pipeline.rules.schema import RuleFile, load_rule_file
+from app.pipeline.rules.unread import BodyTable, find_unread
 from app.pipeline.sources.files import find_files
 from app.pipeline.sources.ids import document_id
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
@@ -36,28 +40,40 @@ load_config = load_rule_file
 
 
 def read_table(table: Table) -> tuple[int, list[tuple[str, ...]]]:
-    """(how many leading columns were left out, one text per cell of each row).
+    """(how many leading columns were left out, one text per cell of each row)."""
+    skipped, rows = read_rows(table)
+    return skipped, [row.cells for row in rows]
+
+
+def read_rows(table: Table) -> tuple[int, list[TableRow]]:
+    """`read_table`, with which underlying cell and which grid column each
+    text is in.
 
     Empty cells are kept, so a cell's position says which column it is in
     (#179). Only leading columns that are empty in every row are left out: a
     spacer before the IDs, which no text can shift out of."""
-    rows = [row.cells for row in table.rows]
-    leading = (next((i for i, cell in enumerate(cells) if cell.text.strip()), None) for cells in rows)
+    table_rows = [(row.grid_cols_before, row.cells) for row in table.rows]
+    leading = (
+        next((i for i, cell in enumerate(cells) if cell.text.strip()), None) for _, cells in table_rows
+    )
     skipped = min((i for i in leading if i is not None), default=0)
-    return skipped, [_cell_texts(cells[skipped:]) for cells in rows]
+    return skipped, [_row(before, cells, skipped) for before, cells in table_rows]
 
 
-def _cell_texts(cells: tuple[_Cell, ...]) -> tuple[str, ...]:
+def _row(before: int, cells: tuple[_Cell, ...], skipped: int) -> TableRow:
     """python-docx lists a merged cell once for every grid column it spans:
     those are the same underlying cell and are read once. Separate cells with
-    equal text stay separate."""
+    equal text stay separate. A vertically merged cell is the same underlying
+    cell in every row it spans."""
     texts: list[str] = []
-    previous = None
-    for cell in cells:
-        if cell._tc is not previous:
+    keys: list[object] = []
+    columns: list[tuple[int, int]] = []
+    for column, cell in enumerate(cells[skipped:], start=before + skipped):
+        if not keys or cell._tc is not keys[-1]:
             texts.append(cell.text.strip())
-        previous = cell._tc
-    return tuple(texts)
+            keys.append(cell._tc)
+        columns.append((column, len(texts) - 1))
+    return TableRow(cells=tuple(texts), keys=tuple(keys), columns=tuple(columns))
 
 
 def _element_tag(child: Any) -> str:
@@ -65,17 +81,69 @@ def _element_tag(child: Any) -> str:
     return tag.split("}")[-1] if "}" in tag else tag
 
 
+# The outline level Word gives to text that is not a heading.
+_BODY_TEXT = 9
+# Word's own heading styles are headings even where a file leaves their
+# outline level out; the number in the name then says it (ADR-0049).
+_HEADING_STYLE = re.compile(r"heading ([1-9])", re.IGNORECASE)
+
+
+def _outline_level(element: Any) -> int | None:
+    """The `w:outlineLvl` of a paragraph or paragraph style, if it sets one."""
+    found = element.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+    value = None if found is None else found.get(qn("w:val"))
+    return int(value) if value is not None and value.isdecimal() else None
+
+
+def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
+    """(whether the paragraph's style is a table of contents one, the outline
+    level the style or one it is based on sets, or else the level of a built-in
+    heading style among them)."""
+    try:
+        style: Any = paragraph.style
+        if style is None:
+            return False, None
+        contents = (style.name or "").lower().startswith("toc")
+        level: int | None = None
+        named: int | None = None
+        seen: set[str] = set()
+        while style is not None and level is None and style.style_id not in seen:
+            seen.add(style.style_id)
+            level = _outline_level(style.element)
+            heading = _HEADING_STYLE.fullmatch(style.name or "")
+            if heading and named is None:
+                named = int(heading.group(1)) - 1
+            style = style.base_style
+    except Exception:
+        # A file with a styles part python-docx can't use raises here, and
+        # whatever it raises, the document's paragraphs can still be read.
+        return False, None
+    return contents, named if level is None else level
+
+
+def _line(paragraph: Paragraph) -> Line:
+    """The paragraph as the rules see it. A table of contents only repeats
+    lines from elsewhere, so it is empty to them."""
+    contents, level = _style_of(paragraph)
+    if contents:
+        return Line("")
+    own = _outline_level(paragraph._p)
+    if own is not None:
+        level = own
+    return Line(paragraph.text, None if level == _BODY_TEXT else level)
+
+
 class DocxSourceAdapter:
     """Ported from NAA's `DocxRuleParser` (ADR-0001), split across
     `discover`/`load`/`extract` per the `SourceAdapter` protocol. `load()`
     does one pass over the document body (NAA does two — a context pass
-    and an items pass) since both need the same per-table id-row check and
-    per-row cell reading."""
+    and an items pass); what the rules don't read from it is the context."""
 
     source_type = "docx"
     # Raise when the same file and config give different output (#172).
     # 2: empty cells keep their place (#179).
-    parser_version = 2
+    # 3: rows under one merged ID cell are one requirement (#189).
+    parser_version = 3
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
     source_key = ""
 
@@ -107,73 +175,112 @@ class DocxSourceAdapter:
     def load(self, doc: SourceDoc) -> LoadedDoc:
         docx_document = DocxDocument(doc.path)
 
-        context_parts: list[str] = []
-        rows: list[TableRow] = []
-        unread_ids: list[str] = []
+        blocks: list[Block] = []
+        # What each block is as context, if it isn't read.
+        as_context: list[str] = []
+        tables: list[tuple[int, Table]] = []
+        body_tables: list[BodyTable] = []
+        paragraphs: dict[int, Paragraph] = {}
+        lines: dict[int, Line] = {}
+
+        def line_at(at: int) -> Line:
+            if at not in lines:
+                lines[at] = _line(paragraphs[at])
+            return lines[at]
+
+        def heading_above(table_at: int) -> str:
+            """The nearest heading with a text, to say where a table is."""
+            for at in range(table_at - 1, -1, -1):
+                if at in paragraphs and line_at(at).level is not None and line_at(at).text.strip():
+                    return line_at(at).text.strip()
+            return ""
 
         for child in docx_document.element.body:
             tag = _element_tag(child)
 
-            if tag == "p" and self.rule_file.context.include_paragraphs:
-                text = Paragraph(child, docx_document).text.strip()
-                if text:
-                    context_parts.append(text)
+            if tag == "p":
+                paragraph = Paragraph(child, docx_document)
+                context = self.rule_file.context.include_paragraphs
+                as_context.append(paragraph.text.strip() if context else "")
+                paragraphs[len(blocks)] = paragraph
+                blocks.append(line_at(len(blocks)) if self.rule_file.layouts else Line(""))
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
-                table_rows = [TableRow(cells=cells) for cells in read_table(table)[1]]
-
-                if self._engine.table_contains_id_row(table_rows):
-                    rows.extend(table_rows)
-                    continue
-                unread_ids.extend(self._columns_with_unread_ids(table))
+                table_rows = read_rows(table)[1]
+                rows_text: list[str] = []
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
-                    if rows_text:
-                        context_parts.append("\n".join(rows_text))
+                tables.append((len(blocks), table))
+                above = partial(heading_above, len(blocks))
+                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
+                as_context.append("\n".join(rows_text))
+                blocks.append(table_rows)
 
+        reading = self._engine.read(blocks)
+
+        unread = find_unread(self._engine, blocks, body_tables, reading)
+        remarks = list(unread.remarks)
+        # The warning a rule file without layouts has had since #179.
+        if not self.rule_file.layouts:
+            read = {requirement.req_id for requirement in reading.requirements}
+            columns: list[str] = []
+            for at, table in tables:
+                if at not in reading.used:
+                    columns.extend(self._columns_with_unread_ids(table, read))
+            if columns:
+                remarks.append(
+                    f"IDs in {', '.join(dict.fromkeys(columns))} weren't read: "
+                    "requirement IDs are read from the first column."
+                )
+
+        content = "\n\n".join(text for at, text in enumerate(as_context) if text and at not in reading.used)
         return LoadedDoc(
             doc=doc,
-            content="\n\n".join(context_parts),
-            metadata={"rows": tuple(rows), "unread_ids": tuple(dict.fromkeys(unread_ids))},
+            content=content,
+            metadata={
+                "requirements": reading.requirements,
+                "unread_remarks": tuple(remarks),
+                "unread_tables": unread.tables,
+            },
         )
 
-    def _columns_with_unread_ids(self, table: Table) -> list[str]:
-        """What to call each column holding IDs, in a table whose first column
-        has none, so nothing in it was read."""
+    def _columns_with_unread_ids(self, table: Table, read: set[str]) -> list[str]:
+        """What to call each column holding IDs not read elsewhere, in a table
+        whose first column has none, so nothing in it was read."""
         rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
         found: list[str] = []
         for column in range(1, max((len(row) for row in rows), default=0)):
-            if any(len(row) > column and self._engine.row_matches_id(row[column]) for row in rows):
+            matches = (self._engine.id_match(row[column]) for row in rows if len(row) > column)
+            if any(match and written_id(match, self.rule_file.id_format) not in read for match in matches):
                 header = rows[0][column] if len(rows[0]) > column else ""
-                named = header and not self._engine.row_matches_id(header)
+                named = header and not self._engine.id_match(header)
                 found.append(f'column {column + 1} ("{header}")' if named else f"column {column + 1}")
         return found
 
     def extract(self, loaded: LoadedDoc, config: Any) -> ExtractionResult:
         # `config` is unused: this adapter's rule file is bound at
         # construction, same as ObsidianSourceAdapter's `config` parameter.
-        rows = loaded.metadata["rows"]
-        assert isinstance(rows, tuple)
+        requirements = loaded.metadata["requirements"]
+        assert isinstance(requirements, tuple)
 
         source_file = Path(loaded.doc.path).name
-        entities, relationships = self._engine.apply(
-            list(rows),
-            doc_id=loaded.doc.doc_id,
-            source_file=source_file,
-        )
-        # Before prose extraction adds its own: these are the table rows'.
+        extracted = self._engine.build(requirements, doc_id=loaded.doc.doc_id, source_file=source_file)
+        entities, relationships = extracted.entities, extracted.relationships
+        # Before prose extraction adds its own: these are the rules'.
         textless = dict.fromkeys(str(e.properties["req_id"]) for e in entities if not e.properties["body"])
 
-        remarks: list[str] = []
-        unread_ids = loaded.metadata["unread_ids"]
-        assert isinstance(unread_ids, tuple)
-        if unread_ids:
-            remarks.append(
-                f"IDs in {', '.join(unread_ids)} weren't read: requirement IDs are read from the first column."
-            )
+        unread_remarks = loaded.metadata["unread_remarks"]
+        unread_tables = loaded.metadata["unread_tables"]
+        assert isinstance(unread_remarks, tuple) and isinstance(unread_tables, tuple)
+        remarks: list[str] = list(unread_remarks)
         if textless:
             remarks.append(f"No text for {', '.join(textless)}.")
+        if extracted.repeated:
+            verb = "is" if len(extracted.repeated) == 1 else "are"
+            remarks.append(
+                f"{', '.join(extracted.repeated)} {verb} written more than once. Only one of each was kept."
+            )
 
         warning: str | None = None
         prose_extraction = self.rule_file.context.prose_extraction
@@ -191,7 +298,7 @@ class DocxSourceAdapter:
                 # Partial success (ADR-0022, issue #20): the regex-derived
                 # entities/relationships above still get returned and
                 # written; this doc is neither `failed` nor missing its
-                # table-row output over one LLM hiccup.
+                # rule-read output over one LLM hiccup.
                 warning = f"prose extraction failed (rule {prose_extraction.id!r}): {exc}"
 
         return ExtractionResult(
@@ -201,4 +308,5 @@ class DocxSourceAdapter:
             relationships=relationships,
             warning=warning,
             document_warning=" ".join(remarks) or None,
+            unread_tables=unread_tables,
         )

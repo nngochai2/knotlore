@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Iterator
 
 import yaml
+from docx import Document as DocxDocument
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -262,4 +263,62 @@ def test_a_fixture_preview_has_no_folder_summary(tmp_path: Path) -> None:
         )
 
     assert resp.status_code == 200
+    assert resp.json()["folder"] is None
+
+
+def _spec(path: Path, *tables: list[list[str]]) -> None:
+    document = DocxDocument()
+    for rows in tables:
+        table = document.add_table(rows=len(rows), cols=len(rows[0]))
+        for i, row in enumerate(rows):
+            for j, text in enumerate(row):
+                table.cell(i, j).text = text
+    document.save(str(path))
+
+
+_LAYOUT_RULES = {
+    "name": "Invented specs",
+    "node_label": "REQUIREMENT",
+    "id_pattern": r"^BR-\d+$",
+    "layouts": [
+        {"id": "ly-1", "name": "Tables", "kind": "table", "id_headers": ["ID"], "text_headers": ["Requirement"]}
+    ],
+}
+
+
+def test_preview_gives_each_documents_warnings_and_its_tables_to_check(tmp_path: Path) -> None:
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    _spec(specs / "a.docx", [["ID", "Requirement"], ["BR-1", "Book."]])
+    _spec(specs / "b.docx", [["ID", "Requirement"], ["BR-2", ""]], [["Ref", "Part"], ["PN-1", "Bolt"]])
+    with _client(_configs(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            data={"source_path": str(specs), "document": "a.docx", "data": json.dumps(_LAYOUT_RULES)},
+        )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["warnings"], body["unread_tables"]) == ([], [])
+    assert body["folder"]["documents_to_check"] == [
+        {
+            "document": "b.docx",
+            "warnings": ["No text for BR-2."],
+            "unread_tables": [
+                {"position": 2, "heading": "", "column": 'column "Ref"', "ids": ["PN-1"], "id_count": 1}
+            ],
+        }
+    ]
+
+
+def test_preview_of_an_upload_gives_its_warnings(tmp_path: Path) -> None:
+    _spec(tmp_path / "a.docx", [["ID", "Requirement"], ["BR1", ""]])
+    with _client(_configs(tmp_path)) as client:
+        resp = client.post(
+            "/api/configs/br_requirements/preview",
+            files={"sample": ("a.docx", (tmp_path / "a.docx").read_bytes())},
+        )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["warnings"] == ["No text for BR01."]
     assert resp.json()["folder"] is None

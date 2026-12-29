@@ -5,6 +5,7 @@ Terms sharpened during the [[grill-with-docs]] session against `docs/knotlore-sp
 ## Rule file
 A YAML file, source of truth on disk, defining how to extract structured items from one document source (e.g. docx table rows). Real shape (lifted from NAA's `parsing-rules/br_requirements.yml`, see ADR-0001):
 
+- [[layout|layouts]] — optional: how the document writes its requirements (ADR-0049).
 - `id_pattern` / `id_format` — how to recognize and normalize an item's identifier.
 - `title_from` — how to derive a title (e.g. `first_line`).
 - `category_signals` — a list of `{id, name, pattern, flags}` regex signals; all matches are collected (not first-match-wins).
@@ -13,8 +14,14 @@ A YAML file, source of truth on disk, defining how to extract structured items f
 
 Not chunking parameters, not LLM prompts — Loom's extraction is deterministic pattern matching, not LLM-based (ADR-0001).
 
+## Layout
+One way a Word document writes requirements: how to recognise it, where the ID and text are, and how its IDs look. A [[rule file]]'s optional `layouts` is an ordered list of them, and then nothing is read that none of them reads; without it the file means one layout, table rows with the ID in the first cell and the text in the next. A layout's `kind` says what it reads: `table` (one requirement per row), `card` (one per table of label and value rows), `heading` (a heading that starts with the ID, and what is under it) or `paragraph` (a paragraph or list item that starts with the ID, and with `reads_on` the paragraphs below it). A table is read by the first `table` or `card` layout that reads at least one requirement from it, a paragraph by the first layout of its sort that finds an ID at its start: `heading` layouts for paragraphs with an outline level, `paragraph` layouts for the rest. A typed bullet (`•`, `-`, `*`) before the ID is the list item's marker and is skipped. Layouts aren't part of a requirement's id; a layout's `id` is the [[rule id]] on what it reads. See ADR-0049.
+
+## What wasn't read
+The part of a Word document a rule file with [[layout|layouts]] didn't read but looks like it should have, said in the document's warning (ADR-0049 section 6). Apart from it, a preview lists **tables to look at**: tables nothing read that have a column of what look like IDs. Those aren't warnings, since most hold change requests, part numbers or test cases.
+
 ## Rule ID
-The stable, generated `id` on each `category_signal`/`named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
+The stable, generated `id` on each `layouts`, `category_signal` and `named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
 
 ## Entity type / Relationship type
 Members of the fixed, versioned enum in `kg-schema/schema.json` (spec §5). Rule files map their output onto an existing type in this enum rather than declaring new Neo4j labels freely (ADR-0002). Vocabulary as of `kg-schema` 1.3.0 (ADR-0003, ADR-0036):
@@ -57,6 +64,9 @@ A named, saved recipe of **source type + source path + sink(s)** — not the rul
 
 ## Source (UI name for an Instance)
 The UI calls an [[instance]] a **Source**: the Sources page, "Add source", "Delete this source?". **Instance** stays the term in code, the API, URLs (`/instances`), stored data and these documents. Where a screen means the kind of thing read (Obsidian, Word, Azure DevOps), it says **Type**, so the two aren't confused. See ADR-0047.
+
+## Run warning
+Something about a whole job run that a user should know, such as that a limit left part of the source out. A [[source]] adapter reports it on every run while it applies, even when every document is skipped, and the run still succeeds. Distinct from a warning on one document, which is lost when that document is next skipped as unchanged.
 
 ## Issue
 A tracker item imported **read-only** as an `ISSUE` node, with `tracker` (e.g. `azure-devops`) and `kind` (Bug, Task, PBI…). In Azure DevOps it's called a **work item**, and that's the only tracker in v0.1. It holds title, state, iteration/area, estimate, description and acceptance criteria. It also holds `requirement_ids`, the requirement IDs it cites, which MCP tools join to `REQUIREMENT.req_id` at query time: a property, not an edge (ADR-0036). Work item links (`parent_id`, `related_ids`) and attachments (`attachment_names`, `attachment_md5s`) are query-time properties for the same reason (ADR-0037). Its document's content hash is the work item's revision number, `rev:<n>`. Write actions (creating or updating items) belong to the optional Azure DevOps MCP plugin, not to ingestion. See ADR-0030, ADR-0035, ADR-0036, ADR-0037.

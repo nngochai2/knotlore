@@ -35,7 +35,7 @@ export function RulesSummary({
   onStartOver?: () => void;
   onAddRule: (list: RuleList) => void;
 }) {
-  const rest = restSettings(schema);
+  const rest = restSettings(schema, data);
   return (
     <section aria-label="Summary" className="px-5 py-4">
       <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -48,26 +48,40 @@ export function RulesSummary({
       </div>
 
       <div className="space-y-2 text-sm leading-7">
-        {summarySentences(schema).map((parts, i) => (
-          <p key={i}>
-            {parts.map((part, j) =>
-              typeof part === "string" ? (
-                <span key={j}>{part}</span>
-              ) : (
-                <Chip
-                  key={j}
-                  settingKey={part.key}
-                  title={part.title}
-                  openKey={chips.openKey}
-                  onOpen={chips.onOpen}
-                  hasError={chips.errorKeys.has(part.key)}
-                >
-                  {shownValue(part, data).text ?? part.defaultText ?? "not set"}
-                </Chip>
-              ),
-            )}
-          </p>
-        ))}
+        {summarySentences(schema, data).map((parts, i) => {
+          const [only] = parts;
+          // A sentence that is only a list shows a line for each entry. The
+          // page doesn't edit these yet (#184), so they aren't chips.
+          if (parts.length === 1 && typeof only === "object" && only.schema.type === "array") {
+            return (
+              <ul key={i} aria-label={only.title} className="list-disc pl-5">
+                {valueLines(only, data).map((line, j) => (
+                  <li key={j}>{line.text}</li>
+                ))}
+              </ul>
+            );
+          }
+          return (
+            <p key={i}>
+              {parts.map((part, j) =>
+                typeof part === "string" ? (
+                  <span key={j}>{part}</span>
+                ) : (
+                  <Chip
+                    key={j}
+                    settingKey={part.key}
+                    title={part.title}
+                    openKey={chips.openKey}
+                    onOpen={chips.onOpen}
+                    hasError={chips.errorKeys.has(part.key)}
+                  >
+                    {shownValue(part, data).text ?? part.defaultText ?? "not set"}
+                  </Chip>
+                ),
+              )}
+            </p>
+          );
+        })}
       </div>
 
       {rest.length > 0 && (

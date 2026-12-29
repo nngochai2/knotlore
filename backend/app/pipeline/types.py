@@ -96,6 +96,22 @@ class Relationship:
 
 
 @dataclass(frozen=True)
+class UnreadTable:
+    """A table nothing read that has a column of what look like IDs: one to
+    look at, not necessarily one with requirements (ADR-0049)."""
+
+    # Its number among the document's tables, from 1.
+    position: int
+    # The heading above it, or "".
+    heading: str
+    # `column "Ref"`, or `column 2` where it has no header.
+    column: str
+    # The first few of the column's IDs, and how many it has.
+    ids: tuple[str, ...]
+    id_count: int
+
+
+@dataclass(frozen=True)
 class ExtractionResult:
     """Output of extraction + rule engine for one document; the shape
     `SinkAdapter.write()` consumes and `DryRunSink` collects verbatim.
@@ -113,6 +129,8 @@ class ExtractionResult:
     `document_warning` is about what the document itself says, such as a
     requirement with no text. Reading it again would say the same, so unlike
     `warning` it doesn't make the next run retry.
+
+    `unread_tables` is for a preview only: a run doesn't report it.
     """
 
     doc_id: str
@@ -121,6 +139,7 @@ class ExtractionResult:
     relationships: tuple[Relationship, ...] = ()
     warning: str | None = None
     document_warning: str | None = None
+    unread_tables: tuple[UnreadTable, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -183,3 +202,5 @@ class DocStatus:
 class JobResult:
     doc_statuses: list[DocStatus] = field(default_factory=list)
     orphans: list[OrphanFlag] = field(default_factory=list)
+    # About the run as a whole, from the source adapter (`WarningSource`).
+    warnings: list[str] = field(default_factory=list)

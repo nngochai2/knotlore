@@ -658,6 +658,18 @@ export interface components {
             /** Sources Setting */
             sources_setting: string;
         };
+        /**
+         * DocumentToCheckOut
+         * @description A document of a previewed folder with something to look at.
+         */
+        DocumentToCheckOut: {
+            /** Document */
+            document: string;
+            /** Unread Tables */
+            unread_tables: components["schemas"]["UnreadTableOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
         /** EntityOut */
         EntityOut: {
             /** Id */
@@ -689,6 +701,16 @@ export interface components {
             folder: components["schemas"]["FolderSummaryOut"] | null;
             /** Relationships */
             relationships: components["schemas"]["RelationshipOut"][];
+            /**
+             * Unread Tables
+             * @default []
+             */
+            unread_tables: components["schemas"]["UnreadTableOut"][];
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /** FindingOut */
         FindingOut: {
@@ -708,6 +730,11 @@ export interface components {
             document: string;
             /** Documents */
             documents: string[];
+            /**
+             * Documents To Check
+             * @default []
+             */
+            documents_to_check: components["schemas"]["DocumentToCheckOut"][];
             /** Entity Counts */
             entity_counts: {
                 [key: string]: number;
@@ -835,6 +862,8 @@ export interface components {
             status: "pending" | "running" | "completed" | "failed" | "cancelled";
             /** Updated At */
             updated_at: string;
+            /** Warnings */
+            warnings: string[];
         };
         /** ManifestErrorOut */
         ManifestErrorOut: {
@@ -1119,6 +1148,22 @@ export interface components {
             path: string[];
             /** Value */
             value: unknown;
+        };
+        /**
+         * UnreadTableOut
+         * @description A table nothing read that has a column of what look like IDs (ADR-0049).
+         */
+        UnreadTableOut: {
+            /** Column */
+            column: string;
+            /** Heading */
+            heading: string;
+            /** Id Count */
+            id_count: number;
+            /** Ids */
+            ids: string[];
+            /** Position */
+            position: number;
         };
         /** UpdateConfigRequest */
         UpdateConfigRequest: {

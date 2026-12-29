@@ -106,6 +106,149 @@ NAMED_EXTRACTION_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+_HEADER_NAMES: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string", "minLength": 1},
+    "minItems": 1,
+}
+_COLUMN_NUMBER: dict[str, Any] = {"type": "integer", "minimum": 1}
+
+# One branch per `kind` of layout (ADR-0049). A branch's `x-line`,
+# `x-line-parts` and its properties' `x-line` are how the Rules summary words it.
+def _layout_schema(
+    kind: str, title: str, line: str, parts: list[dict[str, Any]], settings: dict[str, Any], required: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """The branch of `layouts` for one `kind`: what every layout has, and its
+    own `settings`."""
+    return {
+        "title": title,
+        "type": "object",
+        "required": ["id", "name", "kind", *required],
+        "x-line": "{name}: " + line,
+        "x-line-parts": [*parts, {"settings": ["id_pattern"]}],
+        "properties": {
+            "id": _STABLE_ID_ENTRY_PROPERTIES["id"],
+            "name": {
+                "title": "Name",
+                "description": "What this layout is called.",
+                "type": "string",
+                "minLength": 1,
+            },
+            "kind": {
+                "title": "Kind of layout",
+                "description": "How this layout's requirements are written.",
+                "type": "string",
+                "const": kind,
+            },
+            **settings,
+            "id_pattern": {
+                "title": "How requirement IDs look",
+                "description": "Only for this layout; the matching options and spelling above then don't apply.",
+                "type": "string",
+                "minLength": 1,
+                "x-kind": "pattern",
+                "x-line": "IDs like {value}",
+            },
+            "id_format": {
+                "title": "How IDs are written in the graph",
+                "description": "Turns every match into one spelling.",
+                "type": "string",
+            },
+            "id_flags": {
+                "title": "Upper and lower case in IDs",
+                "description": "Ignoring case matches br01 as well as BR01.",
+                "type": "string",
+                **_FLAG_CHOICES,
+            },
+        },
+        "additionalProperties": False,
+    }
+
+
+TABLE_LAYOUT_SCHEMA = _layout_schema(
+    "table",
+    "A table with one requirement per row",
+    "table rows",
+    # For each column: the settings that can say where it is, then what is
+    # said when neither is set.
+    [
+        {"settings": ["id_headers", "id_column"], "default": "ID in column 1"},
+        {"settings": ["text_headers", "text_column"], "default": "text in the next cell"},
+    ],
+    {
+        "id_headers": {
+            "title": "ID column headers",
+            "description": "Names the ID column goes by.",
+            "x-line": "ID under {value}",
+            **_HEADER_NAMES,
+        },
+        "text_headers": {
+            "title": "Text column headers",
+            "description": "Names the column with the requirement's text goes by.",
+            "x-line": "text under {value}",
+            **_HEADER_NAMES,
+        },
+        "id_column": {
+            "title": "ID column number",
+            "description": "Counted from 1, for tables with no header row.",
+            "x-line": "ID in column {value}",
+            **_COLUMN_NUMBER,
+        },
+        "text_column": {
+            "title": "Text column number",
+            "description": "Counted from 1. Without it, the cell after the ID.",
+            "x-line": "text in column {value}",
+            **_COLUMN_NUMBER,
+        },
+    },
+)
+
+CARD_LAYOUT_SCHEMA = _layout_schema(
+    "card",
+    "A small table for each requirement",
+    "a table for each requirement",
+    [{"settings": ["id_labels"]}, {"settings": ["text_labels"]}],
+    {
+        "id_labels": {
+            "title": "ID labels",
+            "description": "Names of the cell that stands before the ID.",
+            "x-line": "ID beside {value}",
+            **_HEADER_NAMES,
+        },
+        "text_labels": {
+            "title": "Text labels",
+            "description": "Names of the cell that stands before the requirement's text.",
+            "x-line": "text beside {value}",
+            **_HEADER_NAMES,
+        },
+    },
+    required=("id_labels", "text_labels"),
+)
+
+HEADING_LAYOUT_SCHEMA = _layout_schema(
+    "heading",
+    "A heading that starts with the ID",
+    "headings that start with an ID, and what is under them",
+    [],
+    {},
+)
+
+PARAGRAPH_LAYOUT_SCHEMA = _layout_schema(
+    "paragraph",
+    "A paragraph or list item that starts with the ID",
+    "paragraphs and list items that start with an ID",
+    [{"settings": ["reads_on"]}],
+    {
+        "reads_on": {
+            "title": "Read on",
+            "description": "Also take the paragraphs below, up to the next heading or requirement.",
+            "type": "boolean",
+            "default": False,
+            "x-line": "with the paragraphs below",
+        },
+    },
+)
+
 PROSE_EXTRACTION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["id"],
@@ -156,6 +299,7 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         "id_pattern",
         "node_label",
         "title_from",
+        "layouts",
         "category_signals",
         "named_extractions",
         "id_format",
@@ -168,6 +312,18 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         "Each row becomes a {node_label}.",
         "Its title comes from {title_from}.",
     ],
+    # Instead of `x-summary` when the setting named here is set. A sentence
+    # that is only a list setting shows one line for each of its entries.
+    "x-summary-when": {
+        "layouts": [
+            "These rules are called {name}.",
+            "Knotlore will read your documents with these layouts, trying them in order.",
+            "{layouts}",
+            "Unless a layout says otherwise, IDs look like {id_pattern}.",
+            "Each requirement becomes a {node_label}.",
+            "Its title comes from {title_from}.",
+        ],
+    },
     "properties": {
         "name": {
             "title": "Config name",
@@ -179,19 +335,19 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
             "x-example": "Billing spec rules",
         },
         "node_label": {
-            "title": "What each row becomes",
+            "title": "What each requirement becomes",
             "x-suggestions": list(ENTITY_TYPE_NAMES),
             "x-value-text": ENTITY_TYPE_NAMES,
-            "description": "The type each requirement row gets in the graph.",
+            "description": "The type each requirement gets in the graph.",
             "type": "string",
             "minLength": 1,
             "x-essential": True,
-            "x-question": "What is each row: a requirement, a rule, a decision?",
+            "x-question": "What is each one: a requirement, a rule, a decision?",
             "x-example": "Requirement",
         },
         "id_pattern": {
             "title": "How requirement IDs look",
-            "description": "A table row whose first cell matches is read as one requirement.",
+            "description": "Text that looks like this is read as a requirement's ID.",
             "type": "string",
             "minLength": 1,
             "x-kind": "pattern",
@@ -226,6 +382,18 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
             # Anything but `first_line` leaves the ID as the title.
             "x-suggestions": ["first_line", "id"],
             "x-value-text": {"first_line": "the first line of the requirement's text", "id": "its requirement ID"},
+        },
+        "layouts": {
+            "title": "Layouts",
+            "description": "Ways your documents write requirements, tried in this order.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "oneOf": [TABLE_LAYOUT_SCHEMA, CARD_LAYOUT_SCHEMA, HEADING_LAYOUT_SCHEMA, PARAGRAPH_LAYOUT_SCHEMA]
+            },
+            "x-essential": False,
+            # Nothing to say without them, and the page can't add one yet (#184).
+            "x-hide-unset": True,
         },
         "category_signals": {
             "title": "Categories",
@@ -333,6 +501,65 @@ class RuleContext:
     prose_extraction: ProseExtraction = field(default_factory=ProseExtraction)
 
 
+@dataclass(frozen=True, kw_only=True)
+class Layout:
+    """One `layouts` entry (ADR-0049). `id_pattern`, `id_format` and
+    `id_flags` are what applies to this layout, its own or the rule file's."""
+
+    id: str
+    name: str
+    id_pattern: str
+    id_format: str = "{}"
+    id_flags: str = ""
+
+    @property
+    def takes_more(self) -> bool:
+        """Whether a requirement's text runs on into the paragraphs below."""
+        return False
+
+
+@dataclass(frozen=True, kw_only=True)
+class TableLayout(Layout):
+    """One requirement per row. A column is found by its header's names or by
+    its number, counted from 1; with neither, the ID is in the first and the
+    text in the cell after it."""
+
+    id_headers: tuple[str, ...] = ()
+    text_headers: tuple[str, ...] = ()
+    id_column: int | None = None
+    text_column: int | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CardLayout(Layout):
+    """One requirement per table of label and value rows: the ID and the text
+    are each in the cell after one of their labels."""
+
+    id_labels: tuple[str, ...]
+    text_labels: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class HeadingLayout(Layout):
+    """A heading that starts with the ID, and what is under it."""
+
+    @property
+    def takes_more(self) -> bool:
+        return True
+
+
+@dataclass(frozen=True, kw_only=True)
+class ParagraphLayout(Layout):
+    """A paragraph or list item that starts with the ID and, with `reads_on`,
+    the paragraphs below it."""
+
+    reads_on: bool = False
+
+    @property
+    def takes_more(self) -> bool:
+        return self.reads_on
+
+
 @dataclass(frozen=True)
 class RuleFile:
     """A loaded, structured rule file — the parsed counterpart of the YAML
@@ -347,6 +574,8 @@ class RuleFile:
     category_signals: tuple[CategorySignal, ...] = ()
     named_extractions: tuple[NamedExtraction, ...] = ()
     context: RuleContext = field(default_factory=RuleContext)
+    # Tried in order. Empty: table rows, ID in the first cell, text in the next.
+    layouts: tuple[Layout, ...] = ()
 
 
 def validate_rule_file(raw: dict[str, Any]) -> None:
@@ -355,10 +584,51 @@ def validate_rule_file(raw: dict[str, Any]) -> None:
     found, same as `jsonschema.validate`."""
     Draft202012Validator(RULE_FILE_SCHEMA).validate(raw)
     _check_stable_ids_are_unique(raw)
+    _check_one_way_to_each_column(raw)
+
+
+def _check_one_way_to_each_column(raw: dict[str, Any]) -> None:
+    for layout in raw.get("layouts", []):
+        for part in ("id", "text"):
+            if f"{part}_headers" in layout and f"{part}_column" in layout:
+                raise ValueError(
+                    f"layout {layout['name']!r} has both {part}_headers and {part}_column: give one of them"
+                )
+
+
+def _layout(entry: dict[str, Any], raw: dict[str, Any]) -> Layout:
+    # A pattern of its own comes with its own spelling and flags, never the
+    # rule file's, which belong to another pattern.
+    inherited = entry if "id_pattern" in entry else {**raw, **entry}
+    common: dict[str, Any] = {
+        "id": entry["id"],
+        "name": entry["name"],
+        "id_pattern": inherited["id_pattern"],
+        "id_format": inherited.get("id_format", "{}"),
+        "id_flags": inherited.get("id_flags", ""),
+    }
+    kind = entry["kind"]
+    if kind == "card":
+        return CardLayout(**common, id_labels=tuple(entry["id_labels"]), text_labels=tuple(entry["text_labels"]))
+    if kind == "heading":
+        return HeadingLayout(**common)
+    if kind == "paragraph":
+        return ParagraphLayout(**common, reads_on=entry.get("reads_on", False))
+    return TableLayout(
+        **common,
+        id_headers=tuple(entry.get("id_headers", ())),
+        text_headers=tuple(entry.get("text_headers", ())),
+        id_column=entry.get("id_column"),
+        text_column=entry.get("text_column"),
+    )
 
 
 def _check_stable_ids_are_unique(raw: dict[str, Any]) -> None:
-    entries = [*raw.get("category_signals", []), *raw.get("named_extractions", [])]
+    entries = [
+        *raw.get("layouts", []),
+        *raw.get("category_signals", []),
+        *raw.get("named_extractions", []),
+    ]
     prose_extraction_raw = raw.get("context", {}).get("prose_extraction")
     if prose_extraction_raw is not None:
         entries.append(prose_extraction_raw)
@@ -427,6 +697,7 @@ def rule_file_from_dict(raw: dict[str, Any]) -> RuleFile:
             include_non_br_tables=context_raw.get("include_non_br_tables", True),
             prose_extraction=prose_extraction,
         ),
+        layouts=tuple(_layout(entry, raw) for entry in raw.get("layouts", [])),
     )
 
 
