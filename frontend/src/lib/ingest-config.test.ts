@@ -108,6 +108,8 @@ describe("folderPreviewSummary", () => {
     const summary = folderPreviewSummary({
       doc_id: "d",
       content_hash: "h",
+      warnings: [],
+      unread_tables: [],
       entities: Array.from({ length: 8 }, (_, i) => ({
         id: `e${i}`,
         type: "TASK",
@@ -117,7 +119,7 @@ describe("folderPreviewSummary", () => {
         properties: {},
       })),
       relationships: [],
-      folder: { documents: ["a.md", "b.md"], document: "a.md", entity_counts: { TAG: 2, TASK: 9 } },
+      folder: { documents: ["a.md", "b.md"], document: "a.md", entity_counts: { TAG: 2, TASK: 9 }, documents_to_check: [] },
     });
     expect(summary.documentCount).toBe(2);
     expect(summary.counts).toEqual([

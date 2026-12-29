@@ -184,7 +184,8 @@ def test_a_traceability_table_without_the_text_header_is_not_read(tmp_path):
     result = _read(path, _rules([BY_HEADER]))
 
     assert _texts(result) == [("FR-1", "Take a booking.")]
-    assert result.document_warning is None
+    # BR-4 is read nowhere in the document, so it is reported (ADR-0049 section 6).
+    assert result.document_warning == 'ID BR-4 wasn\'t read. No layout reads table 2 (column "BR ID").'
 
 
 def test_nothing_is_read_that_no_layout_reads_and_it_stays_context(tmp_path):

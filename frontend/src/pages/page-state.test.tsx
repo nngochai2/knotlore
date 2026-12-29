@@ -181,7 +181,7 @@ describe("Rules", () => {
     data: { folders: ["notes"] },
     json_schema: { type: "object", properties: { folders: { type: "array", items: { type: "string" } } } },
   };
-  const preview = { entities: [{ id: "x", type: "Note", name: "Alpha", properties: {} }], relationships: [] };
+  const preview = { entities: [{ id: "x", type: "Note", name: "Alpha", properties: {} }], relationships: [], warnings: [], unread_tables: [] };
   const seed: Seed = [
     [["configs"], configs],
     [["configs", "obsidian-default"], saved],

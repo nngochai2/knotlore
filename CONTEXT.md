@@ -17,6 +17,9 @@ Not chunking parameters, not LLM prompts — Loom's extraction is deterministic 
 ## Layout
 One way a Word document writes requirements: how to recognise it, where the ID and text are, and how its IDs look. A [[rule file]]'s optional `layouts` is an ordered list of them, and then nothing is read that none of them reads; without it the file means one layout, table rows with the ID in the first cell and the text in the next. A layout's `kind` says what it reads: `table` (one requirement per row), `card` (one per table of label and value rows), `heading` (a heading that starts with the ID, and what is under it) or `paragraph` (a paragraph or list item that starts with the ID, and with `reads_on` the paragraphs below it). A table is read by the first `table` or `card` layout that reads at least one requirement from it, a paragraph by the first layout of its sort that finds an ID at its start: `heading` layouts for paragraphs with an outline level, `paragraph` layouts for the rest. A typed bullet (`•`, `-`, `*`) before the ID is the list item's marker and is skipped. Layouts aren't part of a requirement's id; a layout's `id` is the [[rule id]] on what it reads. See ADR-0049.
 
+## What wasn't read
+The part of a Word document a rule file with [[layout|layouts]] didn't read but looks like it should have, said in the document's warning (ADR-0049 section 6). Apart from it, a preview lists **tables to look at**: tables nothing read that have a column of what look like IDs. Those aren't warnings, since most hold change requests, part numbers or test cases.
+
 ## Rule ID
 The stable, generated `id` on each `layouts`, `category_signal` and `named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
 

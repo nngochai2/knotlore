@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +29,9 @@ from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
-from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow
+from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow, written_id
 from app.pipeline.rules.schema import RuleFile, load_rule_file
+from app.pipeline.rules.unread import BodyTable, find_unread
 from app.pipeline.sources.files import find_files
 from app.pipeline.sources.ids import document_id
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
@@ -177,6 +179,21 @@ class DocxSourceAdapter:
         # What each block is as context, if it isn't read.
         as_context: list[str] = []
         tables: list[tuple[int, Table]] = []
+        body_tables: list[BodyTable] = []
+        paragraphs: dict[int, Paragraph] = {}
+        lines: dict[int, Line] = {}
+
+        def line_at(at: int) -> Line:
+            if at not in lines:
+                lines[at] = _line(paragraphs[at])
+            return lines[at]
+
+        def heading_above(table_at: int) -> str:
+            """The nearest heading with a text, to say where a table is."""
+            for at in range(table_at - 1, -1, -1):
+                if at in paragraphs and line_at(at).level is not None and line_at(at).text.strip():
+                    return line_at(at).text.strip()
+            return ""
 
         for child in docx_document.element.body:
             tag = _element_tag(child)
@@ -185,7 +202,8 @@ class DocxSourceAdapter:
                 paragraph = Paragraph(child, docx_document)
                 context = self.rule_file.context.include_paragraphs
                 as_context.append(paragraph.text.strip() if context else "")
-                blocks.append(_line(paragraph) if self._engine.reads_paragraphs else Line(""))
+                paragraphs[len(blocks)] = paragraph
+                blocks.append(line_at(len(blocks)) if self.rule_file.layouts else Line(""))
 
             elif tag == "tbl":
                 table = Table(child, docx_document)
@@ -194,34 +212,49 @@ class DocxSourceAdapter:
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                 tables.append((len(blocks), table))
+                above = partial(heading_above, len(blocks))
+                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
                 as_context.append("\n".join(rows_text))
                 blocks.append(table_rows)
 
         reading = self._engine.read(blocks)
 
-        unread_ids: list[str] = []
-        # What layouts leave unread is for #182 part 3 to report.
+        unread = find_unread(self._engine, blocks, body_tables, reading)
+        remarks = list(unread.remarks)
+        # The warning a rule file without layouts has had since #179.
         if not self.rule_file.layouts:
+            read = {requirement.req_id for requirement in reading.requirements}
+            columns: list[str] = []
             for at, table in tables:
                 if at not in reading.used:
-                    unread_ids.extend(self._columns_with_unread_ids(table))
+                    columns.extend(self._columns_with_unread_ids(table, read))
+            if columns:
+                remarks.append(
+                    f"IDs in {', '.join(dict.fromkeys(columns))} weren't read: "
+                    "requirement IDs are read from the first column."
+                )
 
         content = "\n\n".join(text for at, text in enumerate(as_context) if text and at not in reading.used)
         return LoadedDoc(
             doc=doc,
             content=content,
-            metadata={"requirements": reading.requirements, "unread_ids": tuple(dict.fromkeys(unread_ids))},
+            metadata={
+                "requirements": reading.requirements,
+                "unread_remarks": tuple(remarks),
+                "unread_tables": unread.tables,
+            },
         )
 
-    def _columns_with_unread_ids(self, table: Table) -> list[str]:
-        """What to call each column holding IDs, in a table whose first column
-        has none, so nothing in it was read."""
+    def _columns_with_unread_ids(self, table: Table, read: set[str]) -> list[str]:
+        """What to call each column holding IDs not read elsewhere, in a table
+        whose first column has none, so nothing in it was read."""
         rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
         found: list[str] = []
         for column in range(1, max((len(row) for row in rows), default=0)):
-            if any(len(row) > column and self._engine.row_matches_id(row[column]) for row in rows):
+            matches = (self._engine.id_match(row[column]) for row in rows if len(row) > column)
+            if any(match and written_id(match, self.rule_file.id_format) not in read for match in matches):
                 header = rows[0][column] if len(rows[0]) > column else ""
-                named = header and not self._engine.row_matches_id(header)
+                named = header and not self._engine.id_match(header)
                 found.append(f'column {column + 1} ("{header}")' if named else f"column {column + 1}")
         return found
 
@@ -237,13 +270,10 @@ class DocxSourceAdapter:
         # Before prose extraction adds its own: these are the rules'.
         textless = dict.fromkeys(str(e.properties["req_id"]) for e in entities if not e.properties["body"])
 
-        remarks: list[str] = []
-        unread_ids = loaded.metadata["unread_ids"]
-        assert isinstance(unread_ids, tuple)
-        if unread_ids:
-            remarks.append(
-                f"IDs in {', '.join(unread_ids)} weren't read: requirement IDs are read from the first column."
-            )
+        unread_remarks = loaded.metadata["unread_remarks"]
+        unread_tables = loaded.metadata["unread_tables"]
+        assert isinstance(unread_remarks, tuple) and isinstance(unread_tables, tuple)
+        remarks: list[str] = list(unread_remarks)
         if textless:
             remarks.append(f"No text for {', '.join(textless)}.")
         if extracted.repeated:
@@ -278,4 +308,5 @@ class DocxSourceAdapter:
             relationships=relationships,
             warning=warning,
             document_warning=" ".join(remarks) or None,
+            unread_tables=unread_tables,
         )

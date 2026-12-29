@@ -126,6 +126,28 @@ class RelationshipOut(ResponseModel):
     to_name: str | None = None
 
 
+class UnreadTableOut(ResponseModel):
+    """A table nothing read that has a column of what look like IDs (ADR-0049)."""
+
+    # Its number among the document's tables, from 1.
+    position: int
+    # The heading above it, or "".
+    heading: str
+    # `column "Ref"`, or `column 2` where it has no header.
+    column: str
+    # The first few of the column's IDs, and how many it has.
+    ids: list[str]
+    id_count: int
+
+
+class DocumentToCheckOut(ResponseModel):
+    """A document of a previewed folder with something to look at."""
+
+    document: str
+    warnings: list[str]
+    unread_tables: list[UnreadTableOut]
+
+
 class FolderSummaryOut(ResponseModel):
     """A preview against a `source_path` (#152): what the config reads there."""
 
@@ -135,6 +157,8 @@ class FolderSummaryOut(ResponseModel):
     document: str
     # Entities by type across every document in the folder.
     entity_counts: dict[str, int]
+    # The documents with warnings or tables nothing read, sorted.
+    documents_to_check: list[DocumentToCheckOut] = []
 
 
 class ExtractionResultOut(ResponseModel):
@@ -142,6 +166,9 @@ class ExtractionResultOut(ResponseModel):
     content_hash: str
     entities: list[EntityOut]
     relationships: list[RelationshipOut]
+    # What a run would say about the document.
+    warnings: list[str] = []
+    unread_tables: list[UnreadTableOut] = []
     # Only for a preview against a `source_path`; null otherwise.
     folder: FolderSummaryOut | None = None
 
@@ -150,6 +177,19 @@ class SamplesOut(ResponseModel):
     source_type: str
     fixtures: list[str]
     accepts_upload: bool
+
+
+def _warnings(result: ExtractionResult) -> list[str]:
+    return [warning for warning in (result.document_warning, result.warning) if warning]
+
+
+def _unread_tables(result: ExtractionResult) -> list[UnreadTableOut]:
+    return [
+        UnreadTableOut(
+            position=t.position, heading=t.heading, column=t.column, ids=list(t.ids), id_count=t.id_count
+        )
+        for t in result.unread_tables
+    ]
 
 
 def _to_extraction_result_out(
@@ -174,6 +214,8 @@ def _to_extraction_result_out(
             )
             for r in result.relationships
         ],
+        warnings=_warnings(result),
+        unread_tables=_unread_tables(result),
     )
 
 
@@ -244,6 +286,7 @@ def _run_dryrun_for_doc(
     target_doc_id: str,
     names: dict[str, str],
     counts: Counter[str] | None = None,
+    to_check: list[DocumentToCheckOut] | None = None,
 ) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
@@ -264,6 +307,22 @@ def _run_dryrun_for_doc(
         # By node, as the graph would hold them: one written by two documents counts once.
         types = {e.id: e.type for result in sink.results.values() for e in result.entities}
         counts.update(types.values())
+    if to_check is not None:
+        labels = {s.doc_id: s.label for s in job_result.doc_statuses}
+        to_check.extend(
+            sorted(
+                (
+                    DocumentToCheckOut(
+                        document=labels.get(doc_id) or doc_id,
+                        warnings=_warnings(result),
+                        unread_tables=_unread_tables(result),
+                    )
+                    for doc_id, result in sink.results.items()
+                    if _warnings(result) or result.unread_tables
+                ),
+                key=lambda d: d.document,
+            )
+        )
     doc_ids = [target_doc_id]
     if isinstance(adapter, AzureDevOpsSourceAdapter):
         doc_ids += adapter.linked_doc_ids(target_doc_id)
@@ -395,9 +454,15 @@ def create_preview_router(
 
         names: dict[str, str] = {}
         counts: Counter[str] = Counter()
-        result = _run_dryrun_for_doc(adapter, source_path, config, target.doc_id, names, counts)
+        to_check: list[DocumentToCheckOut] = []
+        result = _run_dryrun_for_doc(adapter, source_path, config, target.doc_id, names, counts, to_check)
         out = _to_extraction_result_out(result, names)
-        out.folder = FolderSummaryOut(documents=documents, document=chosen, entity_counts=dict(sorted(counts.items())))
+        out.folder = FolderSummaryOut(
+            documents=documents,
+            document=chosen,
+            entity_counts=dict(sorted(counts.items())),
+            documents_to_check=to_check,
+        )
         return out
 
     @router.post("/preview", response_model=ExtractionResultOut)

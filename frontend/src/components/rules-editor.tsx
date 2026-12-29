@@ -42,6 +42,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { EdgeNamesToggle } from "@/components/graph-panels";
 import { PreviewGraphCanvas, type GraphSelection } from "@/components/preview-graph-canvas";
 import { InspectPanel, TableDrawer } from "@/components/preview-panels";
+import { UnreadPanel } from "@/components/unread-panel";
 import { GuidedQuestions } from "@/components/guided-questions";
 import { RulesSummary } from "@/components/rules-summary";
 import { SettingEditor } from "@/components/setting-editor";
@@ -399,27 +400,30 @@ export function RulesEditor({
         {/* Graph, with the slide-over, inspect panel and table drawer over it */}
         <div className="relative min-w-0 flex-1 overflow-hidden max-md:min-h-[28rem]">
           {/* Kept clear of the slide-over and the drawer's bar, so neither hides part of the graph (#79). */}
-          <div className={cn("h-full", openEntry && "pl-[min(400px,100%)]", preview && "pb-[33px]")}>
-            {graph ? (
-              graph.nodes.length > 0 ? (
-                <>
-                  <PreviewGraphCanvas graph={graph} showNames={showNames} onSelect={setSelection} />
-                  <div className="absolute top-3 right-3 z-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] shadow-lg">
-                    <EdgeNamesToggle checked={showNames} onChange={setShowNames} />
-                  </div>
-                </>
+          <div className={cn("flex h-full flex-col", openEntry && "pl-[min(400px,100%)]", preview && "pb-[33px]")}>
+            {preview && <UnreadPanel preview={preview} />}
+            <div className="relative min-h-0 flex-1">
+              {graph ? (
+                graph.nodes.length > 0 ? (
+                  <>
+                    <PreviewGraphCanvas graph={graph} showNames={showNames} onSelect={setSelection} />
+                    <div className="absolute top-3 right-3 z-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] shadow-lg">
+                      <EdgeNamesToggle checked={showNames} onChange={setShowNames} />
+                    </div>
+                  </>
+                ) : (
+                  <Centered>{isNew ? "This document produced no entities with this draft." : "This sample produced no entities with this config."}</Centered>
+                )
+              ) : isNew ? (
+                <Centered>
+                  {previewing
+                    ? "Previewing your folder…"
+                    : "Click Preview to see what this draft extracts from your folder."}
+                </Centered>
               ) : (
-                <Centered>{isNew ? "This document produced no entities with this draft." : "This sample produced no entities with this config."}</Centered>
-              )
-            ) : isNew ? (
-              <Centered>
-                {previewing
-                  ? "Previewing your folder…"
-                  : "Click Preview to see what this draft extracts from your folder."}
-              </Centered>
-            ) : (
-              <Centered>Pick a sample and click Preview to see what this config extracts.</Centered>
-            )}
+                <Centered>Pick a sample and click Preview to see what this config extracts.</Centered>
+              )}
+            </div>
           </div>
 
           {openEntry && (
