@@ -106,10 +106,10 @@ This extends the #179 warning. It is a **document warning** (`ExtractionResult.d
 
 1. IDs matching any layout's pattern in a table no layout claimed, naming the column;
 2. headings and paragraphs starting with such an ID that no layout read, and those where a pattern matches only the start of the ID (see [section 2](#2-choosing-per-table-or-paragraph-first-match-in-order)). The latter are named by their whole ID (`FR-1.2`), even where `FR-1` was read. With `reads_on`, or under a heading, such a line is still taken into the text of the requirement above, and is reported all the same;
-3. rows of a claimed table whose ID cell looks like an ID (letters, then a number) but matches no pattern, such as `NFR-01` where only `BR` is configured;
+3. rows of a claimed table whose ID cell the pattern of the claiming layout doesn't match, where the cell looks like an ID (letters, then a number) or another layout's pattern matches it: `NFR-01` where only `BR` is configured, or where only another layout reads `NFR`. (Changed 2026-12-29: first worded "matches no pattern", which left the second silent.)
 4. an unclaimed table that has the headers a `table` layout names for both the ID and the text, or the labels of a `card` layout, and whose IDs look like IDs but match no pattern. This is how a later document with a new prefix shows up.
 
-In 1 and 2, an ID that was read elsewhere in the same document is not reported, so traceability and test tables stay quiet. This also quietens some #179 warnings existing configs get today.
+In 1 to 3, an ID that was read elsewhere in the same document is not reported, so traceability and test tables stay quiet. This also quietens some #179 warnings existing configs get today.
 
 Case 4 needs both headers: a layout that names only `ID` would flag every action list. A new prefix in a table with unfamiliar headers can only be found by looking for ID-shaped columns in all unclaimed tables, which also flags part numbers, action items, change requests and test cases. So that list is in the preview only, worded as tables to look at, not as a warning (decision 5 above).
 

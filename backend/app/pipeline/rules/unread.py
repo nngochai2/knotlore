@@ -5,11 +5,12 @@ Extends the #179 warning, for rule files with `layouts`, to four cases:
 1. IDs matching a layout's pattern in a table no layout read;
 2. headings and paragraphs starting with such an ID that no layout read, or
    with an ID that a pattern matches only the start of;
-3. ID cells of a table that was read which match no pattern;
+3. ID cells of a table that was read which the pattern of the layout reading
+   it doesn't match;
 4. a table no layout read that has a layout's headers or labels, and IDs that
    match no pattern.
 
-In 1 and 2 an ID that was read elsewhere in the document isn't reported.
+In 1 to 3 an ID that was read elsewhere in the document isn't reported.
 Also lists the unread tables with a column of IDs, which a preview shows.
 """
 
@@ -97,7 +98,7 @@ def find_unread(engine: RuleEngine, blocks: Sequence[Block], tables: Sequence[Bo
     remarks = [
         _in_unclaimed_tables(layouts, unclaimed, read),
         *_in_lines(layouts, blocks, reading, read),
-        _in_claimed_tables(layouts, tables, reading),
+        _in_claimed_tables(layouts, tables, reading, read),
         _in_familiar_tables(layouts, unclaimed),
     ]
     return Unread(tuple(remark for remark in remarks if remark), listed)
@@ -234,7 +235,22 @@ def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[str
     return cells
 
 
-def _in_claimed_tables(layouts: Sequence[CompiledLayout], tables: Sequence[BodyTable], reading: Reading) -> str:
+def _unread_row_id(
+    layouts: Sequence[CompiledLayout], reader: CompiledLayout, cell: str, read: set[str]
+) -> str | None:
+    """The ID of a row the layout reading its table left out, if it is one to
+    report: any layout's pattern matches it, or it looks like an ID."""
+    if reader.id_re.match(cell):
+        return None
+    matches = [(layout, match) for layout in layouts if (match := layout.id_re.match(cell))]
+    if matches:
+        return _unread_id(matches, read)
+    return cell if _looks_like_id(cell) else None
+
+
+def _in_claimed_tables(
+    layouts: Sequence[CompiledLayout], tables: Sequence[BodyTable], reading: Reading, read: set[str]
+) -> str:
     by_id = {layout.spec.id: layout for layout in layouts}
     ids: dict[str, None] = {}
     places: list[str] = []
@@ -242,15 +258,18 @@ def _in_claimed_tables(layouts: Sequence[CompiledLayout], tables: Sequence[BodyT
         rule_id = reading.claimed.get(table.at)
         if rule_id is None:
             continue
-        unknown = _unknown_ids(layouts, _data_id_cells(by_id[rule_id], table.rows))
-        if unknown:
-            ids.update(dict.fromkeys(unknown))
+        reader = by_id[rule_id]
+        cells = _data_id_cells(reader, table.rows)
+        left = [found for cell in cells if (found := _unread_row_id(layouts, reader, cell, read)) is not None]
+        if left:
+            ids.update(dict.fromkeys(left))
             places.append(_place(table))
     if not ids:
         return ""
     one = len(ids) == 1
     return (
-        f"{_ids(list(ids))} {'matches' if one else 'match'} no ID pattern. "
+        f"{_ids(list(ids))} {'doesn' if one else 'don'}'t match the pattern of the layout reading "
+        f"{'its' if one else 'their'} table. "
         f"{'Its row' if one else 'Their rows'} in {_places(places)} {'wasn' if one else 'weren'}'t read."
     )
 
