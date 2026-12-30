@@ -1,12 +1,13 @@
-"""Suggest a Word rule file from a folder's tables (#153, #183, ADR-0046).
+"""Suggest a Word rule file from a folder (#153, #183, ADR-0046).
 
-Pure: it is given each document's tables as the adapter reads them and reads
-nothing itself. `tables.py` reads one table; this module groups the tables
-into `table` layouts (ADR-0049), writes the ID pattern, and runs the drafted
-rules over the sample to say what they read.
+Pure: it is given each document's body as the adapter reads it and reads
+nothing itself. `tables.py` reads a table of rows, `cards.py` a table of one
+requirement and `lines.py` the headings and paragraphs that start with an ID;
+this module groups them into layouts (ADR-0049), writes the ID patterns, and
+runs the drafted rules over the sample to say what they read.
 
-A layout is ticked only when its text column is named as one of requirements,
-or its ID prefix is a familiar one. Every other guess is offered unticked, and
+A layout is ticked only when its text is named as one of requirements, or its
+ID prefix is a familiar one. Every other guess is offered unticked, and
 a table that is clearly something else is only listed.
 """
 
@@ -19,8 +20,10 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from app.configs.templates import config_template
-from app.pipeline.rules.engine import RuleEngine, TableRow, column_named, header_row
+from app.pipeline.rules.engine import Block, Line, RuleEngine, column_named, header_row
 from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
+from app.pipeline.suggest.cards import read_card
+from app.pipeline.suggest.lines import Entry, Prefix, judge, read_lines
 from app.pipeline.suggest.obsidian import DRAFT_NAME
 from app.pipeline.suggest.tables import (
     COMMON_PREFIXES,
@@ -47,11 +50,21 @@ _PREFIX = re.compile(r"(.*?[A-Za-z][A-Za-z0-9]*?)([-_.\s‐‑]*)\d{1,6}(?:[._�
 
 @dataclass(frozen=True)
 class DocxTables:
-    """A Word document: its path relative to the folder, with `/`, and its
-    tables."""
+    """A Word document: its path relative to the folder, with `/`, its tables,
+    and its body: each paragraph, and each table by its number in `tables`."""
 
     path: str
     tables: tuple[DocxTable, ...]
+    body: tuple[Line | int, ...] = ()
+
+    @property
+    def blocks(self) -> tuple[Line | int, ...]:
+        return self.body or tuple(range(len(self.tables)))
+
+    def read(self, engine: RuleEngine) -> list[tuple[str, str]]:
+        """(layout id, ID as written) of each requirement the rules read."""
+        blocks: list[Block] = [self.tables[b].rows if isinstance(b, int) else b for b in self.blocks]
+        return [(r.rule_id, r.id_text) for r in engine.read(blocks).requirements]
 
 
 def _plural(count: int, word: str) -> str:
@@ -85,7 +98,12 @@ def _all_simple(ids: Sequence[str]) -> bool:
     return all(_SIMPLE_ID.fullmatch(req_id) for req_id in ids)
 
 
-def _pattern(ids: Sequence[str]) -> _Pattern:
+def _width(ids: Sequence[str]) -> int:
+    """How wide `ids` write their numbers, at least two."""
+    return max([2, *(len(m.group(3)) for i in ids if (m := _SIMPLE_ID.fullmatch(i)))])
+
+
+def _pattern(ids: Sequence[str], width: int) -> _Pattern:
     """A pattern matching every one of `ids`. Simple ones are written one way,
     as `id_format` has always done; others stay as written, so that no two
     become one."""
@@ -98,7 +116,6 @@ def _pattern(ids: Sequence[str]) -> _Pattern:
     if not simple:
         names = "|".join(re.escape(p) for p in prefixes)
         return _Pattern(rf"^(?:{names}){separator}\d+(?:[._‐‑-]\d+)*[a-z]?$", "{}")
-    width = max(2, max(len(m.group(3)) for m in matches))
     if len(prefixes) == 1:
         return _Pattern(rf"^{prefixes[0]}{separator}(\d+)$", f"{prefixes[0]}{{:0{width}d}}")
     names = "|".join(prefixes)
@@ -134,8 +151,14 @@ class _Group:
     def headered(self) -> bool:
         return bool(self.id_names or self.text_names)
 
+    @property
+    def kind(self) -> str:
+        return self.tables[0].kind
+
     def layout(self) -> dict[str, Any]:
         columns: dict[str, Any] = {}
+        if self.kind == "card":
+            return {"id_labels": list(self.id_names), "text_labels": list(self.text_names)}
         if self.id_names:
             columns["id_headers"] = list(self.id_names)
         else:
@@ -147,6 +170,10 @@ class _Group:
         return columns
 
     def title(self) -> str:
+        if self.kind == "card":
+            ids = " or ".join(f"`{n}`" for n in self.id_names)
+            texts = " or ".join(f"`{n}`" for n in self.text_names)
+            return f"Cards with the ID after {ids}, the text after {texts}"
         ids = " or ".join(f"`{n}`" for n in self.id_names) or f"column {self.id_column}"
         texts = " or ".join(f"`{n}`" for n in self.text_names) or f"column {self.text_column}"
         return f"IDs in {ids}, text in {texts}"
@@ -322,14 +349,32 @@ def _report(result: _Result) -> str:
 # The draft -----------------------------------------------------------------
 
 
-def _assess(documents: Sequence[DocxTables]) -> tuple[list[Reading], list[Reading], list[Reading]]:
-    """The tables to draft ticked layouts for, unticked ones, and the rest."""
-    readings = [
-        reading
-        for doc in sorted(documents, key=lambda d: d.path)
-        for position, table in enumerate(doc.tables, start=1)
-        if (reading := read_requirements(doc.path, position, table)) is not None
-    ]
+def _readings(documents: Sequence[DocxTables]) -> list[Reading]:
+    """Each table that holds requirements or looks like it might, as a table
+    of rows or as a card."""
+    readings: list[Reading] = []
+    for doc in documents:
+        cards: list[Reading] = []
+        for position, table in enumerate(doc.tables, start=1):
+            rows = read_requirements(doc.path, position, table)
+            if rows is not None and rows.text_name and rows.has_header:
+                readings.append(rows)
+                continue
+            card = read_card(doc.path, position, table)
+            if card is not None:
+                cards.append(card)
+            elif rows is not None:
+                readings.append(rows)
+        # A label whose ID repeats in one document names something else's.
+        seen = Counter((header_key(c.id_name), c.rows[0].req_id) for c in cards)
+        repeating = {label for (label, _), count in seen.items() if count > 1}
+        readings += [c for c in cards if header_key(c.id_name) not in repeating]
+    return readings
+
+
+def _assess(readings: Sequence[Reading]) -> tuple[list[Reading], list[Reading], list[Reading], set[str]]:
+    """The tables to draft ticked layouts for, unticked ones and the rest, and
+    the prefixes that are familiar."""
     requirements = [r for r in readings if not r.other]
     defined = {row.req_id for r in requirements if r.strong for row in r.rows}
     familiar = COMMON_PREFIXES | {f for r in requirements if r.strong for f in r.families}
@@ -350,11 +395,75 @@ def _assess(documents: Sequence[DocxTables]) -> tuple[list[Reading], list[Readin
             unsure.append(
                 replace(reading, doubt=f"`{reading.families[0]}` IDs aren't seen under a requirement header")
             )
-    return sure, unsure, other
+    return sure, unsure, other, familiar
 
 
-def _numbered(group: _Group, number: int, name: str) -> dict[str, Any]:
-    return {"id": f"ly-suggested-{number:02d}-{group.slug()}", "name": name, "kind": "table", **group.layout()}
+def _groups(tables: Sequence[Reading]) -> list[_Group]:
+    """Row tables' groups in the order to try them, then the cards'."""
+    rows = [t for t in tables if t.kind == "table"]
+    cards = [t for t in tables if t.kind == "card"]
+    return _in_order(_group(rows)) + _group(cards)
+
+
+def _numbered(group: _Group, number: int) -> dict[str, Any]:
+    return {
+        "id": f"ly-suggested-{number:02d}-{group.slug()}",
+        "name": group.title().replace("`", ""),
+        "kind": group.kind,
+        **group.layout(),
+    }
+
+
+@dataclass(frozen=True)
+class _Lines:
+    """The prefixes one heading or paragraph layout reads."""
+
+    kind: str
+    reads_on: bool
+    prefixes: tuple[Prefix, ...]
+
+    @property
+    def entries(self) -> list[Entry]:
+        return [entry for prefix in self.prefixes for entry in prefix.entries]
+
+    @property
+    def ids(self) -> list[str]:
+        return [entry.req_id for entry in self.entries]
+
+    @property
+    def typed(self) -> bool:
+        return not self.prefixes[0].name
+
+    def pattern(self, width: int) -> _Pattern:
+        if self.typed:
+            return _Pattern(r"^\d+(?:\.\d+){2,}$", "{}")
+        return _pattern(self.ids, width)
+
+    def title(self) -> str:
+        what = "Headings" if self.kind == "heading" else "Paragraphs and list items"
+        names = ", ".join(f"`{p.name}`" for p in self.prefixes if p.name) or "a typed number"
+        below = ", with what is below them" if self.reads_on else ""
+        return f"{what} that start with {names}{below}"
+
+    def layout(self, number: int) -> dict[str, Any]:
+        slug = _slug(" ".join([self.kind, *(p.name for p in self.prefixes)]))
+        layout: dict[str, Any] = {
+            "id": f"ly-suggested-{number:02d}-{slug}",
+            "name": self.title().replace("`", ""),
+            "kind": self.kind,
+        }
+        if self.reads_on:
+            layout["reads_on"] = True
+        return layout
+
+
+def _line_groups(prefixes: Sequence[Prefix]) -> list[_Lines]:
+    """One layout per kind, way of reading on and shape of ID: headings first."""
+    grouped: dict[tuple[str, bool, bool, bool], list[Prefix]] = defaultdict(list)
+    for prefix in prefixes:
+        ids = [e.req_id for e in prefix.entries]
+        grouped[(prefix.kind, prefix.reads_on, not _all_simple(ids), not prefix.name)].append(prefix)
+    return [_Lines(key[0], key[1], tuple(grouped[key])) for key in sorted(grouped)]
 
 
 def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
@@ -364,31 +473,31 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
     flags = str(draft["id_flags"])
     suggestions: list[Suggestion] = []
     unmapped: list[Finding] = []
-    sure_tables, unsure_tables, other_tables = _assess(documents)
+    documents = sorted(documents, key=lambda d: d.path)
+    sure_tables, unsure_tables, other_tables, familiar = _assess(_readings(documents))
 
-    # Draft the confident layouts, try them, and doubt any that misreads.
+    # Draft the confident table and card layouts, try them, and doubt any that misreads.
     conflicting: list[Reading] = []
     while True:
-        groups = _in_order(_group(sure_tables))
+        groups = _groups(sure_tables)
         few = [g for g in groups if len(g.rows) < MIN_ROWS]
         groups = [g for g in groups if g not in few]
-        simple = [i for g in groups if _all_simple(g.ids) for i in g.ids]
-        shared = _pattern(simple or [i for g in groups for i in g.ids]) if groups else None
-        layouts = []
-        for number, group in enumerate(groups, start=1):
-            layout = _numbered(group, number, group.title().replace("`", ""))
-            if simple and not _all_simple(group.ids):
-                layout |= _pattern(group.ids).settings(flags)
-            layouts.append(layout)
-        if shared is None:
-            results: list[_Result] = []
+        if not groups:
             break
-        trial = {**draft, **shared.settings(flags), "layouts": layouts}
+        simple = [i for g in groups if _all_simple(g.ids) for i in g.ids]
+        trial_shared = _pattern(simple or [i for g in groups for i in g.ids], _width(simple))
+        trial_layouts = []
+        for number, group in enumerate(groups, start=1):
+            layout = _numbered(group, number)
+            if simple and not _all_simple(group.ids):
+                layout |= _pattern(group.ids, 2).settings(flags)
+            trial_layouts.append(layout)
+        trial = {**draft, **trial_shared.settings(flags), "layouts": trial_layouts}
         results = _try(trial, groups)
         taken = _taken(RuleEngine(rule_file_from_dict(trial)), conflicting)
         bad = [
             group
-            for group, layout, result in zip(groups, layouts, results)
+            for group, layout, result in zip(groups, trial_layouts, results)
             if len(result.misread) + taken[layout["id"]] > MAX_MISREAD_SHARE * len(group.rows)
         ]
         if not bad:
@@ -398,38 +507,84 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
             doubted = [replace(t, doubt="other tables with these headers use another column") for t in group.tables]
             conflicting += doubted
             unsure_tables += doubted
-
     for group in few:
         unsure_tables += [replace(t, doubt="one row is too few to go by") for t in group.tables]
 
+    # What the ticked tables and cards read, so that lines repeating it need no layout.
+    covered: set[tuple[str, str]] = set()
+    if groups:
+        engine = RuleEngine(rule_file_from_dict(trial))
+        for doc in documents:
+            covered |= {(doc.path, id_text) for _, id_text in doc.read(engine)}
+    entries = [entry for doc in documents for entry in read_lines(doc.path, doc.blocks)]
+    prefixes = judge(entries, familiar, covered)
+    sure_lines = _line_groups([p for p in prefixes if not p.other and not p.doubt])
+    unsure_lines = _line_groups([p for p in prefixes if not p.other and p.doubt])
+
+    # One number width, so that the same ID is written the same way by each layout.
+    ticked: list[_Group | _Lines] = [*groups, *sure_lines]
+    width = _width([i for g in ticked for i in g.ids])
+    of_tables = [i for g in groups for i in g.ids] or [i for g in sure_lines for i in g.ids]
+    simple = [i for g in (groups or sure_lines) if _all_simple(g.ids) for i in g.ids]
+    shared = _pattern(simple or of_tables, width) if ticked else None
+
+    def own_settings(group: _Group | _Lines) -> dict[str, str]:
+        """A layout's own pattern, unless the shared one is just right for it."""
+        if isinstance(group, _Lines):
+            pattern = group.pattern(width)
+        elif group.kind == "table" and (_all_simple(group.ids) or not simple):
+            return {}
+        else:
+            pattern = _pattern(group.ids, width)
+        return {} if pattern == shared else pattern.settings(flags)
+
+    def layout_of(group: _Group | _Lines, number: int) -> dict[str, Any]:
+        layout = group.layout(number) if isinstance(group, _Lines) else _numbered(group, number)
+        return layout | own_settings(group)
+
+    layouts = [layout_of(group, number) for number, group in enumerate(ticked, start=1)]
     if shared is not None:
-        ids = [i for g in groups for i in g.ids] if not simple else simple
-        _id_suggestions(groups, shared, ids, suggestions)
-        for number, (group, layout, result) in enumerate(zip(groups, layouts, results), start=1):
-            evidence = f"{group.title()}: {_report(result)}{_passed_over(group)}"
-            suggestions.append(_layout_suggestion(layout, group, evidence, applied=True))
-        _title(groups, suggestions)
-        for group in groups:
+        trial = {**draft, **shared.settings(flags), "layouts": layouts}
+        _id_suggestions(groups, sure_lines, shared, simple or of_tables, suggestions)
+        results = _try(trial, groups) if groups else []
+        results += _try_lines(trial, layouts[len(groups) :], sure_lines, documents)
+        for group, layout, result in zip(ticked, layouts, results):
+            evidence = f"{group.title()}: {_report(result)}"
+            if isinstance(group, _Group):
+                evidence += _passed_over(group)
+            suggestions.append(_layout_suggestion(layout, evidence, applied=True))
+        _title(groups, sure_lines, suggestions)
+        for group in ticked:
             if not _all_simple(group.ids):
-                unmapped.append(_kept_as_written(group))
+                unmapped.append(_kept_as_written(group.title(), group.ids))
     else:
         unmapped.append(
             Finding(
                 subject="Requirement IDs",
                 reason="not_found",
-                evidence="no table was sure enough to draft a layout from; the default ID pattern is kept",
+                evidence="nothing was sure enough to draft a layout from; the default ID pattern is kept",
             )
         )
 
-    for number, group in enumerate(_in_order(_group(unsure_tables)), start=len(layouts) + 1):
-        layout = _numbered(group, number, group.title().replace("`", ""))
-        layout |= _pattern(group.ids).settings(flags)
-        [result] = _try({**draft, "layouts": [layout]}, [group])
-        doubts = "; ".join(dict.fromkeys(t.doubt for t in group.tables))
-        evidence = f"{group.title()}: would read {_report(result)}. Unsure: {doubts}{_passed_over(group)}"
-        suggestions.append(_layout_suggestion(layout, group, evidence, applied=False))
+    unsure: list[_Group | _Lines] = [*_groups(unsure_tables), *unsure_lines]
+    for number, group in enumerate(unsure, start=len(layouts) + 1):
+        layout = group.layout(number) if isinstance(group, _Lines) else _numbered(group, number)
+        pattern = group.pattern(width) if isinstance(group, _Lines) else _pattern(group.ids, width)
+        layout |= pattern.settings(flags)
+        trial = {**draft, "layouts": [layout]}
+        if isinstance(group, _Lines):
+            [result] = _try_lines(trial, [layout], [group], documents)
+            doubts = "; ".join(dict.fromkeys(p.doubt for p in group.prefixes))
+            passed = ""
+        else:
+            [result] = _try(trial, [group])
+            doubts = "; ".join(dict.fromkeys(t.doubt for t in group.tables))
+            passed = _passed_over(group)
+        evidence = f"{group.title()}: would read {_report(result)}. Unsure: {doubts}{passed}"
+        suggestions.append(_layout_suggestion(layout, evidence, applied=False))
 
     unmapped += _other_findings(other_tables)
+    unmapped += _other_lines([p for p in prefixes if p.other])
     _categories([t for g in groups for t in g.tables], suggestions)
 
     for suggestion in suggestions:
@@ -438,15 +593,53 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
     return Proposal(draft=canonical(draft), suggestions=tuple(suggestions), unmapped=tuple(unmapped))
 
 
+def _try_lines(
+    draft: dict[str, Any],
+    layouts: Sequence[dict[str, Any]],
+    groups: Sequence[_Lines],
+    documents: Sequence[DocxTables],
+) -> list[_Result]:
+    """Run the drafted rules on whole documents, for the heading and paragraph layouts."""
+    if not groups:
+        return []
+    engine = RuleEngine(rule_file_from_dict(draft))
+    by_layout: Counter[str] = Counter()
+    documents_of: dict[str, set[str]] = defaultdict(set)
+    read: set[tuple[str, str]] = set()
+    for doc in documents:
+        for rule_id, id_text in doc.read(engine):
+            by_layout[rule_id] += 1
+            documents_of[rule_id].add(doc.path)
+            read.add((doc.path, id_text))
+    return [
+        _Result(
+            by_layout[layout["id"]],
+            len(documents_of[layout["id"]]),
+            tuple(e.req_id for e in group.entries if (e.document, e.req_id) not in read),
+        )
+        for layout, group in zip(layouts, groups)
+    ]
+
+
 def _id_suggestions(
-    groups: Sequence[_Group], shared: _Pattern, ids: Sequence[str], suggestions: list[Suggestion]
+    groups: Sequence[_Group],
+    lines: Sequence[_Lines],
+    shared: _Pattern,
+    ids: Sequence[str],
+    suggestions: list[Suggestion],
 ) -> None:
-    tables = [t for g in groups for t in g.tables]
-    documents = {t.document for t in tables}
-    where = "first column" if all(t.id_index == 0 for t in tables) else "ID column"
-    evidence = (
-        f"table {where} like `{ids[0]}`: {_plural(len(ids), 'row')} in {_plural(len(documents), 'document')}"
-    )
+    if groups:
+        tables = [t for g in groups for t in g.tables]
+        documents = {t.document for t in tables}
+        if any(g.kind == "card" for g in groups):
+            where, unit = "table or card like", "row"
+        else:
+            where = f"table {'first column' if all(t.id_index == 0 for t in tables) else 'ID column'} like"
+            unit = "row"
+    else:
+        documents = {e.document for g in lines for e in g.entries}
+        where, unit = "heading or paragraph like", "line"
+    evidence = f"{where} `{ids[0]}`: {_plural(len(ids), unit)} in {_plural(len(documents), 'document')}"
     prefixes = sorted({m.group(1).upper() for i in ids if (m := _PREFIX.fullmatch(i))})
     suggestions.append(
         Suggestion(
@@ -472,10 +665,11 @@ def _id_suggestions(
     )
 
 
-def _layout_suggestion(layout: dict[str, Any], group: _Group, evidence: str, applied: bool) -> Suggestion:
+def _layout_suggestion(layout: dict[str, Any], evidence: str, applied: bool) -> Suggestion:
+    what = "Table" if layout["kind"] == "table" else "Card" if layout["kind"] == "card" else "Line"
     return Suggestion(
         id=f"layout:{layout['id']}",
-        label=f"Table layout: {layout['name']}",
+        label=f"{what} layout: {layout['name']}",
         evidence=evidence,
         applied=applied,
         path=("layouts",),
@@ -488,17 +682,17 @@ def _passed_over(group: _Group) -> str:
     return f" (text is not {' or '.join(f'`{n}`' for n in names)})" if names else ""
 
 
-def _kept_as_written(group: _Group) -> Finding:
+def _kept_as_written(subject: str, ids: Sequence[str]) -> Finding:
     spellings: dict[str, set[str]] = defaultdict(set)
-    for req_id in group.ids:
+    for req_id in ids:
         spellings[re.sub(r"[-_.\s‐‑]", "", req_id).upper()].add(req_id)
     twice = sorted(i for s in spellings.values() if len(s) > 1 for i in s)
     evidence = (
-        f"IDs like {_examples(group.ids)} are kept as written; other sources must write them the same way to join them"
+        f"IDs like {_examples(ids)} are kept as written; other sources must write them the same way to join them"
     )
     if twice:
         evidence += f". Some are spelled more than one way, and stay apart: {_examples(twice)}"
-    return Finding(subject=group.title(), reason="kept_as_written", evidence=evidence)
+    return Finding(subject=subject, reason="kept_as_written", evidence=evidence)
 
 
 def _other_findings(tables: Sequence[Reading]) -> list[Finding]:
@@ -521,20 +715,43 @@ def _other_findings(tables: Sequence[Reading]) -> list[Finding]:
     return findings
 
 
+def _other_lines(prefixes: Sequence[Prefix]) -> list[Finding]:
+    """One finding per prefix of lines left out, with a sample."""
+    findings = []
+    for prefix in prefixes:
+        if not prefix.name:
+            continue
+        what = "headings" if prefix.kind == "heading" else "paragraphs"
+        subject = f"`{prefix.name}` {what}"
+        first = prefix.entries[0]
+        sample = f"{first.req_id} {first.own}".strip()[:120]
+        findings.append(
+            Finding(
+                subject=subject,
+                reason="not_included",
+                evidence=f"{_plural(len(prefix.entries), 'line')} of {subject} not read: {prefix.other}; e.g. `{sample}`",
+            )
+        )
+    return findings
+
+
 def _text_columns(groups: Sequence[_Group]) -> str:
     names = list(dict.fromkeys(name for group in groups for name in group.text_names))
     return "column " + " or ".join(f"`{n}`" for n in names) if names else "the text column"
 
 
-def _title(groups: Sequence[_Group], suggestions: list[Suggestion]) -> None:
-    rows = [row for group in groups for row in group.rows]
-    texts = sum(bool(row.text) for row in rows)
-    if rows and texts >= ID_MIN_SHARE * len(rows):
+def _title(groups: Sequence[_Group], lines: Sequence[_Lines], suggestions: list[Suggestion]) -> None:
+    texts = [row.text for group in groups for row in group.rows]
+    texts += [entry.text for group in lines for entry in group.entries]
+    filled = sum(map(bool, texts))
+    if texts and filled >= ID_MIN_SHARE * len(texts):
+        where = f"{_text_columns(groups)} after the ID" if groups else "after the ID"
+        unit = "line" if not groups else "row"
         suggestions.append(
             Suggestion(
                 id="title_from",
                 label="Title: first line of the text",
-                evidence=f"{_text_columns(groups)} after the ID: text in {texts} of {_plural(len(rows), 'row')} → title from its first line",
+                evidence=f"{where}: text in {filled} of {_plural(len(texts), unit)} → title from its first line",
                 applied=True,
                 path=("title_from",),
                 value="first_line",

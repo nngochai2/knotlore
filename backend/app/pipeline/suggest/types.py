@@ -67,7 +67,7 @@ class SuggestResult:
     found: int
 
 
-_IN_ORDER = ("id_headers", "text_headers")
+_IN_ORDER = ("id_headers", "id_labels", "text_headers", "text_labels")
 
 
 def canonical(value: Any) -> Any:

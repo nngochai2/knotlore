@@ -213,7 +213,7 @@ def test_ids_that_only_a_traceability_table_names_are_still_drafted() -> None:
 def test_a_mention_of_a_tables_prefix_is_not_read_by_a_paragraph_layout() -> None:
     table = [["ID", "Requirement"], ["BR-1", SAY[0]], ["BR-2", SAY[1]]]
     doc = _doc("a.docx", table, f"FR-1 {SAY[2]}", f"FR-2 {SAY[3]}", "BR-3 is replaced by the rule in the annex.")
-    assert list(_read(suggest_docx([doc]), doc)) == ["BR01", "BR02", "FR01", "FR02"]
+    assert sorted(_read(suggest_docx([doc]), doc)) == ["BR01", "BR02", "FR01", "FR02"]
 
 
 def test_typed_numbers_are_offered_unticked() -> None:

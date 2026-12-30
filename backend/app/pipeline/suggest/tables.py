@@ -25,7 +25,7 @@ MIN_DISTINCT_SHARE = 0.5
 LONGER = 2
 # Prefixes requirements are commonly written with.
 COMMON_PREFIXES = frozenset(
-    ["BR", "BRQ", "FR", "FRQ", "FUNC", "NF", "NFR", "REQ", "RQ", "SR", "SRS", "SYR", "SYS", "SYSRS", "UR"]
+    ["BR", "BRL", "BRQ", "FR", "FREQ", "FRQ", "FUNC", "NF", "NFR", "NFREQ", "REQ", "RQ", "SR", "SRS", "SYR", "SYS", "SYSRS", "UR"]
 )
 OTHER_PREFIXES = frozenset(
     ["AI", "BUG", "CHG", "CR", "DEF", "ERR", "ISS", "ISSUE", "PN", "RISK", "RSK", "TC", "TEST", "TST"]
@@ -49,10 +49,10 @@ _OTHER_HEADERS = re.compile(
 _TRACE_HEADERS = re.compile(
     r"test ?cases?|use ?cases?|diagram|srs ref|source files?|traceab|design ref|implemented (in|by)"
 )
-_OTHER_HEADINGS = re.compile(r"traceab|change (history|log)|revision|version history|document history|glossary")
+OTHER_HEADINGS = re.compile(r"traceab|change (history|log)|revision|version history|document history|glossary")
 # These words also head chapters of requirements, so they only count against
 # a table whose text column doesn't say it holds requirements.
-_DOUBTFUL_HEADINGS = re.compile(r"\brisks?\b|test (case|plan|result)|action items?|open issues?")
+DOUBTFUL_HEADINGS = re.compile(r"\brisks?\b|test (case|plan|result)|action items?|open issues?")
 
 _FILE_NAME = re.compile(r"\S+\.[A-Za-z]{1,5}|\S*[/\\]\S+")
 _CJK = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
@@ -113,6 +113,8 @@ class Reading:
     # Why the text column is doubtful, when it is.
     doubt: str = ""
     categories: tuple[tuple[str, str], ...] = ()
+    # `table`, or `card` with labels for headers.
+    kind: str = "table"
 
     @property
     def families(self) -> list[str]:
@@ -120,7 +122,7 @@ class Reading:
 
 
 @dataclass(frozen=True)
-class _Column:
+class Column:
     grid: int
     name: str
     values: tuple[str, ...]
@@ -190,7 +192,7 @@ def _id_column(grid: Sequence[tuple[int, dict[int, str]]]) -> tuple[int, int] | 
     return None if best is None else (best[1], best[2])
 
 
-def _text_column(columns: Sequence[_Column]) -> tuple[_Column | None, str]:
+def text_column(columns: Sequence[Column]) -> tuple[Column | None, str]:
     """The column of texts, and why it is doubtful if it is."""
     known = [
         c
@@ -210,24 +212,32 @@ def _text_column(columns: Sequence[_Column]) -> tuple[_Column | None, str]:
     return None, ""
 
 
-def _other_kind(reading_headers: Sequence[str], id_name: str, strong: bool, families: Sequence[str], heading: str) -> str:
+def other_kind(
+    reading_headers: Sequence[str],
+    id_name: str,
+    strong: bool,
+    families: Sequence[str],
+    heading: str,
+    card: bool = False,
+) -> str:
     """Why the table isn't one of requirements, or ""."""
     names = [header_key(name) for name in reading_headers]
     for name in names:
         if _OTHER_HEADERS.search(name):
             return f"a column `{name}`"
-    if any(re.search(r"\bversion\b", n) for n in names) and any(re.search(r"\b(date|changes?|author)\b", n) for n in names):
+    # A card's labels include its version, date and use case as a matter of course.
+    if not card and any(re.search(r"\bversion\b", n) for n in names) and any(re.search(r"\b(date|changes?|author)\b", n) for n in names):
         return "it looks like a change history"
-    if any(n.startswith("action") for n in names) and any(n in ("due", "by", "who", "assigned to") for n in names):
+    if not card and any(n.startswith("action") for n in names) and any(n in ("due", "by", "who", "assigned to") for n in names):
         return "it looks like a list of actions"
     # A column of requirements outweighs the prefix: `CR` is also "customer requirement".
     others = [] if strong else [f for f in families if f in OTHER_PREFIXES]
     if len(others) * 2 > len(families):
         return f"`{others[0]}` IDs"
     heading_key = header_key(heading)
-    if _OTHER_HEADINGS.search(heading_key) or (not strong and _DOUBTFUL_HEADINGS.search(heading_key)):
+    if OTHER_HEADINGS.search(heading_key) or (not strong and DOUBTFUL_HEADINGS.search(heading_key)):
         return f"it is under `{heading}`"
-    if not strong:
+    if not strong and not card:
         beside = [n for n in names if n != header_key(id_name)]
         traced = _TRACE_HEADERS
         if "requirement" in header_key(id_name):
@@ -256,13 +266,13 @@ def read_requirements(document: str, position: int, table: DocxTable) -> Reading
     columns = []
     for column in sorted({column for _, cells in data for column in cells} - {id_grid}):
         values = tuple(cells[column].strip() for _, cells in data if cells.get(column, "").strip())
-        columns.append(_Column(column, " ".join((header or {}).get(column, "").split()), values))
-    text, doubt = _text_column(columns)
+        columns.append(Column(column, " ".join((header or {}).get(column, "").split()), values))
+    text, doubt = text_column(columns)
 
     headers = tuple(" ".join(name.split()) for name in (header or {}).values() if name.strip())
     id_name = " ".join((header or {}).get(id_grid, "").split())
     strong = text is not None and text.named == "strong" and not doubt
-    other = _other_kind(headers, id_name, strong, [family(cells[id_grid]) for _, cells in data], table.heading)
+    other = other_kind(headers, id_name, strong, [family(cells[id_grid]) for _, cells in data], table.heading)
     if not other and text is None:
         other = "no column holds the text"
 
