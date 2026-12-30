@@ -22,8 +22,10 @@ from app.pipeline.suggest.tables import (
 
 # A row above the ID that only names the two columns.
 _CARD_HEADINGS = frozenset(["attribute", "description", "detail", "details", "field", "item", "property", "value"])
-# Business rules are requirements, but a card's requirement row comes first.
+# On a table each row may be a business rule; on a card such a row is a side note.
 _BUSINESS_RULE = re.compile(r"\bbusiness rules?\b")
+# Labels only a use case's card has. A plain "Use case" row names another one.
+_USE_CASE = re.compile(r"\b(use[ -]?case|uc) ?(id|name)\b")
 
 
 def read_card(document: str, position: int, table: DocxTable) -> Reading | None:
@@ -63,7 +65,8 @@ def read_card(document: str, position: int, table: DocxTable) -> Reading | None:
     if text is None:
         return None
 
-    strong = text.named == "strong" and not doubt
+    use_case = any(_USE_CASE.search(header_key(name)) for name in (label, *names.values()))
+    strong = text.named == "strong" and not use_case and not _is_business_rule(text)
     return Reading(
         document=document,
         position=position,
@@ -84,16 +87,14 @@ def read_card(document: str, position: int, table: DocxTable) -> Reading | None:
 
 
 def _card_text(columns: Sequence[Column]) -> tuple[Column | None, str]:
-    """As a table's text column is chosen, except that a requirement row beats
-    a business rule row however long that one is."""
-    requirements = [
-        c
-        for c in columns
-        if c.named == "strong" and not _BUSINESS_RULE.search(header_key(c.name)) and c.is_text(STRONG_MIN_WORDS)
-    ]
-    if requirements:
-        columns = [c for c in columns if not _BUSINESS_RULE.search(header_key(c.name))]
-    text, doubt = text_column(columns)
-    if doubt or (text is not None and not text.is_text(STRONG_MIN_WORDS if text.named == "strong" else MIN_WORDS)):
-        return None, ""
-    return text, doubt
+    """As a table's text column is chosen, except that a business rule row is
+    the text only when no other row can be, however long it is."""
+    for candidates in ([c for c in columns if not _is_business_rule(c)], columns):
+        text, doubt = text_column(candidates)
+        if text is not None and not doubt and text.is_text(STRONG_MIN_WORDS if text.named == "strong" else MIN_WORDS):
+            return text, ""
+    return None, ""
+
+
+def _is_business_rule(column: Column) -> bool:
+    return _BUSINESS_RULE.search(header_key(column.name)) is not None

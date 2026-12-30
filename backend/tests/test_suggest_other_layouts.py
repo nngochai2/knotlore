@@ -260,3 +260,40 @@ def test_an_unticked_layout_keeps_the_width_its_ids_are_written_with() -> None:
 def test_hand_numbered_section_headings_are_not_offered() -> None:
     doc = _doc("a.docx", (2, "3.2.1 Login"), "The system shall log in.", (2, "3.2.2 Logout"), "It must log out.")
     assert not [s for s in suggest_docx([doc]).suggestions if s.path == ("layouts",)]
+
+
+def test_a_description_beats_a_business_rule_row() -> None:
+    cards = [
+        _card(f"FR-{n}", ("Description", SAY[n]), ("Business Rule", SAY[3]), label="Requirement ID") for n in (1, 2)
+    ]
+    doc = _doc("a.docx", *cards)
+    assert _read(suggest_docx([doc]), doc) == {"FR01": SAY[1], "FR02": SAY[2]}
+
+
+@pytest.mark.parametrize("label", ["UC ID", "Use Case ID:"])
+def test_a_use_case_card_with_business_rules_is_unticked(label: str) -> None:
+    cards = [
+        _card(f"UC-{n}", ("Description", SAY[n]), ("Business Rules", f"BR-05: {SAY[3]}"), label=label) for n in (1, 2)
+    ]
+    proposal = suggest_docx([_doc("a.docx", *cards)])
+    assert _layouts(proposal, "card") == []
+    assert [layout["text_labels"] for layout in _layouts(proposal, "card", applied=False)] == [["Description"]]
+
+
+def test_a_use_case_card_with_a_prose_requirements_row_is_unticked() -> None:
+    cards = [_card(f"UC-{n}", ("Use Case Name", "Unlock"), ("Requirements", SAY[n])) for n in (1, 2)]
+    assert _layouts(suggest_docx([_doc("a.docx", *cards)]), "card") == []
+
+
+def test_a_plain_use_case_row_does_not_make_a_requirement_card_a_use_case() -> None:
+    cards = [_card(f"OBJ-{n}", ("Use case", "UC-1"), ("Requirement", SAY[n])) for n in (1, 2)]
+    assert len(_layouts(suggest_docx([_doc("a.docx", *cards)]), "card")) == 1
+
+
+def test_a_card_with_only_a_rule_row_is_ticked_by_its_prefix_alone() -> None:
+    def proposal(prefix: str) -> Proposal:
+        cards = [_card(f"{prefix}-{n}", ("Business Rule", SAY[n]), label="Rule ID") for n in (1, 2)]
+        return suggest_docx([_doc("a.docx", *cards)])
+
+    assert [layout["text_labels"] for layout in _layouts(proposal("BR"), "card")] == [["Business Rule"]]
+    assert _layouts(proposal("OBJ"), "card") == []
