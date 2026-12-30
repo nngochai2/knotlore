@@ -94,9 +94,6 @@ def _card_text(columns: Sequence[Column]) -> tuple[Column | None, str]:
     if requirements:
         columns = [c for c in columns if not _BUSINESS_RULE.search(header_key(c.name))]
     text, doubt = text_column(columns)
-    if requirements and text is not None and text.named == "weak":
-        # A description twice as long as the requirement row holds the text.
-        return text, doubt
     if doubt or (text is not None and not text.is_text(STRONG_MIN_WORDS if text.named == "strong" else MIN_WORDS)):
         return None, ""
     return text, doubt

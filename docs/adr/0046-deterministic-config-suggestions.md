@@ -38,3 +38,13 @@ Replaces the **Word** bullet of the decision, including "one prefix per config" 
 **Sampling.** Word files are taken from each subfolder in turn.
 
 **Known limit.** A traceability table with the same headers and prefixes as the table that defines the requirements is read as well, and its row wins; a run's duplicate-ID warning reports it.
+
+## Amendment (2026-12-30): card, heading and paragraph layouts (#183)
+
+**Cards.** A table that isn't one of rows, with a label followed by an ID, is a requirement card. A label is the ID's only if its ID is the first in the card, within the first two rows (three under a `Field | Value` row), and differs on every card of one document: rows such as "Dependencies" or "Requirement(s)" hold other requirements' IDs. The text label is chosen as a text column is, except that `Requirement` or `Statement` beats `Business rule` however long the latter is. A card is ticked as a table is.
+
+**Headings and paragraphs.** A line that starts with an ID, cut off as the rules cut it (ADR-0049). Numbered captions (`FIGURE 1`, `SECTION 2`) aren't IDs. Each prefix is judged on its own: ticked when it has two IDs or more, 90% of them appear once, and it is a common one (`RQ` excepted) or at least 80% of its texts say shall, must or should. A prefix under a traceability, change, test or risk heading, or whose IDs ticked tables and cards already read, is only listed. Typed numbers (`3.2.1`) are offered unticked, since renumbering changes them. IDs inside sentences are never drafted.
+
+**Reading on.** A title with text below it says a paragraph layout should read on; a full sentence says it shouldn't; a title with nothing below says neither. `reads_on` follows the majority of those that say, given two or more for it, and the layout is ticked only when 80% agree.
+
+**Patterns.** Layouts are tried in the order tables, cards, headings, paragraphs. Card, heading and paragraph layouts carry a pattern of their own prefixes unless the shared one is just that, so a mention of a table's ID in a sentence isn't read as a requirement. All ticked layouts write numbers to one width. The drafted rules are tried on whole documents, so the evidence counts what a run reads.

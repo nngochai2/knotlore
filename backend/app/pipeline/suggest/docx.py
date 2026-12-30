@@ -377,7 +377,7 @@ def _assess(readings: Sequence[Reading]) -> tuple[list[Reading], list[Reading], 
     the prefixes that are familiar."""
     requirements = [r for r in readings if not r.other]
     defined = {row.req_id for r in requirements if r.strong for row in r.rows}
-    familiar = COMMON_PREFIXES | {f for r in requirements if r.strong for f in r.families}
+    familiar = set(COMMON_PREFIXES) | {f for r in requirements if r.strong for f in r.families}
 
     sure: list[Reading] = []
     unsure: list[Reading] = []
@@ -548,15 +548,15 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
         _id_suggestions(groups, sure_lines, shared, simple or of_tables, suggestions)
         results = _try(trial, groups) if groups else []
         results += _try_lines(trial, layouts[len(groups) :], sure_lines, documents)
-        for group, layout, result in zip(ticked, layouts, results):
-            evidence = f"{group.title()}: {_report(result)}"
-            if isinstance(group, _Group):
-                evidence += _passed_over(group)
+        for drafted, layout, result in zip(ticked, layouts, results):
+            evidence = f"{drafted.title()}: {_report(result)}"
+            if isinstance(drafted, _Group):
+                evidence += _passed_over(drafted)
             suggestions.append(_layout_suggestion(layout, evidence, applied=True))
         _title(groups, sure_lines, suggestions)
-        for group in ticked:
-            if not _all_simple(group.ids):
-                unmapped.append(_kept_as_written(group.title(), group.ids))
+        for drafted in ticked:
+            if not _all_simple(drafted.ids):
+                unmapped.append(_kept_as_written(drafted.title(), drafted.ids))
     else:
         unmapped.append(
             Finding(
@@ -567,20 +567,20 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
         )
 
     unsure: list[_Group | _Lines] = [*_groups(unsure_tables), *unsure_lines]
-    for number, group in enumerate(unsure, start=len(layouts) + 1):
-        layout = group.layout(number) if isinstance(group, _Lines) else _numbered(group, number)
-        pattern = group.pattern(width) if isinstance(group, _Lines) else _pattern(group.ids, width)
-        layout |= pattern.settings(flags)
-        trial = {**draft, "layouts": [layout]}
-        if isinstance(group, _Lines):
-            [result] = _try_lines(trial, [layout], [group], documents)
-            doubts = "; ".join(dict.fromkeys(p.doubt for p in group.prefixes))
+    for number, drafted in enumerate(unsure, start=len(layouts) + 1):
+        # As wide as the ticked layouts write numbers, or wider if these IDs are.
+        own_width = max(width, _width(drafted.ids))
+        if isinstance(drafted, _Lines):
+            layout = drafted.layout(number) | drafted.pattern(own_width).settings(flags)
+            [result] = _try_lines({**draft, "layouts": [layout]}, [layout], [drafted], documents)
+            doubts = "; ".join(dict.fromkeys(p.doubt for p in drafted.prefixes))
             passed = ""
         else:
-            [result] = _try(trial, [group])
-            doubts = "; ".join(dict.fromkeys(t.doubt for t in group.tables))
-            passed = _passed_over(group)
-        evidence = f"{group.title()}: would read {_report(result)}. Unsure: {doubts}{passed}"
+            layout = _numbered(drafted, number) | _pattern(drafted.ids, own_width).settings(flags)
+            [result] = _try({**draft, "layouts": [layout]}, [drafted])
+            doubts = "; ".join(dict.fromkeys(t.doubt for t in drafted.tables))
+            passed = _passed_over(drafted)
+        evidence = f"{drafted.title()}: would read {_report(result)}. Unsure: {doubts}{passed}"
         suggestions.append(_layout_suggestion(layout, evidence, applied=False))
 
     unmapped += _other_findings(other_tables)
@@ -666,10 +666,11 @@ def _id_suggestions(
 
 
 def _layout_suggestion(layout: dict[str, Any], evidence: str, applied: bool) -> Suggestion:
-    what = "Table" if layout["kind"] == "table" else "Card" if layout["kind"] == "card" else "Line"
+    # A card's or a line's name already says what it is.
+    label = f"Table layout: {layout['name']}" if layout["kind"] == "table" else layout["name"]
     return Suggestion(
         id=f"layout:{layout['id']}",
-        label=f"{what} layout: {layout['name']}",
+        label=label,
         evidence=evidence,
         applied=applied,
         path=("layouts",),

@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from app.pipeline.rules.engine import AFTER_ID, Line, id_at_start
 from app.pipeline.rules.unread import ID_SHAPED
 from app.pipeline.suggest.tables import (
-    COMMON_PREFIXES,
     DOUBTFUL_HEADINGS,
     OTHER_HEADINGS,
     OTHER_PREFIXES,
@@ -176,8 +175,9 @@ def judge(entries: Sequence[Entry], familiar: set[str], covered: set[tuple[str, 
 
         doubts = []
         if not name:
-            if not modal:
-                continue  # A version or a chapter number.
+            # A version, or a chapter's number, which a heading's always is.
+            if not modal or kind == "heading":
+                continue
             doubts.append("typed numbers change when the document is renumbered")
         elif not (modal or (name in familiar and name not in _NEEDS_MODAL)):
             doubts.append(f"`{name}` IDs aren't seen under a requirement header")
@@ -190,5 +190,3 @@ def judge(entries: Sequence[Entry], familiar: set[str], covered: set[tuple[str, 
         prefixes.append(Prefix(kind, name, here, reads_on, doubt="; ".join(doubts)))
     return prefixes
 
-
-__all__ = ["COMMON_PREFIXES", "Entry", "Prefix", "judge", "read_lines"]

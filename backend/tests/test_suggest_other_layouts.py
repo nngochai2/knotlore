@@ -248,3 +248,15 @@ def test_headings_and_lists_are_read_from_word_files(tmp_path: Path) -> None:
     assert [layout["kind"] for layout in draft["layouts"]] == ["heading", "paragraph"]
 
 
+
+
+def test_an_unticked_layout_keeps_the_width_its_ids_are_written_with() -> None:
+    doc = _doc("a.docx", f"WH-001 {SAY[0]}", f"WH-002 {SAY[1]}")
+    proposal = suggest_docx([doc])
+    [layout] = _layouts(proposal, "paragraph", applied=False)
+    assert list(_read(proposal, doc, {**proposal.draft, "layouts": [layout]})) == ["WH001", "WH002"]
+
+
+def test_hand_numbered_section_headings_are_not_offered() -> None:
+    doc = _doc("a.docx", (2, "3.2.1 Login"), "The system shall log in.", (2, "3.2.2 Logout"), "It must log out.")
+    assert not [s for s in suggest_docx([doc]).suggestions if s.path == ("layouts",)]
