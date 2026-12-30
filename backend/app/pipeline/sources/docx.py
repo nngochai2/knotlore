@@ -133,14 +133,16 @@ def _line(paragraph: Paragraph) -> Line:
     return Line(paragraph.text, None if level == _BODY_TEXT else level)
 
 
-def body_tables(document: Any) -> list[tuple[str, list[TableRow]]]:
-    """Each table of the document's body, with the nearest heading above it."""
-    found: list[tuple[str, list[TableRow]]] = []
+def body_blocks(document: Any) -> list[Line | tuple[str, list[TableRow]]]:
+    """The document's body as the rules see it: its paragraphs, and each table
+    with the nearest heading above it."""
+    found: list[Line | tuple[str, list[TableRow]]] = []
     heading = ""
     for child in document.element.body:
         tag = _element_tag(child)
         if tag == "p":
             line = _line(Paragraph(child, document))
+            found.append(line)
             if line.level is not None and line.text.strip():
                 heading = " ".join(line.text.split())
         elif tag == "tbl":

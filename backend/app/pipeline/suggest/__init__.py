@@ -19,7 +19,8 @@ from typing import Any
 
 from docx import Document as DocxDocument
 
-from app.pipeline.sources.docx import body_tables
+from app.pipeline.rules.engine import Line
+from app.pipeline.sources.docx import body_blocks
 from app.pipeline.sources.files import find_files
 from app.pipeline.suggest.docx import DocxTable, DocxTables, suggest_docx
 from app.pipeline.suggest.obsidian import NoteFile, suggest_obsidian
@@ -87,13 +88,19 @@ def suggest_config(
         unreadable: list[str] = []
         for path in read:
             try:
-                tables = body_tables(DocxDocument(str(path)))
+                blocks = body_blocks(DocxDocument(str(path)))
             except Exception:  # noqa: BLE001 - a broken file is reported, not fatal
                 unreadable.append(relative(path))
                 continue
-            documents.append(
-                DocxTables(relative(path), tuple(DocxTable(tuple(rows), heading) for heading, rows in tables))
-            )
+            tables: list[DocxTable] = []
+            body: list[Line | int] = []
+            for block in blocks:
+                if isinstance(block, Line):
+                    body.append(block)
+                else:
+                    body.append(len(tables))
+                    tables.append(DocxTable(tuple(block[1]), block[0]))
+            documents.append(DocxTables(relative(path), tuple(tables), tuple(body)))
         proposal = suggest_docx(documents)
         if unreadable:
             proposal = Proposal(

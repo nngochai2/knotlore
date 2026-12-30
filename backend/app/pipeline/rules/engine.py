@@ -204,7 +204,7 @@ _BULLET = re.compile(r"(?:[•◦▪▫‣⁃∙●○■□◆◇➢➤►]\s*|
 # dropped; further on, only one that stands alone, so that "-5" and ".NET"
 # keep theirs. Opening brackets and quotes belong to the text.
 _SEPARATORS = r":：;,.\-‐‑‒–—―·•|、。"
-_AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS}]+(?=\s|$))?)*")
+AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS}]+(?=\s|$))?)*")
 
 
 # A dot or hyphen before a digit: the ID goes on. A dash separates.
@@ -408,7 +408,7 @@ class RuleEngine:
             if found is None:
                 continue
             match, text = found
-            after = _AFTER_ID.match(text, match.end())
+            after = AFTER_ID.match(text, match.end())
             body = text[after.end() if after else match.end() :].strip()
             requirement = layout.requirement(match, body, match.group(0))
             return replace(requirement, own_line=body) if layout.spec.takes_more else requirement
