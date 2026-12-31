@@ -38,12 +38,13 @@ export function changeSummary({ changes }: Correction): string {
   const { changed_count: changed, gained_count: gained, lost_count: lost, documents } = changes;
   if (changed + gained + lost === 0) return "Nothing changes in your folder.";
   // The first count says what is being counted.
-  const counted = [
-    { count: changed, verb: changed === 1 ? "changes" : "change" },
-    { count: gained, verb: gained === 1 ? "is gained" : "are gained" },
-    { count: lost, verb: lost === 1 ? "is lost" : "are lost" },
-  ].filter((part) => part.count > 0);
-  const parts = counted.map(({ count, verb }, at) => `${at === 0 ? plural(count, "requirement") : count} ${verb}`);
+  const parts = [
+    { count: changed, done: "changed" },
+    { count: gained, done: "gained" },
+    { count: lost, done: "lost" },
+  ]
+    .filter((part) => part.count > 0)
+    .map(({ count, done }, at) => `${at === 0 ? plural(count, "requirement") : count} ${done}`);
   return `${parts.join(", ")} in ${plural(documents, "document")}.`;
 }
 

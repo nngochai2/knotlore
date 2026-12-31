@@ -2585,6 +2585,10 @@
             "title": "Document",
             "type": "string"
           },
+          "document_count": {
+            "title": "Document Count",
+            "type": "integer"
+          },
           "heading": {
             "title": "Heading",
             "type": "string"
@@ -2673,6 +2677,7 @@
           "heading",
           "rows",
           "row_count",
+          "document_count",
           "layout_id",
           "kind",
           "id_cell",

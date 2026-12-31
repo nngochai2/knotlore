@@ -75,6 +75,8 @@ class TableOut(ResponseModel):
     heading: str
     rows: list[RowOut]
     row_count: int
+    # Documents in the folder, all of which a change is counted over.
+    document_count: int
     # The layout that reads it, its kind and the cells it takes; null if none does.
     layout_id: str | None = None
     kind: str | None = None
@@ -234,7 +236,7 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         raise _refused(f"{req_id} isn't read from a table in '{document.name}'.")
 
     def show(payload: TableRequest) -> TableOut:
-        paths, _ = documents_of(payload.source_path, payload.data)
+        paths, names = documents_of(payload.source_path, payload.data)
         document = one(paths, payload.document)
         if payload.table is None and payload.req_id is None:
             raise HTTPException(422, "Give a table or a req_id")
@@ -265,6 +267,7 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
                 for i in shown
             ],
             row_count=len(rows),
+            document_count=len(names),
             layout_id=now.layout_id,
             kind=None if layout is None else layout["kind"],
             id_cell=None if now.id is None else PickOut(row=now.id.row, column=now.id.column),

@@ -23,6 +23,7 @@ from app.pipeline.rules.engine import (
     column_named,
     header_row,
 )
+from app.pipeline.rules.engine import id_index as id_index_of
 from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
 from app.pipeline.suggest.docx import _pattern, _width
 from app.pipeline.suggest.tables import family, looks_like_id
@@ -30,6 +31,9 @@ from app.pipeline.suggest.tables import family, looks_like_id
 
 class Refused(Exception):
     """A pick that can't be made into a safe change. The message is for the user."""
+
+
+_NO_IDS = "The cells in that column don't look like IDs. Pick the cell that holds the ID."
 
 
 @dataclass(frozen=True)
@@ -150,18 +154,22 @@ def guess(rows: Sequence[TableRow], req_id: str | None = None) -> tuple[Pick | N
     return Pick(at, _column(row, index)), None if text is None else Pick(at, _column(row, text))
 
 
-def _id_cells(rows: Sequence[TableRow], index: int) -> list[str]:
-    return [row.cells[index] for row in rows if len(row.cells) > index and looks_like_id(row.cells[index])]
+def _id_cells(rows: Sequence[TableRow], column: int) -> list[str]:
+    """The IDs under a grid column: a cell merged earlier in a row shifts the
+    indexes of those after it."""
+    found = []
+    for row in rows:
+        at = row.cell_at(column)
+        if at is not None and looks_like_id(row.cells[at]):
+            found.append(row.cells[at])
+    return found
 
 
-def _header_name(rows: Sequence[TableRow], column: int, id_index: int) -> str:
+def _header_name(rows: Sequence[TableRow], column: int, id_column: int) -> str:
     """The header over a grid column: in the last row of several cells above the
     first ID. "" where there is none, or where the name wouldn't find this
     column again."""
-    first = next(
-        (at for at, row in enumerate(rows) if len(row.cells) > id_index and looks_like_id(row.cells[id_index])),
-        None,
-    )
+    first = next((i for i, row in enumerate(rows) if _id_cells([row], id_column)), None)
     above = [row for row in rows[: first or 0] if len(row.cells) > 1]
     if not above:
         return ""
@@ -207,7 +215,9 @@ def _set_pattern(data: dict[str, Any], layout: dict[str, Any], ids: Sequence[str
     built = _pattern(unique, _width(unique))
     missing = [i for i in unique if not re.match(built.pattern, i, re.IGNORECASE)]
     if not unique or missing:
-        raise Refused(f"No pattern could be written for these IDs: {', '.join(missing[:3]) or 'there are none'}.")
+        raise Refused(
+            f"IDs like {', '.join(missing[:3])} can't be read by these rules. Pick another cell." if missing else _NO_IDS
+        )
     layout.update(built.settings(flags))
 
 
@@ -251,7 +261,7 @@ def _correct_card(
         index = _index(row, pick.column)
         label = " ".join(row.cells[index - 1].split()) if index > 0 else ""
         if not label or looks_like_id(label):
-            raise Refused("A card finds a value by the label left of it, and this cell has none.")
+            raise Refused("Pick a value with a label to its left: that label is how it is found on every card.")
         key = f"{field}_labels"
         layout[key] = [label, *(n for n in layout[key] if n.casefold() != label.casefold())]
         if field == "id":
@@ -286,16 +296,16 @@ def correct(
     changed = copy.deepcopy(layout)
     picked: list[tuple[str, str, int]] = []
     if id_pick is not None:
-        picked.append(("id", _header_name(rows, id_pick.column, id_index), id_index))
+        picked.append(("id", _header_name(rows, id_pick.column, id_at.column), id_index))
     if text_pick is not None:
         assert text_index is not None
-        picked.append(("text", _header_name(rows, text_pick.column, id_index), text_index))
+        picked.append(("text", _header_name(rows, text_pick.column, id_at.column), text_index))
     for field, name, index in picked:
         _set_field(changed, field, name, index)
     if id_pick is not None:
-        ids = _id_cells(rows, id_index)
+        ids = _id_cells(rows, id_pick.column)
         if not ids:
-            raise Refused("That column holds no IDs.")
+            raise Refused(_NO_IDS)
         _set_pattern(data, changed, [*read, *ids])
 
     # Without its header list the layout would take any table with the other
@@ -303,7 +313,7 @@ def correct(
     # layout reads other tables by that list.
     drops = [field for field, name, _ in picked if not name and layout.get(f"{field}_headers")]
     if drops and _reads_other_tables(before, layout["id"], documents, rows):
-        return _separate(data, layout, changed, documents, rows, id_index)
+        return _separate(data, layout, changed, documents, rows, id_at.column)
     changed["name"] = layout_name(changed)
     data["layouts"] = [changed if x["id"] == layout["id"] else x for x in data["layouts"]]
     return Correction(data, layout["id"])
@@ -330,13 +340,13 @@ def _separate(
     changed: dict[str, Any],
     documents: Sequence[Document],
     rows: Sequence[TableRow],
-    id_index: int,
+    id_column: int,
 ) -> Correction:
     """`changed` as a layout of its own, tried before the one it came from, if
     that leaves every other table read as before."""
     before = engine_of(data)
     own = {**changed, "id": _new_id(data)}
-    header = _header_name(rows, _column_of_index(rows, id_index), id_index)
+    header = _header_name(rows, id_column, id_column)
     if header:
         own["id_headers"] = [header]
         own.pop("id_column", None)
@@ -350,14 +360,10 @@ def _separate(
                 continue
             if _rows_read(before, other, document.memo) != _rows_read(after, other, document.memo):
                 raise Refused(
-                    "That column has no header, and reading it by its number would change how other tables are read."
+                    "That column has no header, so picking it would also change what is read from other tables. "
+                    "Nothing was changed: give the column a header in the document, or pick another cell."
                 )
     return Correction(data, own["id"], separate=True)
-
-
-def _column_of_index(rows: Sequence[TableRow], index: int) -> int:
-    row = next(row for row in rows if len(row.cells) > index and looks_like_id(row.cells[index]))
-    return _column(row, index)
 
 
 def _rows_read(engine: RuleEngine, rows: Sequence[TableRow], memo: Memo) -> list[tuple[str, str]]:
@@ -391,11 +397,11 @@ def add_layout(
     text_index = _index(rows[text_pick.row], text_pick.column)
     if id_index == text_index:
         raise Refused("The ID and the text can't be the same cell.")
-    ids = _id_cells(rows, id_index)
+    ids = _id_cells(rows, id_pick.column)
     if not ids:
-        raise Refused("That column holds no IDs.")
-    id_name = _header_name(rows, id_pick.column, id_index)
-    text_name = _header_name(rows, text_pick.column, id_index)
+        raise Refused(_NO_IDS)
+    id_name = _header_name(rows, id_pick.column, id_pick.column)
+    text_name = _header_name(rows, text_pick.column, id_pick.column)
 
     layout: dict[str, Any] = {"id": _new_id(data), "kind": "table"}
     _set_field(layout, "id", id_name, id_index)
@@ -411,6 +417,8 @@ def add_layout(
         id_pattern="",
         id_headers=tuple(layout.get("id_headers", ())),
         text_headers=tuple(layout.get("text_headers", ())),
+        id_column=layout.get("id_column"),
+        text_column=layout.get("text_column"),
     )
     if id_name or text_name:
         for document in documents:
@@ -418,8 +426,12 @@ def add_layout(
                 header = None if engine.requirements_in(other, document.memo) else header_row(spec, other)
                 if header is None:
                     continue
-                for cell in _id_cells(other[header[0] :], id_index):
-                    if family(cell) not in own:
+                first, id_grid, _ = header
+                for row in other[first:]:
+                    # The header may stand over another column than in the picked table.
+                    at = id_index_of(spec, row, id_grid)
+                    cell = "" if at is None else row.cells[at]
+                    if looks_like_id(cell) and family(cell) not in own:
                         others.setdefault(family(cell), []).append(cell)
     wanted = [*ids, *(cell for prefix in prefixes for cell in others.get(prefix, []))]
     built = _pattern(list(dict.fromkeys(wanted)), _width(wanted))

@@ -695,11 +695,11 @@ function UnreadTables({
     ) : (
       <button
         type="button"
-        aria-label={`These are requirements: table ${t.position} of ${t.document}`}
+        aria-label={`Use as requirements: table ${t.position} of ${t.document}`}
         className="cursor-pointer font-medium text-[var(--accent-ink)] underline"
         onClick={() => onPick({ document: t.document, table: t.position })}
       >
-        These are requirements
+        Use as requirements
       </button>
     );
   };

@@ -1443,6 +1443,8 @@ export interface components {
         TableOut: {
             /** Document */
             document: string;
+            /** Document Count */
+            document_count: number;
             /** Heading */
             heading: string;
             id_cell: components["schemas"]["PickOut"] | null;

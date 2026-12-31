@@ -149,6 +149,26 @@ def test_remembering_what_was_read_changes_no_result() -> None:
         assert kept.read(engine) == Document("a", blocks).read(engine)
 
 
+def test_other_prefixes_are_found_under_the_header_wherever_it_stands() -> None:
+    features = _rows(["Code", "Name"], ["FE-1", "Kiosk widgets"])
+    swapped = _rows(["Name", "Code"], ["Renamed a field", "CHG-1"])
+
+    _, others = add_layout(_rules(TABLE), [_doc("a", features, swapped)], features, Pick(1, 0), Pick(1, 1))
+
+    assert [(o.prefix, o.example) for o in others] == [("CHG", "CHG-1")]
+
+
+def test_ids_are_taken_by_column_where_a_row_has_a_merged_cell() -> None:
+    merged = TableRow(("Kiosk", "FE-2", "Kiosk orders"), ((0, 0), (1, 0), (2, 1), (3, 2)))
+    plain = [TableRow((*cells,), ((0, 0), (1, 1), (2, 2), (3, 3))) for cells in
+             (("Area", "Part", "Code", "Name"), ("Hall", "Till", "FE-1", "Kiosk widgets"))]
+    rows = [*plain, merged]
+
+    result, _ = add_layout(_rules(TABLE), [_doc("a", rows)], rows, Pick(1, 2), Pick(1, 3))
+
+    assert [r.req_id for r in changes(_rules(TABLE), result.data, [_doc("a", rows)]).gained] == ["FE01", "FE02"]
+
+
 def test_a_card_takes_the_label_left_of_the_picked_value() -> None:
     card = {"id": "ly-c", "name": "c", "kind": "card", "id_labels": ["ID"], "text_labels": ["Description"]}
     rows = _rows(["ID", "FR-1"], ["Description", "See below"], ["Statement", "Widgets are listed."])

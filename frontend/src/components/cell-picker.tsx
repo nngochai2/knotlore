@@ -85,7 +85,7 @@ export function CellPicker({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-w-3xl flex-col gap-3 p-4">
         <DialogTitle className="text-base">
-          {isNew ? "These are requirements" : "Pick the right cells"}
+          {isNew ? "Use as requirements" : "Pick the right cells"}
         </DialogTitle>
         <DialogDescription className="text-xs break-words">
           {target.document}
@@ -129,7 +129,12 @@ export function CellPicker({
         )}
 
         <div aria-live="polite" className="flex flex-col gap-2 text-xs">
-          {picks && change.isFetching && <p className="m-0 text-[var(--ink-muted)]">Counting what changes…</p>}
+          {picks && change.isFetching && table.data && (
+            // The first change in a folder waits for every document to be read.
+            <p className="m-0 text-[var(--ink-muted)]">
+              Reading {plural(table.data.document_count, "document")} and counting what changes…
+            </p>
+          )}
           {picks && change.error && (
             <p role="alert" className="m-0 text-[var(--fail)]">
               {configErrorMessage(change.error)}
@@ -194,21 +199,22 @@ export function Cells({ table, marks, onPick }: { table: PickTable; marks: Marks
                   <td
                     key={cell.column}
                     colSpan={cell.span}
-                    className="border border-[var(--border)] p-0 align-top first:sticky first:left-0 first:bg-[var(--surface)]"
+                    className={cn(
+                      "border border-[var(--border)] p-0 align-top first:sticky first:left-0 first:bg-[var(--surface)]",
+                      names.length > 0 &&
+                        "bg-[var(--ok-soft)] first:bg-[var(--ok-soft)] outline-2 -outline-offset-2 outline-[var(--accent-ink)]",
+                    )}
                   >
                     <button
                       type="button"
                       aria-pressed={names.length > 0}
-                      className={cn(
-                        "block h-full w-full max-w-72 min-w-20 cursor-pointer px-2 py-1 text-left break-words",
-                        names.length > 0 && "bg-[var(--ok-soft)] outline-2 -outline-offset-2 outline-[var(--accent-ink)]",
-                      )}
+                      className="block h-full w-full min-w-20 cursor-pointer px-2 py-1 text-left break-words"
                       onClick={() => onPick(here)}
                     >
                       {names.length > 0 && (
                         <span className="block text-[10px] font-semibold uppercase">{names.join(" and ")}</span>
                       )}
-                      <span className="line-clamp-3">{cell.text || " "}</span>
+                      <span className="line-clamp-3 max-w-prose">{cell.text || " "}</span>
                     </button>
                   </td>
                 );
