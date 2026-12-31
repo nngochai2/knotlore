@@ -305,7 +305,10 @@ def test_preview_gives_each_documents_warnings_and_its_tables_to_check(tmp_path:
             "document": "b.docx",
             "warnings": ["No text for BR-2."],
             "unread_tables": [
-                {"position": 2, "heading": "", "column": 'column "Ref"', "ids": ["PN-1"], "id_count": 1}
+                {
+                    "position": 2, "heading": "", "column": 'column "Ref"', "ids": ["PN-1"], "id_count": 1,
+                    "headers": ["Ref", "Part"],
+                }
             ],
         }
     ]

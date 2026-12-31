@@ -22,6 +22,9 @@ The part of a Word document a rule file with [[layout|layouts]] didn't read but 
 
 A preview of a folder also lists each ID the warning names, with its text and place. Those a layout's pattern matches **look missed**; those that look like an ID but that no pattern matches all of are IDs in a **different ID form**.
 
+## Correction by example
+A change to a draft's [[layout|layouts]] made by picking the cell that holds the ID or the text in one table (#184, ADR-0046). It changes the whole layout, or adds one, and is accepted only after the user has seen which requirements a run would gain, lose and change.
+
 ## Rule ID
 The stable, generated `id` on each `layouts`, `category_signal` and `named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
 

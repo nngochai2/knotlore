@@ -124,7 +124,26 @@ export function schemaErrors(error: unknown): SchemaError[] | null {
 /** A toast-ready message for a failed save or preview: the first schema
  * error and how many there are, or the request's own error. */
 export function configErrorMessage(error: unknown): string {
+  // A folder that can't be read, or a pick that can't be made, says why itself.
+  const told = errorDetail(error, 422) as { message?: unknown } | null | undefined;
+  if (typeof told?.message === "string") return told.message;
   const invalid = schemaErrors(error);
   if (!invalid || invalid.length === 0) return apiErrorMessage(error);
   return `The config has ${plural(invalid.length, "error")}: ${invalid[0]!.message}`;
+}
+
+export type PickTable = Schemas["TableOut"];
+export type Correction = Schemas["CorrectionOut"];
+export type TableRequest = Schemas["TableRequest"];
+export type CorrectRequest = Schemas["CorrectRequest"];
+
+/** One table's cells and where the rules read from in it (#184). */
+export function tableToPickFrom(body: TableRequest) {
+  return unwrap(api.POST("/api/configs/correct/table", { body }));
+}
+
+/** The rules changed to take the picked cells, and what that changes in the
+ * folder. Nothing is written. */
+export function correctByExample(body: CorrectRequest) {
+  return unwrap(api.POST("/api/configs/correct", { body }));
 }

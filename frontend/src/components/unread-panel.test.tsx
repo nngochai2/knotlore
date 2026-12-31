@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { UnreadPanel } from "@/components/unread-panel";
 import type { PreviewResult } from "@/lib/preview-graph";
 
-const table = { position: 3, heading: "Parts", column: 'column "Part"', ids: ["PN-1", "PN-2", "PN-3"], id_count: 5 };
+const table = { position: 3, heading: "Parts", column: 'column "Part"', ids: ["PN-1", "PN-2", "PN-3"], id_count: 5, headers: [] };
 
 const preview = (over: Partial<PreviewResult>) =>
   ({ doc_id: "d", content_hash: "h", entities: [], relationships: [], warnings: [], unread_tables: [], ...over }) as PreviewResult;

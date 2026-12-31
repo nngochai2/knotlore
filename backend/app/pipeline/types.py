@@ -112,6 +112,8 @@ class UnreadTable:
     # The first few of the column's IDs, and how many it has.
     ids: tuple[str, ...]
     id_count: int
+    # The cells of its first row, which are its headers where it has any.
+    headers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

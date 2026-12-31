@@ -319,6 +319,8 @@ PUT    /configs/{id}
 POST   /configs/{id}/preview      multipart {sample: fixture_id | uploaded file, data?: unsaved config as a JSON string} → ExtractionResult (no writes)
 POST   /configs/suggest           {source_type, source_path} → {draft, json_schema, suggestions[], unmapped[], sampled, scanned, found}:
                                     a draft config for an Obsidian or Word folder, with the evidence for each guess (no writes; #153, ADR-0046)
+POST   /configs/correct/table     {source_path, data, document, table | req_id} → one table's cells and those the draft reads from (ADR-0046)
+POST   /configs/correct           {source_path, data, document, table, id_cell?, text_cell?, prefixes} → {data, layout_id, separate, reads, changes, other_prefixes}: nothing is written
 POST   /configs/preview           multipart {source_type, data, source_path, document?} → ExtractionResult: an unsaved new config
                                     (a suggested draft) against the user's folder (no writes)
 GET    /configs/{id}/samples      → {source_type, fixtures, accepts_upload}

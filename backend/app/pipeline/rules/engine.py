@@ -21,6 +21,8 @@ import re
 import string
 import unicodedata
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
+from typing import Any
 from dataclasses import dataclass, field, replace
 
 from app.pipeline.rules.schema import (
@@ -211,6 +213,10 @@ AFTER_ID = re.compile(rf"[{_SEPARATORS})\]}}）］】｝]*(?:\s+(?:[{_SEPARATORS
 _ID_GOES_ON = re.compile(r"(?:[.\-\u2010\u2011]\d[^\W_]*)+")
 
 
+def _ranked(requirement: Requirement, rank: int) -> Requirement:
+    return requirement if requirement.rank == rank else replace(requirement, rank=rank)
+
+
 def leading_id(id_re: re.Pattern[str], text: str, cut: bool = False) -> re.Match[str] | None:
     """The longest match from the start of `text` that ends where a space or
     punctuation mark does, or with the text (ADR-0049). It doesn't end before a
@@ -227,6 +233,8 @@ def leading_id(id_re: re.Pattern[str], text: str, cut: bool = False) -> re.Match
     return None
 
 
+# A folder has few distinct header texts and compares them millions of times (#184).
+@lru_cache(maxsize=4096)
 def _header_name(text: str) -> str:
     return " ".join(text.split()).casefold()
 
@@ -298,6 +306,29 @@ def cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]
     return found
 
 
+_UNKNOWN: Any = object()
+
+
+class Memo:
+    """What one document's paragraphs and tables gave under each layout, for
+    reading it again under rules that differ in a layout or two (#184).
+
+    A layout's result depends only on the layout and on what it reads, not on
+    where it stands among the others, so it is kept by the layout and given
+    that layout's rank. Belongs to one document: tables are told apart by which
+    object they are."""
+
+    def __init__(self) -> None:
+        self.lines: dict[tuple[tuple[Layout, ...], str, int | None], tuple[int, Requirement] | None] = {}
+        self.tables: dict[tuple[Layout, int], tuple[Requirement, ...]] = {}
+
+    def trim(self, size: int = 100_000) -> None:
+        if len(self.lines) > size:
+            self.lines.clear()
+        if len(self.tables) > size:
+            self.tables.clear()
+
+
 class RuleEngine:
     """Compiles a `RuleFile`'s patterns once (construction), then reads a
     document's body (`read`) and turns what it holds into entities
@@ -347,7 +378,7 @@ class RuleEngine:
     def reads_paragraphs(self) -> bool:
         return bool(self._heading_layouts or self._paragraph_layouts)
 
-    def read(self, blocks: Sequence[Block]) -> Reading:
+    def read(self, blocks: Sequence[Block], memo: Memo | None = None) -> Reading:
         """The requirements of a document's body, in reading order.
 
         A requirement that reads on, or a heading's, takes the paragraphs
@@ -371,7 +402,7 @@ class RuleEngine:
 
         for at, block in enumerate(blocks):
             if not isinstance(block, Line):
-                in_table = self.requirements_in(block)
+                in_table = self.requirements_in(block, memo)
                 if in_table is None:
                     continue
                 used.add(at)
@@ -381,7 +412,7 @@ class RuleEngine:
                     found.extend(in_table)
                 continue
             text = block.text.strip()
-            started = self._requirement_starting(Line(text, block.level)) if text else None
+            started = self._requirement_starting(Line(text, block.level), memo) if text else None
             if started is not None:
                 close()
                 found.append(started)
@@ -399,11 +430,24 @@ class RuleEngine:
         close()
         return Reading(tuple(found), frozenset(used), frozenset(started_at), claimed)
 
-    def _requirement_starting(self, line: Line) -> Requirement | None:
+    def _requirement_starting(self, line: Line, memo: Memo | None = None) -> Requirement | None:
         """The requirement the paragraph starts, by the first layout of its
         sort that finds an ID there."""
         layouts = self._paragraph_layouts if line.level is None else self._heading_layouts
-        for layout in layouts:
+        if memo is None:
+            found = self._starting_among(layouts, line)
+        else:
+            key = (tuple(layout.spec for layout in layouts), line.text, line.level)
+            # Looked up once: another request may trim the memo meanwhile.
+            if (found := memo.lines.get(key, _UNKNOWN)) is _UNKNOWN:
+                found = memo.lines[key] = self._starting_among(layouts, line)
+        if found is None:
+            return None
+        at, requirement = found
+        return _ranked(requirement, layouts[at].rank)
+
+    def _starting_among(self, layouts: tuple[CompiledLayout, ...], line: Line) -> tuple[int, Requirement] | None:
+        for at, layout in enumerate(layouts):
             found = id_at_start(layout.id_re, line.text)
             if found is None:
                 continue
@@ -411,10 +455,10 @@ class RuleEngine:
             after = AFTER_ID.match(text, match.end())
             body = text[after.end() if after else match.end() :].strip()
             requirement = layout.requirement(match, body, match.group(0))
-            return replace(requirement, own_line=body) if layout.spec.takes_more else requirement
+            return at, replace(requirement, own_line=body) if layout.spec.takes_more else requirement
         return None
 
-    def requirements_in(self, rows: Sequence[TableRow]) -> tuple[Requirement, ...] | None:
+    def requirements_in(self, rows: Sequence[TableRow], memo: Memo | None = None) -> tuple[Requirement, ...] | None:
         """What the table holds, or None if it isn't one to read.
 
         With layouts, the first table or card layout that reads at least one
@@ -425,15 +469,23 @@ class RuleEngine:
                 return None
             return self._read_rows(self._first_cell_layout, self._first_column, rows)
         for layout in self._table_layouts:
-            spec = layout.spec
-            if isinstance(spec, CardLayout):
-                found = self._read_card(layout, spec, rows)
+            if memo is None:
+                found = self._read_table(layout, rows)
             else:
-                assert isinstance(spec, TableLayout)
-                found = self._read_rows(layout, spec, rows)
+                key = (layout.spec, id(rows))
+                if (known := memo.tables.get(key)) is None:
+                    known = memo.tables[key] = self._read_table(layout, rows)
+                found = known
             if found:
-                return found
+                return tuple(_ranked(requirement, layout.rank) for requirement in found)
         return None
+
+    def _read_table(self, layout: CompiledLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
+        spec = layout.spec
+        if isinstance(spec, CardLayout):
+            return self._read_card(layout, spec, rows)
+        assert isinstance(spec, TableLayout)
+        return self._read_rows(layout, spec, rows)
 
     def _read_card(self, layout: CompiledLayout, card: CardLayout, rows: Sequence[TableRow]) -> tuple[Requirement, ...]:
         ids = cells_beside(rows, card.id_labels)
@@ -511,6 +563,22 @@ class RuleEngine:
         )
         return extracted.entities, extracted.relationships
 
+    def kept(self, requirements: Sequence[Requirement], doc_id: str) -> tuple[dict[str, Requirement], tuple[str, ...]]:
+        """The requirements a run writes, by node id, and the IDs read more
+        than once: of those the earliest layout's is kept, and of one layout's
+        the last (ADR-0049)."""
+        kept: dict[str, Requirement] = {}
+        repeated: dict[str, None] = {}
+        for requirement in requirements:
+            node_id = entry_id(self._rule_file.node_label, doc_id, requirement.req_id)
+            other = kept.get(node_id)
+            if other is not None:
+                repeated[requirement.req_id] = None
+                if requirement.rank > other.rank:
+                    continue
+            kept[node_id] = requirement
+        return kept, tuple(repeated)
+
     def build(
         self,
         requirements: Sequence[Requirement],
@@ -526,17 +594,7 @@ class RuleEngine:
 
         An ID read more than once is one node: the earliest layout's is kept,
         and of one layout's the last (ADR-0049)."""
-        kept: dict[str, Requirement] = {}
-        repeated: dict[str, None] = {}
-        for requirement in requirements:
-            node_id = entry_id(self._rule_file.node_label, doc_id, requirement.req_id)
-            other = kept.get(node_id)
-            if other is not None:
-                repeated[requirement.req_id] = None
-                if requirement.rank > other.rank:
-                    continue
-            kept[node_id] = requirement
-
+        kept, repeated = self.kept(requirements, doc_id)
         entities = tuple(
             self._entity(node_id, requirement, source_file) for node_id, requirement in kept.items()
         )
@@ -552,7 +610,7 @@ class RuleEngine:
                 )
                 for entity in entities
             )
-        return Extracted(entities, relationships, tuple(repeated))
+        return Extracted(entities, relationships, repeated)
 
     def _entity(self, node_id: str, requirement: Requirement, source_file: str) -> Entity:
         body = requirement.body

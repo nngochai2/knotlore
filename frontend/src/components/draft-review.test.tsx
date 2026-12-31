@@ -54,6 +54,7 @@ const preview = {
 function render(more: Partial<Parameters<typeof DraftReview>[0]> = {}) {
   return renderToString(
     <DraftReview
+      sourcePath="/specs"
       schema={{}}
       drafted={{ layouts: [layout] }}
       draft={{ layouts: [layout] }}
@@ -94,6 +95,7 @@ describe("the review of a suggested draft", () => {
       column: 'column "Ref"',
       ids: [`FE-${position}`],
       id_count,
+      headers: ["Ref"],
     });
     const unread = [1, 2, 3, 4, 5, 6].map((n) => table(n, n));
     const folder = { ...preview.folder, documents_to_check: [{ document: "a.docx", warnings: [], unread_tables: unread }] };

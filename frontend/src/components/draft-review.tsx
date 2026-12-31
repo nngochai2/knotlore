@@ -9,9 +9,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ConfigData, Finding, Suggestion } from "@/api/configs";
 import type { Schemas } from "@/api/http";
+import { CellPicker } from "@/components/cell-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { plainValues, type JsonSchema } from "@/lib/config-settings";
+import { offeredBy, type Target } from "@/lib/correct";
 import type { PreviewResult } from "@/lib/preview-graph";
 import {
   expectedIds,
@@ -51,7 +53,10 @@ export function DraftReview({
   current,
   error,
   onRetry,
+  sourcePath,
 }: {
+  /** The folder being reviewed, which picks are read from. */
+  sourcePath: string;
   schema: JsonSchema;
   /** The draft as suggested. */
   drafted: ConfigData;
@@ -83,6 +88,18 @@ export function DraftReview({
   const plain = plainValues(schema);
   const others = suggestions.filter((s) => !s.applied && !isLayout(s));
   const tables = unreadTables(folder?.documents_to_check ?? []);
+  // The table being picked from, and the draft as it was before the last pick.
+  const [picking, setPicking] = useState<Target | null>(null);
+  const [undo, setUndo] = useState<{ previous: ConfigData; applied: ConfigData } | null>(null);
+  const kinds = new Map((layoutsOf(draft) as { id: string; kind?: string }[]).map((l) => [l.id, l.kind]));
+  const offered = new Map(tables.map((t) => [t, offeredBy(t, off)]));
+  const goTo = (s: Suggestion) => {
+    setSide("found");
+    const box = document.getElementById(`layout-${layoutIdOf(s)}`);
+    box?.closest("details")?.setAttribute("open", "");
+    box?.scrollIntoView({ block: "center", behavior: "smooth" });
+    box?.focus({ preventScroll: true });
+  };
   const unsureAt = useRef<HTMLDivElement>(null);
   const [goToUnsure, setGoToUnsure] = useState(false);
   useEffect(() => {
@@ -107,13 +124,19 @@ export function DraftReview({
   const [tried, setTried] = useState<{ id: string; order: string[] } | null>(null);
   const failed = !current && error !== null;
   const offCard = (s: Suggestion) => (
-    <LayoutOffCard key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
+    <LayoutOffCard
+      key={s.id}
+      suggestion={s}
+      title={plain(s.label)}
+      listed={[...offered.values()].filter((found) => found === s).length}
+      onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))}
+    />
   );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px]" aria-busy={!current}>
       <div className="border-b border-[var(--border)] px-4 py-3">
-        <p role="status" className="m-0 text-base font-semibold text-[var(--ink)]">
+        <p role="status" id="review-headline" tabIndex={-1} className="m-0 text-base font-semibold text-[var(--ink)]">
           {folder
             ? `${plural(total, "requirement")} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
             : "Reading your folder…"}
@@ -132,6 +155,21 @@ export function DraftReview({
           >
             {plural(unsure.length, "layout")} to decide on
           </button>
+        )}
+        {undo?.applied === draft && (
+          <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
+            Change applied.{" "}
+            <button
+              type="button"
+              className="cursor-pointer underline"
+              onClick={() => {
+                onChange(undo.previous);
+                setUndo(null);
+              }}
+            >
+              Undo
+            </button>
+          </p>
         )}
         {sample && folder && (
           <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
@@ -191,6 +229,12 @@ export function DraftReview({
               title={plain(layout.title)}
               onOff={() => layout.suggestion && toggle(layout.id, turnOff(draft, layout.suggestion))}
               failed={failed}
+              onWrong={
+                // Only a table's cells can be picked.
+                kinds.get(layout.id) === "table" || kinds.get(layout.id) === "card"
+                  ? (row) => setPicking({ document: row.document, reqId: row.id })
+                  : undefined
+              }
               onTryFirst={() => {
                 setTried({ id: layout.id, order: on.map((l) => l.id) });
                 onChange(readFirst(draft, layout.id));
@@ -263,7 +307,7 @@ export function DraftReview({
           {layoutsOf(draft).length === 0 ? (
             <Empty>Turn a layout on to see what it misses.</Empty>
           ) : missed && missed.total > 0 ? (
-            <MissedList list={missed} />
+            <MissedList list={missed} onPick={setPicking} />
           ) : (
             folder &&
             current &&
@@ -286,11 +330,19 @@ export function DraftReview({
               >
                 Different ID form ({otherForm.total})
               </Heading>
-              <MissedList list={otherForm} />
+              <MissedList list={otherForm} onPick={setPicking} />
             </>
           )}
 
-          {tables.length > 0 && <UnreadTables tables={tables} />}
+          {tables.length > 0 && (
+            <UnreadTables
+              tables={tables}
+              offered={offered}
+              title={(s) => plain(s.label)}
+              onGoTo={goTo}
+              onPick={setPicking}
+            />
+          )}
           {folder && <Warnings documents={folder.documents_to_check ?? []} />}
 
           {unmapped.length > 0 && (
@@ -309,6 +361,19 @@ export function DraftReview({
           )}
         </section>
       </div>
+      {picking && (
+        <CellPicker
+          sourcePath={sourcePath}
+          data={draft}
+          target={picking}
+          onClose={() => setPicking(null)}
+          onApply={(data) => {
+            setUndo({ previous: draft, applied: data });
+            onChange(data);
+            setPicking(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -357,7 +422,9 @@ function LayoutOnCard({
   onOff,
   onTryFirst,
   onUndoTryFirst,
+  onWrong,
 }: {
+  onWrong?: (row: RowOf) => void;
   layout: OnLayout;
   title: string;
   first: boolean;
@@ -420,12 +487,23 @@ function LayoutOnCard({
           )}
         </div>
       </div>
-      {summary && <Examples summary={summary} title={title} />}
+      {summary && <Examples summary={summary} title={title} onWrong={onWrong} />}
     </Card>
   );
 }
 
-function LayoutOffCard({ suggestion, title, onOn }: { suggestion: Suggestion; title: string; onOn: () => void }) {
+function LayoutOffCard({
+  suggestion,
+  title,
+  listed,
+  onOn,
+}: {
+  suggestion: Suggestion;
+  title: string;
+  /** How many of the unread tables listed it would read. */
+  listed: number;
+  onOn: () => void;
+}) {
   const id = `layout-${layoutIdOf(suggestion)}`;
   const count = suggestion.sample_count ?? 0;
   const prefixes = suggestion.prefixes ?? [];
@@ -440,6 +518,11 @@ function LayoutOffCard({ suggestion, title, onOn }: { suggestion: Suggestion; ti
           <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
             About {count} in the sample{prefixes.length > 0 && ` · ${prefixes.join(", ")}`}
           </p>
+          {listed > 0 && (
+            <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
+              Would read {plural(listed, "table")} listed under &quot;Tables no rule reads&quot;.
+            </p>
+          )}
           {suggestion.doubt && (
             <p className="m-0 mt-0.5 text-xs text-[var(--ink-faint)]">Unsure: {suggestion.doubt.replaceAll("`", "")}</p>
           )}
@@ -450,12 +533,22 @@ function LayoutOffCard({ suggestion, title, onOn }: { suggestion: Suggestion; ti
   );
 }
 
-function Examples({ summary, title }: { summary: LayoutSummary; title: string }) {
+type RowOf = { document: string; id: string };
+
+function Examples({
+  summary,
+  title,
+  onWrong,
+}: {
+  summary: LayoutSummary;
+  title: string;
+  onWrong?: (row: RowOf) => void;
+}) {
   const [shown, setShown] = useState(EXAMPLES);
   const left = summary.examples.length - shown;
   return (
     <>
-      <Rows rows={summary.examples.slice(0, shown)} />
+      <Rows rows={summary.examples.slice(0, shown)} onWrong={onWrong} />
       {left > 0 && (
         <button
           type="button"
@@ -471,7 +564,7 @@ function Examples({ summary, title }: { summary: LayoutSummary; title: string })
           <Fold
             title={`${plural(summary.long_count, "very long requirement")}. ${summary.long_count === 1 ? "It" : "They"} may include text that isn't part of ${summary.long_count === 1 ? "it" : "them"}.`}
           >
-            <Rows rows={summary.long} />
+            <Rows rows={summary.long} onWrong={onWrong} />
           </Fold>
         </div>
       )}
@@ -479,7 +572,7 @@ function Examples({ summary, title }: { summary: LayoutSummary; title: string })
   );
 }
 
-function Rows({ rows }: { rows: (Schemas["SampleOut"] | Example)[] }) {
+function Rows({ rows, onWrong }: { rows: (Schemas["SampleOut"] | Example)[]; onWrong?: (row: RowOf) => void }) {
   if (rows.length === 0) return null;
   return (
     <ul className="m-0 mt-2 list-none space-y-1.5 p-0">
@@ -492,10 +585,28 @@ function Rows({ rows }: { rows: (Schemas["SampleOut"] | Example)[] }) {
           <p className="m-0 text-[11px] break-all text-[var(--ink-faint)]">
             {row.document}
             {"long" in row && row.long && <span className="text-[var(--warn)]"> · {row.words} words</span>}
+            {onWrong && (
+              <PickButton label={`Wrong? Pick the cells of ${row.id} in ${row.document}`} onClick={() => onWrong(row)}>
+                Wrong?
+              </PickButton>
+            )}
           </p>
         </li>
       ))}
     </ul>
+  );
+}
+
+function PickButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className="ml-2 cursor-pointer text-[11px] font-medium text-[var(--accent-ink)] underline"
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -504,7 +615,7 @@ function place({ table, heading, column }: Missed): string {
   return table === null ? `A line${under}` : `Table ${table}${under}, ${column}`;
 }
 
-function MissedList({ list }: { list: Schemas["MissedListOut"] }) {
+function MissedList({ list, onPick }: { list: Schemas["MissedListOut"]; onPick: (target: Target) => void }) {
   const [all, setAll] = useState(false);
   const items = list.items ?? [];
   const shown = all ? items : items.slice(0, MISSED);
@@ -522,6 +633,14 @@ function MissedList({ list }: { list: Schemas["MissedListOut"] }) {
             </p>
             <p className="m-0 text-[11px] break-words text-[var(--ink-faint)]">
               {m.document} · {place(m)}
+              {m.table !== null && (
+                <PickButton
+                  label={`Pick the cells of ${m.id} in ${m.document}`}
+                  onClick={() => onPick({ document: m.document, table: m.table!, reqId: m.id })}
+                >
+                  Pick the cells
+                </PickButton>
+              )}
             </p>
           </li>
         ))}
@@ -551,7 +670,39 @@ function unreadTables(documents: Schemas["DocumentToCheckOut"][]): UnreadTable[]
 
 /** A whole table of requirements under a prefix the draft doesn't know is
  * only found here, so the biggest ones are open. */
-function UnreadTables({ tables }: { tables: UnreadTable[] }) {
+function UnreadTables({
+  tables,
+  offered,
+  title,
+  onGoTo,
+  onPick,
+}: {
+  tables: UnreadTable[];
+  offered: Map<UnreadTable, Suggestion | undefined>;
+  title: (suggestion: Suggestion) => string;
+  onGoTo: (suggestion: Suggestion) => void;
+  onPick: (target: Target) => void;
+}) {
+  const action = (t: UnreadTable) => {
+    const suggestion = offered.get(t);
+    return suggestion ? (
+      <>
+        Offered under Not sure as{" "}
+        <button type="button" className="cursor-pointer underline" onClick={() => onGoTo(suggestion)}>
+          {title(suggestion)}
+        </button>
+      </>
+    ) : (
+      <button
+        type="button"
+        aria-label={`Use as requirements: table ${t.position} of ${t.document}`}
+        className="cursor-pointer font-medium text-[var(--accent-ink)] underline"
+        onClick={() => onPick({ document: t.document, table: t.position })}
+      >
+        Use as requirements
+      </button>
+    );
+  };
   const list = (some: UnreadTable[]) => (
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {some.map((t) => (
@@ -567,6 +718,7 @@ function UnreadTables({ tables }: { tables: UnreadTable[] }) {
             {t.document} · Table {t.position}
             {t.heading && ` under “${t.heading}”`}, {t.column} · {plural(t.id_count, "ID")}
           </p>
+          <p className="m-0 mt-0.5 text-[11px] break-words text-[var(--ink-muted)]">{action(t)}</p>
         </li>
       ))}
     </ul>
