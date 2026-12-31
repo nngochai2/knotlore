@@ -76,9 +76,12 @@ def layout_summaries(
     wanted = list(layout_ids) or [ROW_MATCH_RULE_ID]
     # By layout, then by document: (ID, text).
     read: dict[str, dict[str, list[tuple[str, str]]]] = {layout: {} for layout in wanted}
+    # A node two documents write counts once, as in the graph.
+    seen: set[str] = set()
     for doc_id in sorted(results, key=lambda d: documents.get(d, d)):
         for entity in results[doc_id].entities:
-            if entity.rule_id in read and "req_id" in entity.properties:
+            if entity.rule_id in read and "req_id" in entity.properties and entity.id not in seen:
+                seen.add(entity.id)
                 of_document = read[entity.rule_id].setdefault(documents.get(doc_id, doc_id), [])
                 of_document.append((str(entity.properties["req_id"]), str(entity.properties.get("body") or "")))
 
