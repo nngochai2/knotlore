@@ -21,6 +21,7 @@ import re
 import string
 import unicodedata
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from dataclasses import dataclass, field, replace
 
 from app.pipeline.rules.schema import (
@@ -227,6 +228,8 @@ def leading_id(id_re: re.Pattern[str], text: str, cut: bool = False) -> re.Match
     return None
 
 
+# A folder has few distinct header texts and compares them millions of times (#184).
+@lru_cache(maxsize=4096)
 def _header_name(text: str) -> str:
     return " ".join(text.split()).casefold()
 
