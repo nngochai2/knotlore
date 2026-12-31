@@ -26,11 +26,10 @@ describe("picksToSend", () => {
   });
 
   it("sends the ID of a row that wasn't read, even in the same column", () => {
-    const missed = { ...table, id_guess: { row: 2, column: 0 }, text_guess: { row: 2, column: 1 } };
-    expect(picksToSend(missed, startingMarks(missed))).toEqual({
-      id_cell: { row: 2, column: 0 },
-      text_cell: { row: 2, column: 1 },
-    });
+    const missed = { ...table, id_guess: { row: 2, column: 0 }, text_guess: { row: 2, column: 2 } };
+    // The text stays where the layout reads it, however long another cell is.
+    expect(startingMarks(missed).text).toEqual({ row: 2, column: 1 });
+    expect(picksToSend(missed, startingMarks(missed))).toEqual({ id_cell: { row: 2, column: 0 } });
   });
 
   it("needs both cells for a new layout", () => {

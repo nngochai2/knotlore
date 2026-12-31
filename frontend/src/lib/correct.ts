@@ -15,7 +15,12 @@ export const sameCell = (a: Cell | null, b: Cell | null) => a?.row === b?.row &&
 /** Where the marks start: a guess in a row that isn't read, else where the
  * layout reads from. */
 export function startingMarks(table: PickTable): Marks {
-  return { id: table.id_guess ?? table.id_cell ?? null, text: table.text_guess ?? table.text_cell ?? null };
+  const id = table.id_guess ?? table.id_cell ?? null;
+  // In a table already read, the text stays in the column it is read from: a
+  // guess would move it for every table of the layout without being picked.
+  const { id_guess: row, text_cell: from } = table;
+  const text = table.layout_id && row && from ? { row: row.row, column: from.column } : (table.text_guess ?? from);
+  return { id, text: text ?? null };
 }
 
 /** The picks to send, or none while there is nothing to change. A new layout
@@ -25,11 +30,11 @@ export function picksToSend(table: PickTable, marks: Marks): { id_cell?: Cell; t
   if (!table.layout_id) {
     return marks.id && marks.text ? { id_cell: marks.id, text_cell: marks.text } : null;
   }
-  const id = marks.id && (table.id_guess || !sameCell(marks.id, table.id_cell ?? null)) ? marks.id : null;
-  const text = marks.text && !sameCell(marks.text, table.text_cell ?? null) ? marks.text : null;
   // Another row of the same column says nothing new.
   const moved = (cell: Cell | null, from: Cell | null | undefined) => cell !== null && cell.column !== from?.column;
-  if (!table.id_guess && !moved(id, table.id_cell) && !moved(text, table.text_cell)) return null;
+  const id = table.id_guess || moved(marks.id, table.id_cell) ? marks.id : null;
+  const text = moved(marks.text, table.text_cell) ? marks.text : null;
+  if (!id && !text) return null;
   return { ...(id && { id_cell: id }), ...(text && { text_cell: text }) };
 }
 
@@ -78,7 +83,7 @@ type UnreadTable = Schemas["UnreadTableOut"];
 type OffLayout = { kind?: string; id_headers?: string[]; text_headers?: string[] };
 
 /** The first letters of an ID, as the backend groups them. */
-const family = (id: string) => id.match(/^[A-Za-z]+/)?.[0] ?? "";
+const family = (id: string) => id.match(/^[A-Za-z]+/)?.[0].toUpperCase() ?? "";
 
 /** The layout under "Not sure" that would read this table: a table layout whose
  * headers the table has and whose prefixes its IDs have. */

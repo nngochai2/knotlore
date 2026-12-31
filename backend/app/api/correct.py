@@ -10,6 +10,7 @@ come back for the user to accept, and saving is still `POST /configs`."""
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -185,6 +186,7 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
     # Parsed documents by file, size and time written: parsing is most of the
     # time a change takes to show, and picks come one after another.
     cache: dict[tuple[str, int, int], Document] = {}
+    lock = threading.Lock()
 
     def load(name: str, path: str) -> Document | None:
         stat = Path(path).stat()
@@ -195,9 +197,11 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
                 blocks = body_blocks(DocxDocument(path))
             except Exception:  # noqa: BLE001 - a run reports a broken file; here it has nothing to say
                 return None
-            if len(cache) >= _CACHED:
-                cache.pop(next(iter(cache)))
-            found = cache[key] = Document(name, tuple(blocks))
+            found = Document(name, tuple(blocks))
+            with lock:
+                if len(cache) >= _CACHED:
+                    cache.pop(next(iter(cache)))
+                cache[key] = found
         return replace(found, name=name)
 
     def validated(data: dict[str, Any]) -> None:

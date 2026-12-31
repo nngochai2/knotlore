@@ -22,6 +22,7 @@ import string
 import unicodedata
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
+from typing import Any
 from dataclasses import dataclass, field, replace
 
 from app.pipeline.rules.schema import (
@@ -305,6 +306,9 @@ def cells_beside(rows: Sequence[TableRow], labels: tuple[str, ...]) -> list[str]
     return found
 
 
+_UNKNOWN: Any = object()
+
+
 class Memo:
     """What one document's paragraphs and tables gave under each layout, for
     reading it again under rules that differ in a layout or two (#184).
@@ -434,9 +438,9 @@ class RuleEngine:
             found = self._starting_among(layouts, line)
         else:
             key = (tuple(layout.spec for layout in layouts), line.text, line.level)
-            if key not in memo.lines:
-                memo.lines[key] = self._starting_among(layouts, line)
-            found = memo.lines[key]
+            # Looked up once: another request may trim the memo meanwhile.
+            if (found := memo.lines.get(key, _UNKNOWN)) is _UNKNOWN:
+                found = memo.lines[key] = self._starting_among(layouts, line)
         if found is None:
             return None
         at, requirement = found
@@ -469,9 +473,9 @@ class RuleEngine:
                 found = self._read_table(layout, rows)
             else:
                 key = (layout.spec, id(rows))
-                if key not in memo.tables:
-                    memo.tables[key] = self._read_table(layout, rows)
-                found = memo.tables[key]
+                if (known := memo.tables.get(key)) is None:
+                    known = memo.tables[key] = self._read_table(layout, rows)
+                found = known
             if found:
                 return tuple(_ranked(requirement, layout.rank) for requirement in found)
         return None

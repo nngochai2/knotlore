@@ -90,7 +90,7 @@ export function DraftReview({
   const tables = unreadTables(folder?.documents_to_check ?? []);
   // The table being picked from, and the draft as it was before the last pick.
   const [picking, setPicking] = useState<Target | null>(null);
-  const [before, setBefore] = useState<{ data: ConfigData; after: ConfigData } | null>(null);
+  const [undo, setUndo] = useState<{ previous: ConfigData; applied: ConfigData } | null>(null);
   const kinds = new Map((layoutsOf(draft) as { id: string; kind?: string }[]).map((l) => [l.id, l.kind]));
   const offered = new Map(tables.map((t) => [t, offeredBy(t, off)]));
   const goTo = (s: Suggestion) => {
@@ -156,15 +156,15 @@ export function DraftReview({
             {plural(unsure.length, "layout")} to decide on
           </button>
         )}
-        {before?.after === draft && (
+        {undo?.applied === draft && (
           <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
             Change applied.{" "}
             <button
               type="button"
               className="cursor-pointer underline"
               onClick={() => {
-                onChange(before.data);
-                setBefore(null);
+                onChange(undo.previous);
+                setUndo(null);
               }}
             >
               Undo
@@ -368,7 +368,7 @@ export function DraftReview({
           target={picking}
           onClose={() => setPicking(null)}
           onApply={(data) => {
-            setBefore({ data: draft, after: data });
+            setUndo({ previous: draft, applied: data });
             onChange(data);
             setPicking(null);
           }}

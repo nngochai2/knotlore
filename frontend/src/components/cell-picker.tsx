@@ -81,6 +81,14 @@ export function CellPicker({
     retry: false,
   });
   const result = picks ? change.data : undefined;
+  // The list of other prefixes stays while a tick on it is counted: it depends
+  // only on the picked cells, and unmounting it would lose the focus.
+  const picksKey = JSON.stringify(picks);
+  const [listed, setListed] = useState<{ key: string; others: NonNullable<Correction["other_prefixes"]> } | null>(null);
+  if (result && (listed?.key !== picksKey || listed.others !== result.other_prefixes)) {
+    setListed({ key: picksKey, others: result.other_prefixes ?? [] });
+  }
+  const others = listed?.key === picksKey ? listed.others : [];
   const isNew = table.data ? !table.data.layout_id : false;
 
   return (
@@ -151,10 +159,10 @@ export function CellPicker({
           {result && result.reads.length === 0 && (
             <p className="m-0 text-[var(--warn)]">Nothing would be read from this table.</p>
           )}
-          {result && (result.other_prefixes?.length ?? 0) > 0 && (
+          {others.length > 0 && (
             <fieldset className="m-0 border-0 p-0">
               <legend className="mb-1 font-semibold">Other IDs under the same headers</legend>
-              {result.other_prefixes!.map((other) => (
+              {others.map((other) => (
                 <label key={other.prefix} className="flex cursor-pointer items-center gap-2 py-0.5">
                   <Checkbox
                     checked={prefixes.includes(other.prefix)}

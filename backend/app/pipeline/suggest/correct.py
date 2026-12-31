@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,7 +25,7 @@ from app.pipeline.rules.engine import (
     header_row,
 )
 from app.pipeline.rules.engine import id_index as id_index_of
-from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
+from app.pipeline.rules.schema import CardLayout, TableLayout, rule_file_from_dict
 from app.pipeline.suggest.docx import _pattern, _width
 from app.pipeline.suggest.tables import family, looks_like_id
 
@@ -102,30 +103,45 @@ def marked(data: dict[str, Any], rows: Sequence[TableRow], req_id: str | None = 
     if not found:
         return Marked(None, None, None)
     requirement = next((r for r in found if r.req_id == req_id), found[0])
-    for at, row in enumerate(rows):
-        if requirement.id_text not in row.cells:
+    spec = next((x.spec for x in engine.layouts if x.spec.id == requirement.rule_id), None)
+    id_at, text_at = None, None
+    if isinstance(spec, TableLayout):
+        id_at, text_at = _cells_read(spec, rows, requirement.id_text)
+    elif isinstance(spec, CardLayout):
+        id_at = _value_beside(rows, spec.id_labels, requirement.id_text)
+        text_at = _value_beside(rows, spec.text_labels, requirement.body)
+    return Marked(requirement.rule_id, id_at, text_at)
+
+
+def _cells_read(spec: TableLayout, rows: Sequence[TableRow], id_text: str) -> tuple[Pick | None, Pick | None]:
+    """The ID and text cells a table layout takes the requirement `id_text` from."""
+    header = header_row(spec, rows)
+    if header is None:
+        return None, None
+    first, id_grid, text_grid = header
+    for at, row in enumerate(rows[first:], start=first):
+        index = id_index_of(spec, row, id_grid)
+        if index is None or row.cells[index] != id_text:
             continue
-        index = row.cells.index(requirement.id_text)
-        text = next(
-            (
-                (other_at, i)
-                for other_at, other in enumerate(rows[at:], start=at)
-                for i, cell in enumerate(other.cells)
-                if requirement.body and cell.strip() == requirement.body.split("\n")[0]
-            ),
-            None,
-        )
-        if text is None:
-            text = next(
-                ((at, i) for i, c in enumerate(row.cells) if i != index and c and requirement.body.startswith(c)),
-                None,
-            )
-        return Marked(
-            requirement.rule_id,
-            Pick(at, _column(row, index)),
-            None if text is None else Pick(text[0], _column(rows[text[0]], text[1])),
-        )
-    return Marked(requirement.rule_id, None, None)
+        if text_grid is not None:
+            text = row.cell_at(text_grid)
+        else:
+            text = spec.text_column - 1 if spec.text_column is not None else index + 1
+        beside = None if text is None or text >= len(row.cells) or text == index else Pick(at, _column(row, text))
+        return Pick(at, _column(row, index)), beside
+    return None, None
+
+
+def _value_beside(rows: Sequence[TableRow], labels: Sequence[str], value: str) -> Pick | None:
+    """The cell of a card that holds `value` after one of `labels`."""
+    wanted = [" ".join(label.split()).casefold() for label in labels]
+    for label in wanted:
+        for at, row in enumerate(rows):
+            for index in range(1, len(row.cells)):
+                named = " ".join(row.cells[index - 1].split()).casefold() == label
+                if named and row.cells[index].strip() == value.strip():
+                    return Pick(at, _column(row, index))
+    return None
 
 
 def _loosely(cell: str) -> str:
@@ -165,7 +181,13 @@ def _id_cells(rows: Sequence[TableRow], column: int) -> list[str]:
     return found
 
 
-def _header_name(rows: Sequence[TableRow], column: int, id_column: int) -> str:
+def _check_is_id(cell: str) -> None:
+    if not looks_like_id(cell.strip()):
+        shown = " ".join(cell.split())[:40]
+        raise Refused(f'"{shown}" doesn\'t look like an ID. Pick the cell that holds the ID.' if shown else _NO_IDS)
+
+
+def _name_over(rows: Sequence[TableRow], column: int, id_column: int) -> str:
     """The header over a grid column: in the last row of several cells above the
     first ID. "" where there is none, or where the name wouldn't find this
     column again."""
@@ -233,9 +255,9 @@ def _set_field(layout: dict[str, Any], field: str, name: str, index: int) -> Non
         layout[column] = index + 1
 
 
-def _new_id(data: dict[str, Any]) -> str:
-    taken = {layout["id"] for layout in data.get("layouts", [])}
-    return next(f"ly-picked-{n}" for n in range(1, len(taken) + 2) if f"ly-picked-{n}" not in taken)
+def _new_id() -> str:
+    # Never reused, so that one removed and made again is another rule (ADR-0005).
+    return f"ly-picked-{uuid.uuid4().hex[:8]}"
 
 
 @dataclass(frozen=True)
@@ -259,6 +281,8 @@ def _correct_card(
             continue
         row = rows[pick.row]
         index = _index(row, pick.column)
+        if field == "id":
+            _check_is_id(row.cells[index])
         label = " ".join(row.cells[index - 1].split()) if index > 0 else ""
         if not label or looks_like_id(label):
             raise Refused("Pick a value with a label to its left: that label is how it is found on every card.")
@@ -294,12 +318,14 @@ def correct(
     if text_index == id_index:
         raise Refused("The ID and the text can't be the same cell.")
     changed = copy.deepcopy(layout)
+    if id_pick is not None:
+        _check_is_id(rows[id_pick.row].cells[id_index])
     picked: list[tuple[str, str, int]] = []
     if id_pick is not None:
-        picked.append(("id", _header_name(rows, id_pick.column, id_at.column), id_index))
+        picked.append(("id", _name_over(rows, id_pick.column, id_at.column), id_index))
     if text_pick is not None:
         assert text_index is not None
-        picked.append(("text", _header_name(rows, text_pick.column, id_at.column), text_index))
+        picked.append(("text", _name_over(rows, text_pick.column, id_at.column), text_index))
     for field, name, index in picked:
         _set_field(changed, field, name, index)
     if id_pick is not None:
@@ -312,11 +338,14 @@ def correct(
     # header, so a column with no header gets a layout of its own when the
     # layout reads other tables by that list.
     drops = [field for field, name, _ in picked if not name and layout.get(f"{field}_headers")]
-    if drops and _reads_other_tables(before, layout["id"], documents, rows):
-        return _separate(data, layout, changed, documents, rows, id_at.column)
     changed["name"] = layout_name(changed)
-    data["layouts"] = [changed if x["id"] == layout["id"] else x for x in data["layouts"]]
-    return Correction(data, layout["id"])
+    in_place = {**data, "layouts": [changed if x["id"] == layout["id"] else x for x in data["layouts"]]}
+    if drops and (
+        _reads_other_tables(before, layout["id"], documents, rows)
+        or _other_tables_differ(before, engine_of(in_place), documents, rows)
+    ):
+        return _separate(data, layout, changed, documents, rows, id_at.column)
+    return Correction(in_place, layout["id"])
 
 
 def _same_shape(rows: Sequence[TableRow], other: Sequence[TableRow]) -> bool:
@@ -345,25 +374,32 @@ def _separate(
     """`changed` as a layout of its own, tried before the one it came from, if
     that leaves every other table read as before."""
     before = engine_of(data)
-    own = {**changed, "id": _new_id(data)}
-    header = _header_name(rows, id_column, id_column)
+    own = {**changed, "id": _new_id()}
+    header = _name_over(rows, id_column, id_column)
     if header:
         own["id_headers"] = [header]
         own.pop("id_column", None)
     own["name"] = layout_name(own)
     at = data["layouts"].index(layout)
     data["layouts"] = [*data["layouts"][:at], own, *data["layouts"][at:]]
-    after = engine_of(data)
-    for document in documents:
-        for _, other in document.tables:
-            if _same_shape(rows, other):
-                continue
-            if _rows_read(before, other, document.memo) != _rows_read(after, other, document.memo):
-                raise Refused(
-                    "That column has no header, so picking it would also change what is read from other tables. "
-                    "Nothing was changed: give the column a header in the document, or pick another cell."
-                )
+    if _other_tables_differ(before, engine_of(data), documents, rows):
+        raise Refused(
+            "That column has no header, so picking it would also change what is read from other tables. "
+            "Nothing was changed: give the column a header in the document, or pick another cell."
+        )
     return Correction(data, own["id"], separate=True)
+
+
+def _other_tables_differ(
+    before: RuleEngine, after: RuleEngine, documents: Sequence[Document], rows: Sequence[TableRow]
+) -> bool:
+    """Whether any table but those headed like `rows` is read differently."""
+    return any(
+        _rows_read(before, other, document.memo) != _rows_read(after, other, document.memo)
+        for document in documents
+        for _, other in document.tables
+        if not _same_shape(rows, other)
+    )
 
 
 def _rows_read(engine: RuleEngine, rows: Sequence[TableRow], memo: Memo) -> list[tuple[str, str]]:
@@ -397,13 +433,12 @@ def add_layout(
     text_index = _index(rows[text_pick.row], text_pick.column)
     if id_index == text_index:
         raise Refused("The ID and the text can't be the same cell.")
+    _check_is_id(rows[id_pick.row].cells[id_index])
     ids = _id_cells(rows, id_pick.column)
-    if not ids:
-        raise Refused(_NO_IDS)
-    id_name = _header_name(rows, id_pick.column, id_pick.column)
-    text_name = _header_name(rows, text_pick.column, id_pick.column)
+    id_name = _name_over(rows, id_pick.column, id_pick.column)
+    text_name = _name_over(rows, text_pick.column, id_pick.column)
 
-    layout: dict[str, Any] = {"id": _new_id(data), "kind": "table"}
+    layout: dict[str, Any] = {"id": _new_id(), "kind": "table"}
     _set_field(layout, "id", id_name, id_index)
     _set_field(layout, "text", text_name, text_index)
     layout["name"] = layout_name(layout)

@@ -169,6 +169,29 @@ def test_ids_are_taken_by_column_where_a_row_has_a_merged_cell() -> None:
     assert [r.req_id for r in changes(_rules(TABLE), result.data, [_doc("a", rows)]).gained] == ["FE01", "FE02"]
 
 
+def test_the_marks_are_on_the_columns_read_not_the_first_cell_with_the_id() -> None:
+    rows = _rows(["ID", "Depends on", "Requirement"], ["FR-1", "FR-2", "Kept."], ["FR-2", "-", "Sorted."])
+    layout = {**TABLE, "text_headers": ["Requirement"]}
+
+    now = marked(_rules(layout), rows, "FR02")
+
+    assert (now.id, now.text) == (Pick(2, 0), Pick(2, 2))
+
+
+def test_a_headerless_pick_doesnt_take_in_tables_nothing_read() -> None:
+    unread = _rows(["ID", "Owner"], ["FR-9", "Ann"])
+
+    with pytest.raises(Refused, match="no header"):
+        correct(_rules(TABLE), [_doc("a", HEADERLESS_TEXT, unread)], HEADERLESS_TEXT, None, Pick(1, 2))
+
+
+def test_the_picked_cell_has_to_hold_an_id() -> None:
+    rows = _rows(["ID", "Requirement"], ["Login", "Kept."], ["FR-9", "Sorted."])
+
+    with pytest.raises(Refused, match="doesn't look like an ID"):
+        correct(_rules(TABLE), [_doc("a", rows)], rows, Pick(1, 0), None)
+
+
 def test_a_card_takes_the_label_left_of_the_picked_value() -> None:
     card = {"id": "ly-c", "name": "c", "kind": "card", "id_labels": ["ID"], "text_labels": ["Description"]}
     rows = _rows(["ID", "FR-1"], ["Description", "See below"], ["Statement", "Widgets are listed."])
