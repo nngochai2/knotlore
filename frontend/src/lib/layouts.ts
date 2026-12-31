@@ -4,6 +4,7 @@
  * config, stays as it was written. */
 import type { IdPattern } from "@/api/configs";
 import type { ConfigData, JsonSchema } from "@/lib/config-settings";
+import { readPattern } from "@/lib/pattern-reading";
 
 export type Kind = "table" | "card" | "heading" | "paragraph";
 
@@ -95,14 +96,81 @@ export function moveLayout(data: ConfigData, id: string, by: -1 | 1): ConfigData
   return withList(data, layouts);
 }
 
+/** The prefixes a pattern's IDs start with, and what separates them from the
+ * number; null where the pattern can't be put in words that simply. */
+function prefixesOf(pattern: string): { prefix: string; separator: string }[] | null {
+  const read = readPattern(pattern)?.split(/, | or /) ?? [];
+  const found = read.map((one) => /^([A-Za-z]{1,10})([- _.]?)123$/.exec(one));
+  if (!found.length || found.some((m) => m === null)) return null;
+  return found.map((m) => ({ prefix: m![1]!, separator: m![2]! }));
+}
+
+const patternOf = (data: ConfigData, layout: Layout) => layout.id_pattern ?? String(data.id_pattern ?? "");
+
+const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(" or ");
+
+const LINES: Partial<Record<Kind, string>> = { heading: "Headings", paragraph: "Paragraphs and list items" };
+const BELOW = ", with what is below them";
+
+/** The name the suggester and the cell picker give such a layout. */
+export function generatedName(data: ConfigData, layout: Layout): string | null {
+  if (layout.kind === "card") {
+    return `Cards with the ID after ${quoted(layout.id_labels ?? [])} and the text after ${quoted(layout.text_labels ?? [])}`;
+  }
+  if (layout.kind === "table") {
+    const id = layout.id_headers?.length ? `under ${quoted(layout.id_headers)}` : `in column ${layout.id_column ?? 1}`;
+    const text = layout.text_headers?.length
+      ? `under ${quoted(layout.text_headers)}`
+      : layout.text_column
+        ? `in column ${layout.text_column}`
+        : "in the column after it";
+    return `Tables with the ID ${id} and the text ${text}`;
+  }
+  const names = prefixesOf(patternOf(data, layout))?.map((p) => p.prefix);
+  return names ? `${LINES[layout.kind]} that start with ${names.join(", ")}${layout.reads_on ? BELOW : ""}` : null;
+}
+
+function isGeneratedName(data: ConfigData, layout: Layout): boolean {
+  const made = generatedName(data, layout);
+  if (made === null || layout.name === undefined) return false;
+  // The suggester lists prefixes in its own order.
+  const sorted = (name: string) =>
+    name.replace(/(that start with )(.*?)(, with what is below them)?$/, (_, start, list: string, below = "") =>
+      `${start}${list.split(", ").sort().join(", ")}${below}`,
+    );
+  return LINES[layout.kind] ? sorted(layout.name) === sorted(made) : layout.name === made;
+}
+
+/** One ID of each kind a pattern reads, with numbers as wide as `format` writes
+ * them, so that checking them changes nothing. "" where it can't be worded. */
+export function exampleIds(pattern: string, format: string): string {
+  const width = Number(/\{(?:number)?:0(\d+)d\}/.exec(format)?.[1] ?? 1);
+  // IDs kept as written may go on, as `REQ-2.1` does.
+  const goesOn = pattern.includes("(?:[._") ? ".1" : "";
+  return (prefixesOf(pattern) ?? [])
+    .map((p) => `${p.prefix}${p.separator}${"1".padStart(width, "0")}${goesOn}`)
+    .join(", ");
+}
+
+/** Whether a table layout finds no column by a header, and so reads every
+ * table the layouts above it leave. */
+export function readsAnyTable(layout: Layout): boolean {
+  return layout.kind === "table" && !layout.id_headers?.length && !layout.text_headers?.length;
+}
+
 /** The layout with `patch`'s settings; one set to undefined is taken out. */
 export function updateLayout(data: ConfigData, id: string, patch: Partial<Layout>): ConfigData {
   return withList(
     data,
     layoutList(data).map((layout) => {
       if (layout.id !== id) return layout;
-      const next: Record<string, unknown> = { ...layout, ...patch };
+      const next = { ...layout, ...patch } as Record<string, unknown>;
       for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next[key];
+      // A suggested name says where things are, so it follows them. One the
+      // user wrote stays.
+      if (!("name" in patch) && isGeneratedName(data, layout)) {
+        next.name = generatedName(data, next as Layout) ?? layout.name;
+      }
       return next as Layout;
     }),
   );

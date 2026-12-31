@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
+import string
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -511,7 +512,12 @@ def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str
     if spec is None:
         raise Refused("That layout is no longer in the rules.")
     built = _pattern(wanted, _width(wanted))
-    after_re = re.compile(built.pattern, parse_flags(spec.id_flags))
+    flags = spec.id_flags
+    # The builder writes prefixes in capitals, which `Req-1` only matches when
+    # case is ignored.
+    if not all(re.match(built.pattern, e, parse_flags(flags)) for e in wanted):
+        flags = "|".join(f for f in (flags, "IGNORECASE") if f)
+    after_re = re.compile(built.pattern, parse_flags(flags))
     before_re = re.compile(spec.id_pattern, parse_flags(spec.id_flags))
     written = []
     for example in wanted:
@@ -526,7 +532,27 @@ def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str
                 written_id(after, built.id_format),
             )
         )
-    return IdPattern(built.pattern, built.id_format, spec.id_flags, tuple(written))
+    return IdPattern(built.pattern, built.id_format, flags, tuple(written))
+
+
+def check_pattern(data: dict[str, Any], layout_id: str, pattern: str) -> None:
+    """Refuse a hand-typed pattern a run would fail on, with the layout's way of
+    writing IDs."""
+    spec = next((x for x in rule_file_from_dict(data).layouts if x.id == layout_id), None)
+    if spec is None:
+        raise Refused("That layout is no longer in the rules.")
+    try:
+        compiled = re.compile(pattern, parse_flags(spec.id_flags))
+    except re.error as exc:
+        raise Refused(f"This isn't a pattern that can be read: {exc.msg}.") from exc
+    fields = [(name, form) for _, name, form, _ in string.Formatter().parse(spec.id_format) if name is not None]
+    missing = [name for name, _ in fields if name and not name.isdecimal() and name not in compiled.groupindex]
+    if missing:
+        parts = " and ".join(f"(?P<{name}>...)" for name in missing)
+        raise Refused(f"This layout writes IDs as {spec.id_format}, so the pattern needs {parts}.")
+    numbered = any(form and form.endswith("d") for name, form in fields if not name or name.isdecimal())
+    if numbered and not compiled.groups:
+        raise Refused(f"This layout writes IDs as {spec.id_format}, so put brackets around the number: (\\d+).")
 
 
 # What changes ----------------------------------------------------------------

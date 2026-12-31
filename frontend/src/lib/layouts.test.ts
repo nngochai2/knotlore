@@ -8,6 +8,9 @@ import {
   columnBy,
   deleteLayout,
   deleteWarning,
+  exampleIds,
+  generatedName,
+  readsAnyTable,
   layoutList,
   layoutProblem,
   moveLayout,
@@ -88,3 +91,44 @@ it("tells when ids would be written another way", () => {
     true,
   );
 });
+
+describe("a suggested name", () => {
+  const suggested = (layout: Layout) => ({ ...layout, name: generatedName(data, layout)! });
+  const renamed = (layout: Layout, patch: Partial<Layout>) =>
+    layoutList(updateLayout({ id_pattern: "^FR-(\\d+)$", layouts: [layout] }, layout.id, patch))[0]!.name;
+
+  it("follows the headers, and one the user wrote stays", () => {
+    const table = suggested({ id: "t", kind: "table", id_headers: ["Ref"], text_headers: ["Detail"] });
+
+    expect(renamed(table, columnBy("id", { headers: ["Code"] }))).toBe(
+      'Tables with the ID under "Code" and the text under "Detail"',
+    );
+    expect(renamed({ ...table, name: "Our tables" }, columnBy("id", { headers: ["Code"] }))).toBe("Our tables");
+  });
+
+  it("follows the prefixes and reading on, whatever order they were listed in", () => {
+    const lines: Layout = {
+      id: "p",
+      kind: "paragraph",
+      name: "Paragraphs and list items that start with SR, BR",
+      id_pattern: "^(?:BR|SR)[-\\s]*\\d+(?:[._‐‑-]\\d+)*[a-z]?$",
+    };
+
+    expect(renamed(lines, { reads_on: true })).toBe(
+      "Paragraphs and list items that start with BR, SR, with what is below them",
+    );
+    expect(renamed(lines, { id_pattern: "^UC-(\\d+)$" })).toBe("Paragraphs and list items that start with UC");
+  });
+});
+
+it("gives one ID of each kind a pattern reads, as wide as they are written", () => {
+  expect(exampleIds("^(?P<prefix>FR|BR)-(?P<number>\\d+)$", "{prefix}{number:03d}")).toBe("FR-001, BR-001");
+  expect(exampleIds("^(?:REQ)[-.\\s]*\\d+(?:[._‐‑-]\\d+)*[a-z]?$", "{}")).toBe("REQ-1.1");
+  expect(exampleIds("^\\d+(?:\\.\\d+){2,}$", "{}")).toBe("");
+});
+
+it("knows a table layout that names no header", () => {
+  expect(readsAnyTable({ id: "t", kind: "table", id_column: 2 })).toBe(true);
+  expect(readsAnyTable(everything[0]!)).toBe(false);
+});
+

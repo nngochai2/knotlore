@@ -42,6 +42,6 @@ describe("LayoutForm", () => {
 
     expect(html.indexOf("Edit the pattern")).toBeLessThan(html.indexOf("(\\d+)"));
     expect(html).not.toContain("<details open");
-    expect(html).toContain("the cell after the ID");
+    expect(html).toContain("The cell after the ID");
   });
 });

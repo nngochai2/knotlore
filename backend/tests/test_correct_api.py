@@ -110,3 +110,39 @@ def test_something_that_is_no_id_is_refused(client: TestClient) -> None:
 
     assert response.status_code == 422
     assert "doesn't look like an ID" in response.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("example", ["Req-1", "req-1"])
+def test_mixed_or_lower_case_ids_ignore_case_on_a_layout_without_flags(client: TestClient, example: str) -> None:
+    data = {**RULES, "id_flags": ""}
+
+    body = client.post("/api/configs/id-pattern", json={"data": data, "layout_id": "ly-a", "examples": [example]}).json()
+
+    assert body["id_flags"] == "IGNORECASE"
+    assert body["examples"][0]["after"] == "REQ01"
+
+
+@pytest.mark.parametrize(
+    ("id_format", "pattern", "said"),
+    [
+        ("FR{:02d}", "^FR(\\d+", "can be read"),
+        ("FR{:02d}", "^FR\\d+$", "brackets around the number"),
+        ("{prefix}{number:02d}", "^(FR|BR)(\\d+)$", "(?P<prefix>...) and (?P<number>...)"),
+    ],
+)
+def test_a_typed_pattern_a_run_would_fail_on_is_refused(
+    client: TestClient, id_format: str, pattern: str, said: str
+) -> None:
+    data = {**RULES, "id_format": id_format}
+
+    response = client.post("/api/configs/id-pattern/check", json={"data": data, "layout_id": "ly-a", "pattern": pattern})
+
+    assert response.status_code == 422
+    assert said in response.json()["detail"]["message"]
+
+
+def test_a_typed_pattern_a_run_can_use_passes(client: TestClient) -> None:
+    body = {"data": RULES, "layout_id": "ly-a", "pattern": "^FR-(\\d+)$"}
+
+    assert client.post("/api/configs/id-pattern/check", json=body).json() == {"ok": True}
+

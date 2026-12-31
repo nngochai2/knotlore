@@ -4,6 +4,7 @@
     POST /configs/correct        {source_path, data, document, table, picks}   -> the changed rules
                                                                                   and what they change
     POST /configs/id-pattern     {data, layout_id, examples}                  -> ID settings for those IDs
+    POST /configs/id-pattern/check {data, layout_id, pattern}                 -> a hand-typed one is usable
 
 Both only read. `data` is the unsaved draft being reviewed; the changed rules
 come back for the user to accept, and saving is still `POST /configs`."""
@@ -11,6 +12,7 @@ come back for the user to accept, and saving is still `POST /configs`."""
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
@@ -38,6 +40,7 @@ from app.pipeline.suggest.correct import (
     Refused,
     add_layout,
     changes,
+    check_pattern,
     columns_of,
     correct,
     engine_of,
@@ -165,6 +168,16 @@ class IdPatternRequest(BaseModel):
     data: dict[str, Any]
     layout_id: str
     examples: list[str]
+
+
+class PatternCheckRequest(BaseModel):
+    data: dict[str, Any]
+    layout_id: str
+    pattern: str
+
+
+class PatternCheckOut(ResponseModel):
+    ok: bool = True
 
 
 class WrittenOut(ResponseModel):
@@ -354,11 +367,23 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
             found = id_pattern_from(payload.data, payload.layout_id, payload.examples)
         except Refused as exc:
             raise _refused(str(exc)) from exc
+        except re.error as exc:
+            raise _refused(f"A pattern in these rules can't be read: {exc.msg}.") from exc
         return IdPatternOut(
             id_pattern=found.id_pattern,
             id_format=found.id_format,
             id_flags=found.id_flags,
             examples=[WrittenOut(example=w.example, before=w.before, after=w.after) for w in found.examples],
         )
+
+    @router.post("/id-pattern/check", response_model=PatternCheckOut)
+    async def check_id_pattern(payload: PatternCheckRequest) -> PatternCheckOut:
+        """Whether a run could use a hand-typed pattern. Reads nothing."""
+        validated(payload.data)
+        try:
+            check_pattern(payload.data, payload.layout_id, payload.pattern)
+        except Refused as exc:
+            raise _refused(str(exc)) from exc
+        return PatternCheckOut()
 
     return router

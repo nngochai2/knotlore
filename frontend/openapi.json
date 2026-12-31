@@ -1782,6 +1782,44 @@
         "title": "OverviewOut",
         "type": "object"
       },
+      "PatternCheckOut": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "PatternCheckOut",
+        "type": "object"
+      },
+      "PatternCheckRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "layout_id": {
+            "title": "Layout Id",
+            "type": "string"
+          },
+          "pattern": {
+            "title": "Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "layout_id",
+          "pattern"
+        ],
+        "title": "PatternCheckRequest",
+        "type": "object"
+      },
       "PickOut": {
         "properties": {
           "column": {
@@ -3166,6 +3204,48 @@
           }
         },
         "summary": "Id Pattern",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/id-pattern/check": {
+      "post": {
+        "description": "Whether a run could use a hand-typed pattern. Reads nothing.",
+        "operationId": "check_id_pattern_api_configs_id_pattern_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Id Pattern",
         "tags": [
           "configs"
         ]

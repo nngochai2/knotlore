@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/id-pattern/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Id Pattern
+         * @description Whether a run could use a hand-typed pattern. Reads nothing.
+         */
+        post: operations["check_id_pattern_api_configs_id_pattern_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/preview": {
         parameters: {
             query?: never;
@@ -1164,6 +1184,25 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** PatternCheckOut */
+        PatternCheckOut: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+        };
+        /** PatternCheckRequest */
+        PatternCheckRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Layout Id */
+            layout_id: string;
+            /** Pattern */
+            pattern: string;
+        };
         /** PickOut */
         PickOut: {
             /** Column */
@@ -1751,6 +1790,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdPatternOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_id_pattern_api_configs_id_pattern_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatternCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatternCheckOut"];
                 };
             };
             /** @description Validation Error */
