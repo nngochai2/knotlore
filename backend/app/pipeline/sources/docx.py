@@ -95,7 +95,19 @@ def _outline_level(element: Any) -> int | None:
     return int(value) if value is not None and value.isdecimal() else None
 
 
-def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
+# A document's styles by id, once each: resolving a paragraph's again for every
+# paragraph was most of the time a folder took to read.
+Styles = dict[str | None, tuple[bool, int | None]]
+
+
+def _style_of(paragraph: Paragraph, styles: Styles) -> tuple[bool, int | None]:
+    style_id = paragraph._p.style
+    if style_id not in styles:
+        styles[style_id] = _resolved_style(paragraph)
+    return styles[style_id]
+
+
+def _resolved_style(paragraph: Paragraph) -> tuple[bool, int | None]:
     """(whether the paragraph's style is a table of contents one, the outline
     level the style or one it is based on sets, or else the level of a built-in
     heading style among them)."""
@@ -121,10 +133,10 @@ def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
     return contents, named if level is None else level
 
 
-def _line(paragraph: Paragraph) -> Line:
+def _line(paragraph: Paragraph, styles: Styles) -> Line:
     """The paragraph as the rules see it. A table of contents only repeats
     lines from elsewhere, so it is empty to them."""
-    contents, level = _style_of(paragraph)
+    contents, level = _style_of(paragraph, styles)
     if contents:
         return Line("")
     own = _outline_level(paragraph._p)
@@ -138,10 +150,11 @@ def body_blocks(document: Any) -> list[Line | tuple[str, list[TableRow]]]:
     with the nearest heading above it."""
     found: list[Line | tuple[str, list[TableRow]]] = []
     heading = ""
+    styles: Styles = {}
     for child in document.element.body:
         tag = _element_tag(child)
         if tag == "p":
-            line = _line(Paragraph(child, document))
+            line = _line(Paragraph(child, document), styles)
             found.append(line)
             if line.level is not None and line.text.strip():
                 heading = " ".join(line.text.split())
@@ -199,10 +212,11 @@ class DocxSourceAdapter:
         body_tables: list[BodyTable] = []
         paragraphs: dict[int, Paragraph] = {}
         lines: dict[int, Line] = {}
+        styles: Styles = {}
 
         def line_at(at: int) -> Line:
             if at not in lines:
-                lines[at] = _line(paragraphs[at])
+                lines[at] = _line(paragraphs[at], styles)
             return lines[at]
 
         def heading_above(table_at: int) -> str:
