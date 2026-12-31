@@ -54,7 +54,7 @@ _ELSEWHERE = OTHER_PREFIXES | {"AC", "MSG", "UC", "US"}
 _UNLIKELY = (TOO_FEW, REPEATED)
 
 _SIMPLE_ID = re.compile(r"([A-Za-z]{1,10})([-_.\s‐‑]*)(\d{1,6})")
-_PREFIX = re.compile(r"(.*?[A-Za-z][A-Za-z0-9]*?)([-_.\s‐‑]*)\d{1,6}(?:[._‐‑-]\d{1,6})*[a-z]?")
+_PREFIX = re.compile(r"(.*?[A-Za-z][A-Za-z0-9]*?)([-_.\s‐‑]*)\d+(?:[._‐‑-]\d+)*[a-z]?")
 
 
 @dataclass(frozen=True)
@@ -102,9 +102,13 @@ class _Pattern:
         return {"id_pattern": self.pattern, "id_format": self.id_format, "id_flags": flags}
 
 
-def _all_simple(ids: Sequence[str]) -> bool:
+def _is_simple(req_id: str) -> bool:
     """Letters, a separator and a number, which a format can rewrite."""
-    return all(_SIMPLE_ID.fullmatch(req_id) for req_id in ids)
+    return _SIMPLE_ID.fullmatch(req_id) is not None
+
+
+def _all_simple(ids: Sequence[str]) -> bool:
+    return all(map(_is_simple, ids))
 
 
 def _width(ids: Sequence[str]) -> int:
@@ -112,25 +116,46 @@ def _width(ids: Sequence[str]) -> int:
     return max([2, *(len(m.group(3)) for i in ids if (m := _SIMPLE_ID.fullmatch(i)))])
 
 
+def _separator(seen: str) -> str:
+    return rf"[-{''.join(c for c in '_.‐‑' if c in seen)}\s]*"
+
+
+def _numbered_ids(ids: Sequence[str], width: int, digits: str) -> _Pattern:
+    """Simple IDs, unanchored, and the format that writes them one way."""
+    matches = [m for i in ids if (m := _SIMPLE_ID.fullmatch(i))]
+    separator = _separator("".join(m.group(2) for m in matches))
+    prefixes = sorted({m.group(1).upper() for m in matches})
+    if len(prefixes) == 1:
+        return _Pattern(rf"{prefixes[0]}{separator}({digits})", f"{prefixes[0]}{{:0{width}d}}")
+    names = "|".join(prefixes)
+    return _Pattern(
+        rf"(?P<prefix>{names}){separator}(?P<number>{digits})", f"{{prefix}}{{number:0{width}d}}"
+    )
+
+
+def _other_ids(ids: Sequence[str]) -> str:
+    """IDs of any other shape, unanchored."""
+    matches = [m for i in ids if (m := _PREFIX.fullmatch(i))]
+    prefixes = sorted({m.group(1).upper() for m in matches}, key=lambda p: (-len(p), p))
+    names = "|".join(re.escape(p) for p in prefixes)
+    return rf"(?:{names}){_separator(''.join(ids))}\d+(?:[._‐‑-]\d+)*[a-z]?"
+
+
 def _pattern(ids: Sequence[str], width: int) -> _Pattern:
     """A pattern matching every one of `ids`. Simple ones are written one way,
     as `id_format` has always done; others stay as written, so that no two
-    become one."""
-    simple = _all_simple(ids)
-    matches = [m for i in ids if (m := (_SIMPLE_ID if simple else _PREFIX).fullmatch(i))]
-    seen = "".join(ids if not simple else (m.group(2) for m in matches))
-    extra = "".join(c for c in "_.‐‑" if c in seen)
-    separator = rf"[-{extra}\s]*"
-    prefixes = sorted({m.group(1).upper() for m in matches}, key=lambda p: (-len(p), p) if not simple else (0, p))
+    become one. With both, the others are a branch of their own without the
+    number's group, which is how a format leaves an ID as found (#208)."""
+    simple = [i for i in ids if _is_simple(i)]
+    other = [i for i in ids if not _is_simple(i)]
     if not simple:
-        names = "|".join(re.escape(p) for p in prefixes)
-        return _Pattern(rf"^(?:{names}){separator}\d+(?:[._‐‑-]\d+)*[a-z]?$", "{}")
-    if len(prefixes) == 1:
-        return _Pattern(rf"^{prefixes[0]}{separator}(\d+)$", f"{prefixes[0]}{{:0{width}d}}")
-    names = "|".join(prefixes)
-    return _Pattern(
-        rf"^(?P<prefix>{names}){separator}(?P<number>\d+)$", f"{{prefix}}{{number:0{width}d}}"
-    )
+        return _Pattern(rf"^{_other_ids(other)}$", "{}")
+    if not other:
+        numbered = _numbered_ids(simple, width, r"\d+")
+        return _Pattern(rf"^{numbered.pattern}$", numbered.id_format)
+    # No more digits than a simple ID has, so that a longer number stays as written.
+    numbered = _numbered_ids(simple, width, r"\d{1,6}")
+    return _Pattern(rf"^(?:{numbered.pattern}|{_other_ids(other)})$", numbered.id_format)
 
 
 # Grouping ------------------------------------------------------------------
@@ -502,12 +527,13 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
         if not groups:
             break
         simple = [i for g in groups if _all_simple(g.ids) for i in g.ids]
-        trial_shared = _pattern(simple or [i for g in groups for i in g.ids], _width(simple))
+        every = [i for g in groups for i in g.ids]
+        trial_shared = _pattern(simple or every, _width(every))
         trial_layouts = []
         for number, group in enumerate(groups, start=1):
             layout = _numbered(group, number)
             if simple and not _all_simple(group.ids):
-                layout |= _pattern(group.ids, 2).settings(flags)
+                layout |= _pattern(group.ids, _width(every)).settings(flags)
             trial_layouts.append(layout)
         trial = {**draft, **trial_shared.settings(flags), "layouts": trial_layouts}
         results = _try(trial, groups)
@@ -540,7 +566,8 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
 
     # One number width, so that the same ID is written the same way by each layout.
     ticked: list[_Group | _Lines] = [*groups, *sure_lines]
-    width = _width([i for g in ticked for i in g.ids])
+    ticked_ids = [i for g in ticked for i in g.ids]
+    width = _width(ticked_ids)
     of_tables = [i for g in groups for i in g.ids] or [i for g in sure_lines for i in g.ids]
     simple = [i for g in (groups or sure_lines) if _all_simple(g.ids) for i in g.ids]
     shared = _pattern(simple or of_tables, width) if ticked else None
@@ -585,8 +612,9 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
 
     unsure: list[_Group | _Lines] = [*_groups(unsure_tables), *unsure_lines]
     for number, drafted in enumerate(unsure, start=len(layouts) + 1):
-        # As wide as the ticked layouts write numbers, or wider if these IDs are.
-        own_width = max(width, _width(drafted.ids))
+        # As wide as the ticked layouts write numbers, so that turning this one
+        # on doesn't write an ID a second way. Its own where they write none.
+        own_width = width if any(map(_is_simple, ticked_ids)) else _width(drafted.ids)
         if isinstance(drafted, _Lines):
             layout = drafted.layout(number) | drafted.pattern(own_width).settings(flags)
             [result] = _try_lines({**draft, "layouts": [layout]}, [layout], [drafted], documents)
@@ -737,6 +765,7 @@ def _passed_over(group: _Group) -> str:
 
 
 def _kept_as_written(subject: str, ids: Sequence[str]) -> Finding:
+    ids = [i for i in ids if not _is_simple(i)]
     spellings: dict[str, set[str]] = defaultdict(set)
     for req_id in ids:
         spellings[re.sub(r"[-_.\s‐‑]", "", req_id).upper()].add(req_id)

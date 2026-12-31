@@ -62,3 +62,27 @@ Replaces the **Word** bullet of the decision, including "one prefix per config" 
 Headings and paragraphs have no cells and aren't corrected this way.
 
 **Unfamiliar prefixes apart (#184).** Among the unticked heading and paragraph layouts, prefixes that are neither familiar nor worded as requirements are never grouped with the others, so that turning on a familiar prefix read only once doesn't bring use cases along. This changes what is offered, never what is ticked. Tables that mix prefixes stay one layout.
+
+## Amendment (2026-12-31): one unusual ID no longer changes how the others are written (#208)
+
+Replaces, in the **IDs** paragraph of the 2026-12-29 amendment, "A layout with any other shape has its own pattern and keeps IDs as written", and everything said there and in **Patterns** about number widths.
+
+**Why.** One ID such as `FR-15.1` or `FR-APP-1` gave its layout `id_format: "{}"`, so `FR-1` there and `FR01` elsewhere became two requirements, in places within one document.
+
+**Two branches.** A layout with both shapes gets a pattern with one branch for letters-separator-number IDs, which has the number's group, and one for all others, which doesn't: `^(?:FR[-\s]*(\d{1,6})|(?:FR)[-\.\s]*\d+(?:[._‐‑-]\d+)*[a-z]?)$` with `FR{:02d}`. A format already leaves an ID as found when its group, or a named part, matched nothing (ADR-0049), so the rule schema and engine don't change, and saved rule files give the ids they gave. A layout with one shape is drafted as before. IDs with tails are still kept as written and listed as such; only those are listed.
+
+A new group meaning "keep this as written", and a format with a tail part (`{prefix}{number:02d}{rest}`), were not needed; the latter would not have covered `FR-APP-1`.
+
+**One width.** All layouts of a draft write numbers to one width, so that no ID is written two ways:
+
+- the ticked layouts to the widest among their IDs;
+- an unticked layout to the same width, so that turning it on agrees with the others. It takes its own only where no ticked layout writes a number;
+- a layout added or changed on the review to the draft's width, and its own only where the draft has none. Of several widths (a hand-edited draft), the rule file's own `id_format` decides where it is used (no layouts, or a layout without its own pattern), else the most common among the layouts, the widest of equals.
+
+A narrower width loses nothing: the number is read as an integer, so `FR-0001` under `FR{:02d}` is `FR01`.
+
+**Known limits.**
+
+- With several prefixes the format is `{prefix}{number:02d}`, which keeps the prefix as written: `br-1` is `br01`, while a one-prefix layout writes `BR01`.
+- Where nothing is ticked, two unticked layouts can have different widths, and turning both on writes a shared ID two ways.
+- A prefix that had only IDs with tails in the sample has no number branch, so a simple ID of it found later is kept as written, as before.

@@ -111,7 +111,7 @@
         },
         "id_format": {
           "title": "How IDs are written in the graph",
-          "description": "Turns every match into one spelling.",
+          "description": "Turns every match into one spelling. An ID without the number part stays as found.",
           "type": "string",
           "x-essential": false,
           "x-example": "BR{:02d} writes 1 as BR01",
@@ -236,7 +236,7 @@
                   },
                   "id_format": {
                     "title": "How IDs are written in the graph",
-                    "description": "Turns every match into one spelling.",
+                    "description": "Turns every match into one spelling. An ID without the number part stays as found.",
                     "type": "string"
                   },
                   "id_flags": {
@@ -332,7 +332,7 @@
                   },
                   "id_format": {
                     "title": "How IDs are written in the graph",
-                    "description": "Turns every match into one spelling.",
+                    "description": "Turns every match into one spelling. An ID without the number part stays as found.",
                     "type": "string"
                   },
                   "id_flags": {
@@ -394,7 +394,7 @@
                   },
                   "id_format": {
                     "title": "How IDs are written in the graph",
-                    "description": "Turns every match into one spelling.",
+                    "description": "Turns every match into one spelling. An ID without the number part stays as found.",
                     "type": "string"
                   },
                   "id_flags": {
@@ -468,7 +468,7 @@
                   },
                   "id_format": {
                     "title": "How IDs are written in the graph",
-                    "description": "Turns every match into one spelling.",
+                    "description": "Turns every match into one spelling. An ID without the number part stays as found.",
                     "type": "string"
                   },
                   "id_flags": {

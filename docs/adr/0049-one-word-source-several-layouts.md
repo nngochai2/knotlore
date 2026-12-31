@@ -237,3 +237,12 @@ The prototype came before the three changes made on acceptance: it had one name 
 - `rule_id` now tells which layout produced a requirement, so correction rates can be compared by layout.
 - Word-numbered and inline requirements still need the documents changed, or a later decision.
 - ADR-0007's parity gate is unaffected: files without `layouts` keep their output on its fixtures.
+
+## Amendment (2026-12-31): joining IDs with tails to work items and commits (#208)
+
+A Word draft now writes simple IDs one way in every layout and keeps others (`FR-15.1`, `FR-APP-1`) as written (ADR-0046). The Azure DevOps requirement ID pattern and the Git one, which use the same formatting (`format_requirement_id`), must write them the same way to join. Their defaults don't change.
+
+- Simple IDs only: `\bFR[-\s]?(\d+)\b` with `FR{:02d}`. This reads `FR-15.1` as `FR15`, as it always has.
+- With tails: `\b(?:FR[-\s]?(\d+)(?![.\-‐‑]\d|\w)|FR[-\s]?\d+(?:(?:[._\-‐‑]\d+)+[a-z]?|[a-z])\b)` with `FR{:02d}`. The second branch has no group, so what it matches stays as found.
+
+Rules saved earlier are not affected. Saving re-suggested rules over them changes the ids of simple IDs in layouts that had `id_format: "{}"`, so those requirement nodes are created anew.

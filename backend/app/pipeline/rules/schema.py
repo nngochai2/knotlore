@@ -151,7 +151,7 @@ def _layout_schema(
             },
             "id_format": {
                 "title": "How IDs are written in the graph",
-                "description": "Turns every match into one spelling.",
+                "description": "Turns every match into one spelling. An ID without the number part stays as found.",
                 "type": "string",
             },
             "id_flags": {
@@ -365,7 +365,7 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
         },
         "id_format": {
             "title": "How IDs are written in the graph",
-            "description": "Turns every match into one spelling.",
+            "description": "Turns every match into one spelling. An ID without the number part stays as found.",
             "type": "string",
             "x-essential": False,
             "x-example": "BR{:02d} writes 1 as BR01",

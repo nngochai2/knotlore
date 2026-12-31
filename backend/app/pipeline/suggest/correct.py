@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import re
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -224,6 +225,23 @@ def layout_name(layout: dict[str, Any]) -> str:
     return f"Tables with the ID {id_place} and the text {text_place}"
 
 
+def _width_in(data: dict[str, Any], ids: Sequence[str]) -> int:
+    """The number width of a layout added to or changed in `data`: the one the
+    other layouts write, so that an ID isn't written two ways (#208), else what
+    `ids` need. Of several, the rule file's own where it is used, else the most
+    common, the widest of equals."""
+
+    def widths(settings: dict[str, Any]) -> list[int]:
+        return [int(w) for w in re.findall(r":0(\d+)d", str(settings.get("id_format", "")))]
+
+    layouts = data.get("layouts", [])
+    if not layouts or any("id_pattern" not in layout for layout in layouts):
+        if top := widths(data):
+            return top[0]
+    found = Counter(w for layout in layouts for w in widths(layout))
+    return max(found, key=lambda w: (found[w], w)) if found else _width(ids)
+
+
 def _set_pattern(data: dict[str, Any], layout: dict[str, Any], ids: Sequence[str]) -> None:
     """Give the layout a pattern that matches every one of `ids`, unless the one
     it has does."""
@@ -234,7 +252,7 @@ def _set_pattern(data: dict[str, Any], layout: dict[str, Any], ids: Sequence[str
     unique = list(dict.fromkeys(ids))
     if unique and all(current.match(i) for i in unique):
         return
-    built = _pattern(unique, _width(unique))
+    built = _pattern(unique, _width_in(data, unique))
     missing = [i for i in unique if not re.match(built.pattern, i, re.IGNORECASE)]
     if not unique or missing:
         raise Refused(
@@ -469,7 +487,7 @@ def add_layout(
                     if looks_like_id(cell) and family(cell) not in own:
                         others.setdefault(family(cell), []).append(cell)
     wanted = [*ids, *(cell for prefix in prefixes for cell in others.get(prefix, []))]
-    built = _pattern(list(dict.fromkeys(wanted)), _width(wanted))
+    built = _pattern(list(dict.fromkeys(wanted)), _width_in(data, wanted))
     layout.update(built.settings(str(data.get("id_flags", ""))))
     data["layouts"] = [*data.get("layouts", []), layout]
     listed = [OtherPrefix(p, len(found), found[0], p in prefixes) for p, found in sorted(others.items())]
