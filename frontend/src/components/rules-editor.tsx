@@ -403,8 +403,9 @@ export function RulesEditor({
           )}
           <Button
             size="sm"
-            // Saving is from the summary, where the whole config can be read.
-            disabled={asking !== null || !dirty || errors.length > 0 || saveMutation.isPending}
+            // Saving is from the summary or the review, where the whole config
+            // can be read, not from the middle of the questions.
+            disabled={(!reviewing && asking !== null) || !dirty || errors.length > 0 || saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
           >
             {saveMutation.isPending ? "Saving…" : saveLabel}
