@@ -159,8 +159,8 @@ def test_other_prefixes_are_found_under_the_header_wherever_it_stands() -> None:
 
 
 def test_ids_are_taken_by_column_where_a_row_has_a_merged_cell() -> None:
-    merged = TableRow(("Kiosk", "FE-2", "Kiosk orders"), ((0, 0), (1, 0), (2, 1), (3, 2)))
-    plain = [TableRow((*cells,), ((0, 0), (1, 1), (2, 2), (3, 3))) for cells in
+    merged = TableRow(("Kiosk", "FE-2", "Kiosk orders"), columns=((0, 0), (1, 0), (2, 1), (3, 2)))
+    plain = [TableRow(cells, columns=((0, 0), (1, 1), (2, 2), (3, 3))) for cells in
              (("Area", "Part", "Code", "Name"), ("Hall", "Till", "FE-1", "Kiosk widgets"))]
     rows = [*plain, merged]
 
