@@ -22,7 +22,7 @@ export function readPattern(pattern: string): string | null {
 
 /** The two halves of a pattern for IDs written one way and IDs kept as written,
  * `^(?:FR-(\d+)|(?:FR)-\d+(?:\.\d+)*)$`; null for any other. */
-function readBranches(pattern: string): string[] | null {
+export function readBranches(pattern: string): string[] | null {
   if (!pattern.startsWith("^(?:") || !pattern.endsWith(")$")) return null;
   const inner = pattern.slice(4, -2);
   let depth = 0;

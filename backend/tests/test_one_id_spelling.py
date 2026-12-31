@@ -10,7 +10,7 @@ from app.pipeline.rules.engine import Line, RuleEngine, TableRow
 from app.pipeline.rules.schema import rule_file_from_dict
 from app.pipeline.rules.unread import BodyTable, find_unread
 from app.pipeline.sources.git.matching import PatternRule, find_references
-from app.pipeline.suggest.correct import Document, Pick, add_layout, correct
+from app.pipeline.suggest.correct import Document, Pick, add_layout, correct, id_pattern_from
 from app.pipeline.suggest.docx import DocxTable, DocxTables, _pattern, suggest_docx
 from app.pipeline.suggest.types import Proposal, apply_suggestion
 
@@ -191,6 +191,45 @@ def test_a_changed_layout_keeps_writing_its_simple_ids_the_same_way() -> None:
     result = correct(draft, [Document("a.docx", (("", grown),))], grown, Pick(1, 0), None)
 
     assert _ids(result.data, _doc(grown)) == ["FR001", "FR-2.1"]
+
+
+# From example IDs, and IDs not in capitals ----------------------------------
+
+
+def _layout_rules(**top: Any) -> dict[str, Any]:
+    layout = {"id": "ly-a", "name": "a", "kind": "table", "id_headers": ["ID"], "text_headers": ["Requirement"]}
+    return {"name": "n", "node_label": "REQUIREMENT", "layouts": [layout], **top}
+
+
+def test_examples_are_written_as_wide_as_the_draft_writes() -> None:
+    rules = _layout_rules(id_pattern=r"^FR-(\d+)$", id_format="FR{:02d}")
+
+    found = id_pattern_from(rules, "ly-a", ["FR-0001", "FR-1.1"])
+
+    assert [e.after for e in found.examples] == ["FR01", "FR-1.1"]
+
+
+def test_examples_are_tried_whatever_the_node_label() -> None:
+    rules = _layout_rules(id_pattern=r"^FR-(\d+)$", node_label="NOT_A_TYPE")
+
+    assert id_pattern_from(rules, "ly-a", ["FR-1"]).id_format == "FR{:02d}"
+
+
+@pytest.mark.parametrize("add", [False, True])
+def test_a_pattern_built_by_picking_reads_ids_not_in_capitals(add: bool) -> None:
+    rules = _layout_rules(id_pattern=r"^BR-(\d+)$", id_format="BR{:02d}")
+    ids = ["Req-1", "Req-2"]
+    # A changed layout has to read the table already; an added one must not.
+    rows = _rows(*ids, header=("Ref", "Statement")) if add else _rows("BR-9", *ids)
+    documents = [Document("a.docx", (("", rows),))]
+
+    if add:
+        result, _ = add_layout(rules, documents, rows, Pick(1, 0), Pick(1, 1))
+    else:
+        result = correct(rules, documents, rows, Pick(1, 0), None)
+
+    # With several prefixes the prefix is kept as written (a known limit, ADR-0046).
+    assert [i.upper() for i in _ids(result.data, _doc(rows))[-2:]] == ["REQ01", "REQ02"]
 
 
 # Joining --------------------------------------------------------------------

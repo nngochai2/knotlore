@@ -132,3 +132,22 @@ it("knows a table layout that names no header", () => {
   expect(readsAnyTable(everything[0]!)).toBe(false);
 });
 
+describe("a pattern for simple IDs and unusual ones (#208)", () => {
+  const one = String.raw`^(?:FR[-\s]*(\d{1,6})|(?:FR)[-\.\s]*\d+(?:[._‐‑-]\d+)*[a-z]?)$`;
+  const several = String.raw`^(?:(?P<prefix>BR|FR)[-\s]*(?P<number>\d{1,6})|(?:FR\-APP|FR)[-\s]*\d+(?:[._‐‑-]\d+)*[a-z]?)$`;
+
+  it("starts the example box with one ID of each kind", () => {
+    expect(exampleIds(one, "FR{:02d}")).toBe("FR-01, FR-1.1");
+    expect(exampleIds(several, "{prefix}{number:02d}")).toBe("BR-01, FR-01, FR-APP-1.1, FR-1.1");
+  });
+
+  it("still knows a generated name", () => {
+    const layout = { id: "ly-p", kind: "paragraph" as const, name: "Paragraphs and list items that start with FR", id_pattern: one };
+    const data = { id_pattern: one, layouts: [layout] };
+
+    expect(generatedName(data, layout)).toBe(layout.name);
+    expect(updateLayout(data, "ly-p", { reads_on: true }).layouts).toMatchObject([
+      { name: "Paragraphs and list items that start with FR, with what is below them" },
+    ]);
+  });
+});

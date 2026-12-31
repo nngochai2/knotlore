@@ -250,6 +250,14 @@ def _width_in(data: dict[str, Any], ids: Sequence[str]) -> int:
     return max(found, key=lambda w: (found[w], w)) if found else _width(ids)
 
 
+def _flags_for(pattern: str, flags: str, ids: Sequence[str]) -> str:
+    """`flags`, ignoring case where `ids` need it: the builder writes prefixes
+    in capitals, which `Req-1` only matches so."""
+    if all(re.match(pattern, i, parse_flags(flags)) for i in ids):
+        return flags
+    return "|".join(f for f in (flags, "IGNORECASE") if f)
+
+
 def _set_pattern(data: dict[str, Any], layout: dict[str, Any], ids: Sequence[str]) -> None:
     """Give the layout a pattern that matches every one of `ids`, unless the one
     it has does."""
@@ -261,7 +269,8 @@ def _set_pattern(data: dict[str, Any], layout: dict[str, Any], ids: Sequence[str
     if unique and all(current.match(i) for i in unique):
         return
     built = _pattern(unique, _width_in(data, unique))
-    missing = [i for i in unique if not re.match(built.pattern, i, re.IGNORECASE)]
+    flags = _flags_for(built.pattern, flags, unique)
+    missing = [i for i in unique if not re.match(built.pattern, i, parse_flags(flags))]
     if not unique or missing:
         raise Refused(
             f"IDs like {', '.join(missing[:3])} can't be read by these rules. Pick another cell." if missing else _NO_IDS
@@ -496,7 +505,7 @@ def add_layout(
                         others.setdefault(family(cell), []).append(cell)
     wanted = [*ids, *(cell for prefix in prefixes for cell in others.get(prefix, []))]
     built = _pattern(list(dict.fromkeys(wanted)), _width_in(data, wanted))
-    layout.update(built.settings(str(data.get("id_flags", ""))))
+    layout.update(built.settings(_flags_for(built.pattern, str(data.get("id_flags", "")), wanted)))
     data["layouts"] = [*data.get("layouts", []), layout]
     listed = [OtherPrefix(p, len(found), found[0], p in prefixes) for p, found in sorted(others.items())]
     return Correction(data, layout["id"]), listed
@@ -531,15 +540,11 @@ def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str
     for example in wanted:
         if not looks_like_id(example):
             raise Refused(f'"{example[:40]}" doesn\'t look like an ID. Type IDs as they are written in your documents.')
-    spec = next((x.spec for x in engine_of(data).layouts if x.spec.id == layout_id), None)
+    spec = next((x for x in rule_file_from_dict(data).layouts if x.id == layout_id), None)
     if spec is None:
         raise Refused("That layout is no longer in the rules.")
-    built = _pattern(wanted, _width(wanted))
-    flags = spec.id_flags
-    # The builder writes prefixes in capitals, which `Req-1` only matches when
-    # case is ignored.
-    if not all(re.match(built.pattern, e, parse_flags(flags)) for e in wanted):
-        flags = "|".join(f for f in (flags, "IGNORECASE") if f)
+    built = _pattern(wanted, _width_in(data, wanted))
+    flags = _flags_for(built.pattern, spec.id_flags, wanted)
     after_re = re.compile(built.pattern, parse_flags(flags))
     before_re = re.compile(spec.id_pattern, parse_flags(spec.id_flags))
     written = []
