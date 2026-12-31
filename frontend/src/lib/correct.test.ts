@@ -44,6 +44,7 @@ describe("what a change says", () => {
     expect(changeSummary(changes({ changed_count: 43, gained_count: 2, lost_count: 1, documents: 3 }))).toBe(
       "43 requirements change, 2 are gained, 1 is lost in 3 documents.",
     );
+    expect(changeSummary(changes({ gained_count: 6, documents: 1 }))).toBe("6 requirements are gained in 1 document.");
     expect(changeSummary(changes({}))).toBe("Nothing changes in your folder.");
   });
 

@@ -37,11 +37,13 @@ export function picksToSend(table: PickTable, marks: Marks): { id_cell?: Cell; t
 export function changeSummary({ changes }: Correction): string {
   const { changed_count: changed, gained_count: gained, lost_count: lost, documents } = changes;
   if (changed + gained + lost === 0) return "Nothing changes in your folder.";
-  const parts = [
-    changed && `${plural(changed, "requirement")} ${changed === 1 ? "changes" : "change"}`,
-    gained && `${gained} ${gained === 1 ? "is" : "are"} gained`,
-    lost && `${lost} ${lost === 1 ? "is" : "are"} lost`,
-  ].filter(Boolean);
+  // The first count says what is being counted.
+  const counted = [
+    { count: changed, verb: changed === 1 ? "changes" : "change" },
+    { count: gained, verb: gained === 1 ? "is gained" : "are gained" },
+    { count: lost, verb: lost === 1 ? "is lost" : "are lost" },
+  ].filter((part) => part.count > 0);
+  const parts = counted.map(({ count, verb }, at) => `${at === 0 ? plural(count, "requirement") : count} ${verb}`);
   return `${parts.join(", ")} in ${plural(documents, "document")}.`;
 }
 
