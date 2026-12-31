@@ -136,7 +136,7 @@ export function DraftReview({
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px]" aria-busy={!current}>
       <div className="border-b border-[var(--border)] px-4 py-3">
-        <p role="status" className="m-0 text-base font-semibold text-[var(--ink)]">
+        <p role="status" id="review-headline" tabIndex={-1} className="m-0 text-base font-semibold text-[var(--ink)]">
           {folder
             ? `${plural(total, "requirement")} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
             : "Reading your folder…"}

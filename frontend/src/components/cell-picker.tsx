@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
+  cellToward,
   changeSummary,
   changeWarning,
   picksToSend,
@@ -59,6 +60,9 @@ export function CellPicker({
       }),
     retry: false,
   });
+  // What had the focus when this opened: it goes back there, and to the
+  // headline if a change took that away.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const marks = picked ?? (table.data ? startingMarks(table.data) : { id: null, text: null });
   const picks = table.data ? picksToSend(table.data, marks) : null;
   // Keyed by everything that was picked, so an answer is only ever shown for it.
@@ -81,7 +85,13 @@ export function CellPicker({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-w-3xl flex-col gap-3 p-4">
+      <DialogContent
+        className="flex max-w-3xl flex-col gap-3 p-4"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          (opener?.isConnected ? opener : document.getElementById("review-headline"))?.focus();
+        }}
+      >
         <DialogTitle className="text-base">
           {isNew ? "Use as requirements" : "Pick the right cells"}
         </DialogTitle>
@@ -180,11 +190,22 @@ export function CellPicker({
 export function Cells({ table, marks, onPick }: { table: PickTable; marks: Marks; onPick: (cell: Cell) => void }) {
   return (
     <div className="max-h-[40dvh] overflow-auto rounded-md border border-[var(--border)]">
-      <table className="w-full border-collapse text-xs">
+      <table
+        className="w-full border-collapse text-xs"
+        aria-label="The table's cells. Arrow keys move between them."
+        onKeyDown={(event) => {
+          const at = (event.target as HTMLElement).dataset;
+          if (at.row === undefined) return;
+          const to = cellToward(table.rows.map((r) => r.cells), Number(at.row), Number(at.cell), event.key);
+          if (!to) return;
+          event.preventDefault();
+          event.currentTarget.querySelector<HTMLElement>(`[data-row="${to[0]}"][data-cell="${to[1]}"]`)?.focus();
+        }}
+      >
         <tbody>
           {table.rows.map((row, at) => (
             <tr key={row.row} className={cn(at > 0 && row.row > table.rows[at - 1]!.row + 1 && "border-t-4 border-double")}>
-              {row.cells.map((cell) => {
+              {row.cells.map((cell, index) => {
                 const here = { row: row.row, column: cell.column };
                 const names = [sameCell(marks.id, here) && "ID", sameCell(marks.text, here) && "Text"].filter(Boolean);
                 return (
@@ -199,6 +220,8 @@ export function Cells({ table, marks, onPick }: { table: PickTable; marks: Marks
                   >
                     <button
                       type="button"
+                      data-row={at}
+                      data-cell={index}
                       aria-pressed={names.length > 0}
                       className="block h-full w-full min-w-20 cursor-pointer px-2 py-1 text-left break-words"
                       onClick={() => onPick(here)}

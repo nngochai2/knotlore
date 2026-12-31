@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Correction, PickTable, Suggestion } from "@/api/configs";
-import { changeSummary, changeWarning, offeredBy, picksToSend, startingMarks } from "@/lib/correct";
+import { cellToward, changeSummary, changeWarning, offeredBy, picksToSend, startingMarks } from "@/lib/correct";
 
 const table = {
   document: "a.docx",
@@ -52,6 +52,18 @@ describe("what a change says", () => {
     expect(changeWarning(changes({ lost_count: 1 }))).toBe("1 requirement would no longer be read.");
     expect(changeWarning(changes({ changed_count: 30 }))).toBe("30 of 40 requirements would change.");
     expect(changeWarning(changes({ changed_count: 3 }))).toBeNull();
+  });
+});
+
+describe("cellToward", () => {
+  const rows = [[{ column: 0 }, { column: 1 }, { column: 2 }], [{ column: 0 }, { column: 2 }]];
+
+  it("moves along a row and to the cell over the same column", () => {
+    expect(cellToward(rows, 0, 0, "ArrowRight")).toEqual([0, 1]);
+    expect(cellToward(rows, 0, 1, "ArrowDown")).toEqual([1, 0]);
+    expect(cellToward(rows, 1, 1, "ArrowUp")).toEqual([0, 2]);
+    expect(cellToward(rows, 0, 0, "ArrowUp")).toBeNull();
+    expect(cellToward(rows, 0, 0, "Enter")).toBeNull();
   });
 });
 

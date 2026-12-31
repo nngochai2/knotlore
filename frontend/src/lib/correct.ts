@@ -58,6 +58,22 @@ export function changeWarning({ changes }: Correction): string | null {
     : null;
 }
 
+/** The cell an arrow key moves to: along the row, or up and down to the cell
+ * over the same column. `rows` are the shown rows' cells; null to stay. */
+export function cellToward(
+  rows: { column: number }[][],
+  row: number,
+  cell: number,
+  key: string,
+): [number, number] | null {
+  if (key === "ArrowLeft") return cell > 0 ? [row, cell - 1] : null;
+  if (key === "ArrowRight") return cell + 1 < rows[row]!.length ? [row, cell + 1] : null;
+  const next = key === "ArrowUp" ? row - 1 : key === "ArrowDown" ? row + 1 : row;
+  if (next === row || !rows[next]?.length) return null;
+  const column = rows[row]![cell]!.column;
+  return [next, Math.max(0, rows[next]!.findLastIndex((c) => c.column <= column))];
+}
+
 type UnreadTable = Schemas["UnreadTableOut"];
 type OffLayout = { kind?: string; id_headers?: string[]; text_headers?: string[] };
 
