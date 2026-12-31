@@ -181,7 +181,7 @@ def create_instances_router(
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> DocumentListResponse:
-        if instances.get_instance(instance_id) is None:
+        if not instances.exists(instance_id):
             raise HTTPException(404, "Source not found")
         documents = runner.hashes.documents(instance_id)
         states = Counter(d.state for d in documents)

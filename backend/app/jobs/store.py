@@ -832,6 +832,12 @@ class InstanceStore:
             return exc.existing_instance_id
         return instance_id
 
+    def exists(self, instance_id: str) -> bool:
+        """Without the job summary `get_instance` reads through every result for."""
+        with _LOCK:
+            row = self._conn.execute("SELECT 1 FROM instances WHERE id = ?", (instance_id,)).fetchone()
+        return row is not None
+
     def get_instance(self, instance_id: str) -> InstanceRow | None:
         with _LOCK:
             row = self._conn.execute(
