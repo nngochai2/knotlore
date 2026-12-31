@@ -1,3 +1,4 @@
+import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 /** No raw constant reaches the screen (#155, PR review): every value of the
  * schemas' enums and choices is shown by its plain name, in the summary, the
  * questions, every editor and dropdown, the help text and the suggestions.
@@ -85,7 +86,7 @@ describe.each(Object.keys(configs))("the %s Rules editor", (type) => {
 
   it("shows no raw value in the summary", () => {
     const summary = (
-      <RulesSummary schema={schema} data={data} openKey={null} errorKeys={new Set()} onOpen={nothing} onAddRule={nothing} />
+      <ConfirmDialogProvider><RulesSummary onChange={() => {}} schema={schema} data={data} openKey={null} errorKeys={new Set()} onOpen={nothing} onAddRule={nothing} /></ConfirmDialogProvider>
     );
     expect(raw(visible(summary))).toEqual([]);
   });

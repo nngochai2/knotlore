@@ -23,6 +23,8 @@ from app.pipeline.rules.engine import (
     TableRow,
     column_named,
     header_row,
+    parse_flags,
+    written_id,
 )
 from app.pipeline.rules.engine import id_index as id_index_of
 from app.pipeline.rules.schema import CardLayout, TableLayout, rule_file_from_dict
@@ -474,6 +476,56 @@ def add_layout(
     data["layouts"] = [*data.get("layouts", []), layout]
     listed = [OtherPrefix(p, len(found), found[0], p in prefixes) for p, found in sorted(others.items())]
     return Correction(data, layout["id"]), listed
+
+
+# A pattern from example IDs ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Written:
+    """An example ID as a run writes it: before (None if it isn't read) and after."""
+
+    example: str
+    before: str | None
+    after: str
+
+
+@dataclass(frozen=True)
+class IdPattern:
+    id_pattern: str
+    id_format: str
+    id_flags: str
+    examples: tuple[Written, ...]
+
+
+def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str]) -> IdPattern:
+    """What the layout's ID settings would be if written for `examples`, by the
+    suggester's own builder, and how that changes the way they are written."""
+    wanted = list(dict.fromkeys(e.strip() for e in examples if e.strip()))
+    if not wanted:
+        raise Refused("Type at least one ID, such as REQ-1.")
+    for example in wanted:
+        _check_is_id(example)
+    spec = next((x.spec for x in engine_of(data).layouts if x.spec.id == layout_id), None)
+    if spec is None:
+        raise Refused("That layout is no longer in the rules.")
+    built = _pattern(wanted, _width(wanted))
+    after_re = re.compile(built.pattern, parse_flags(spec.id_flags))
+    before_re = re.compile(spec.id_pattern, parse_flags(spec.id_flags))
+    written = []
+    for example in wanted:
+        after = after_re.match(example)
+        if after is None:
+            raise Refused(f'IDs like "{example}" can\'t be read this way. Type IDs written as they are in your documents.')
+        before = before_re.match(example)
+        written.append(
+            Written(
+                example,
+                None if before is None else written_id(before, spec.id_format),
+                written_id(after, built.id_format),
+            )
+        )
+    return IdPattern(built.pattern, built.id_format, spec.id_flags, tuple(written))
 
 
 # What changes ----------------------------------------------------------------

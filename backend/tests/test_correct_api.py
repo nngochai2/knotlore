@@ -89,3 +89,24 @@ def test_a_pick_that_cant_be_made_says_why(client: TestClient, folder: Path) -> 
 
     assert response.status_code == 422
     assert response.json()["detail"] == {"error_code": "pick_refused", "message": "The ID and the text can't be the same cell."}
+
+
+def _pattern_for(client: TestClient, *examples: str) -> Any:
+    return client.post("/api/configs/id-pattern", json={"data": RULES, "layout_id": "ly-a", "examples": list(examples)})
+
+
+def test_example_ids_give_a_pattern_and_say_how_writing_changes(client: TestClient) -> None:
+    body = _pattern_for(client, "FR-7", "BR-12").json()
+
+    assert body["examples"] == [
+        {"example": "FR-7", "before": "FR07", "after": "FR07"},
+        {"example": "BR-12", "before": None, "after": "BR12"},
+    ]
+    assert body["id_format"] == "{prefix}{number:02d}"
+
+
+def test_something_that_is_no_id_is_refused(client: TestClient) -> None:
+    response = _pattern_for(client, "FR-7", "Login")
+
+    assert response.status_code == 422
+    assert "doesn't look like an ID" in response.json()["detail"]["message"]

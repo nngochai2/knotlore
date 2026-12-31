@@ -84,6 +84,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/id-pattern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Id Pattern
+         * @description ID settings for a layout from example IDs. Reads nothing.
+         */
+        post: operations["id_pattern_api_configs_id_pattern_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/preview": {
         parameters: {
             query?: never;
@@ -945,6 +965,28 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** IdPatternOut */
+        IdPatternOut: {
+            /** Examples */
+            examples: components["schemas"]["WrittenOut"][];
+            /** Id Flags */
+            id_flags: string;
+            /** Id Format */
+            id_format: string;
+            /** Id Pattern */
+            id_pattern: string;
+        };
+        /** IdPatternRequest */
+        IdPatternRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Examples */
+            examples: string[];
+            /** Layout Id */
+            layout_id: string;
+        };
         /** InstanceListResponse */
         InstanceListResponse: {
             /** Instances */
@@ -1521,6 +1563,15 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WrittenOut */
+        WrittenOut: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string | null;
+            /** Example */
+            example: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1667,6 +1718,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TableOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    id_pattern_api_configs_id_pattern_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdPatternRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdPatternOut"];
                 };
             };
             /** @description Validation Error */

@@ -3,6 +3,7 @@
     POST /configs/correct/table  {source_path, data, document, table | req_id} -> one table's cells
     POST /configs/correct        {source_path, data, document, table, picks}   -> the changed rules
                                                                                   and what they change
+    POST /configs/id-pattern     {data, layout_id, examples}                  -> ID settings for those IDs
 
 Both only read. `data` is the unsaved draft being reviewed; the changed rules
 come back for the user to accept, and saving is still `POST /configs`."""
@@ -41,6 +42,7 @@ from app.pipeline.suggest.correct import (
     correct,
     engine_of,
     guess,
+    id_pattern_from,
     marked,
 )
 from app.runtime import DockerRuntime
@@ -157,6 +159,26 @@ class CorrectRequest(BaseModel):
     text_cell: CellPick | None = None
     # For a new layout: other prefixes to read as well.
     prefixes: list[str] = []
+
+
+class IdPatternRequest(BaseModel):
+    data: dict[str, Any]
+    layout_id: str
+    examples: list[str]
+
+
+class WrittenOut(ResponseModel):
+    example: str
+    # As a run writes it now; null if the layout doesn't read it.
+    before: str | None
+    after: str
+
+
+class IdPatternOut(ResponseModel):
+    id_pattern: str
+    id_format: str
+    id_flags: str
+    examples: list[WrittenOut]
 
 
 def _refused(message: str) -> HTTPException:
@@ -323,5 +345,20 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         the folder. Nothing is written."""
         validated(payload.data)
         return await asyncio.to_thread(change, payload)
+
+    @router.post("/id-pattern", response_model=IdPatternOut)
+    async def id_pattern(payload: IdPatternRequest) -> IdPatternOut:
+        """ID settings for a layout from example IDs. Reads nothing."""
+        validated(payload.data)
+        try:
+            found = id_pattern_from(payload.data, payload.layout_id, payload.examples)
+        except Refused as exc:
+            raise _refused(str(exc)) from exc
+        return IdPatternOut(
+            id_pattern=found.id_pattern,
+            id_format=found.id_format,
+            id_flags=found.id_flags,
+            examples=[WrittenOut(example=w.example, before=w.before, after=w.after) for w in found.examples],
+        )
 
     return router
