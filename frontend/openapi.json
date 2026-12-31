@@ -322,6 +322,11 @@
             "title": "Document",
             "type": "string"
           },
+          "first": {
+            "default": false,
+            "title": "First",
+            "type": "boolean"
+          },
           "id_cell": {
             "anyOf": [
               {
@@ -2594,6 +2599,16 @@
               }
             ]
           },
+          "id_guess": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "anyOf": [
               {
@@ -2640,6 +2655,16 @@
                 "type": "null"
               }
             ]
+          },
+          "text_guess": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2651,7 +2676,9 @@
           "layout_id",
           "kind",
           "id_cell",
-          "text_cell"
+          "text_cell",
+          "id_guess",
+          "text_guess"
         ],
         "title": "TableOut",
         "type": "object"
@@ -2709,6 +2736,14 @@
             "title": "Column",
             "type": "string"
           },
+          "headers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "array"
+          },
           "heading": {
             "title": "Heading",
             "type": "string"
@@ -2734,7 +2769,8 @@
           "heading",
           "column",
           "ids",
-          "id_count"
+          "id_count",
+          "headers"
         ],
         "title": "UnreadTableOut",
         "type": "object"

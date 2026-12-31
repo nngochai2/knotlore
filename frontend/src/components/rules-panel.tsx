@@ -111,6 +111,7 @@ export function RulesPanel({
                 reviewable
                   ? ({ draft, setDraft, preview, current, error, retry }) => (
                       <DraftReview
+                        sourcePath={suggested.sourcePath}
                         schema={suggested.detail.json_schema}
                         drafted={suggested.detail.data}
                         draft={draft}

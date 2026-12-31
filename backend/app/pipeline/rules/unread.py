@@ -408,5 +408,6 @@ def _id_shaped_table(table: BodyTable) -> UnreadTable | None:
                 column=_column_name(table.rows, column, ()),
                 ids=unique[:_NAMED],
                 id_count=len(unique),
+                headers=tuple(" ".join(cell.split()) for cell in table.rows[0].cells if cell.strip()),
             )
     return None

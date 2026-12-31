@@ -77,6 +77,21 @@ def test_an_unread_table_becomes_a_layout(client: TestClient, folder: Path) -> N
     assert (body["changes"]["gained_count"], body["changes"]["lost_count"]) == (1, 0)
 
 
+def test_an_unread_row_starts_from_guessed_cells(client: TestClient, folder: Path) -> None:
+    body = _post(client, "correct/table", folder, table=2, req_id="FE-001").json()
+
+    assert body["layout_id"] is None
+    assert (body["id_guess"], body["text_guess"]) == ({"row": 1, "column": 0}, {"row": 1, "column": 1})
+
+
+def test_a_changed_layout_can_be_tried_first(client: TestClient, folder: Path) -> None:
+    picks = {"id_cell": {"row": 1, "column": 0}, "text_cell": {"row": 1, "column": 1}}
+
+    body = _post(client, "correct", folder, table=2, first=True, **picks).json()
+
+    assert body["data"]["layouts"][0]["id"] == body["layout_id"]
+
+
 def test_a_pick_that_cant_be_made_says_why(client: TestClient, folder: Path) -> None:
     response = _post(client, "correct", folder, table=1, text_cell={"row": 1, "column": 0})
 

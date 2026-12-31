@@ -120,6 +120,32 @@ def marked(data: dict[str, Any], rows: Sequence[TableRow], req_id: str | None = 
     return Marked(requirement.rule_id, None, None)
 
 
+def _loosely(cell: str) -> str:
+    """The ID as any of its spellings: `FR-007` and `FR7`."""
+    return re.sub(r"(?<![0-9])0+(?=[0-9])", "", re.sub(r"[^0-9a-z]+", "", cell.casefold()))
+
+
+def guess(rows: Sequence[TableRow], req_id: str | None = None) -> tuple[Pick | None, Pick | None]:
+    """The cells to start a pick from, in a row nothing is marked in: the one
+    with `req_id` or else the first with an ID, and its longest other cell."""
+    wanted = _loosely(req_id) if req_id else None
+    with_ids = [
+        (at, row, index)
+        for at, row in enumerate(rows)
+        for index, cell in enumerate(row.cells)
+        if looks_like_id(cell.strip())
+    ]
+    found = next((f for f in with_ids if wanted and _loosely(f[1].cells[f[2]]) == wanted), None)
+    if found is None:
+        if not with_ids:
+            return None, None
+        found = with_ids[0]
+    at, row, index = found
+    others = [i for i in range(len(row.cells)) if i != index and row.cells[i].strip()]
+    text = max(others, key=lambda i: len(row.cells[i]), default=None)
+    return Pick(at, _column(row, index)), None if text is None else Pick(at, _column(row, text))
+
+
 def _id_cells(rows: Sequence[TableRow], index: int) -> list[str]:
     return [row.cells[index] for row in rows if len(row.cells) > index and looks_like_id(row.cells[index])]
 

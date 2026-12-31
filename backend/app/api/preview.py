@@ -139,6 +139,8 @@ class UnreadTableOut(ResponseModel):
     # The first few of the column's IDs, and how many it has.
     ids: list[str]
     id_count: int
+    # The cells of its first row.
+    headers: list[str] = []
 
 
 class DocumentToCheckOut(ResponseModel):
@@ -192,7 +194,8 @@ def _warnings(result: ExtractionResult) -> list[str]:
 def _unread_tables(result: ExtractionResult) -> list[UnreadTableOut]:
     return [
         UnreadTableOut(
-            position=t.position, heading=t.heading, column=t.column, ids=list(t.ids), id_count=t.id_count
+            position=t.position, heading=t.heading, column=t.column, ids=list(t.ids), id_count=t.id_count,
+            headers=list(t.headers),
         )
         for t in result.unread_tables
     ]

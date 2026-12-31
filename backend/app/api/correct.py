@@ -38,6 +38,7 @@ from app.pipeline.suggest.correct import (
     columns_of,
     correct,
     engine_of,
+    guess,
     marked,
 )
 from app.runtime import DockerRuntime
@@ -78,6 +79,9 @@ class TableOut(ResponseModel):
     kind: str | None = None
     id_cell: PickOut | None = None
     text_cell: PickOut | None = None
+    # Guessed cells of the row asked about, where the rules don't read it.
+    id_guess: PickOut | None = None
+    text_guess: PickOut | None = None
 
 
 class ReadOut(ResponseModel):
@@ -150,6 +154,8 @@ class CorrectRequest(BaseModel):
     text_cell: CellPick | None = None
     # For a new layout: other prefixes to read as well.
     prefixes: list[str] = []
+    # Try the changed layout before the others.
+    first: bool = False
 
 
 def _refused(message: str) -> HTTPException:
@@ -234,10 +240,11 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         number = payload.table or number_with(document, payload.data, payload.req_id or "")
         heading, rows = table_of(document, number)
         now = marked(payload.data, rows, payload.req_id)
-        # The row asked about: the one the layout reads it from, or the one with the ID.
-        at = now.id.row if now.id else next(
-            (i for i, row in enumerate(rows) if payload.req_id and payload.req_id in row.cells), 0
-        )
+        read = {r.req_id for r in engine_of(payload.data).requirements_in(rows) or ()}
+        guesses = (None, None) if payload.req_id in read else guess(rows, payload.req_id)
+        # The row asked about, else the one the layout reads first.
+        start = guesses[0] or now.id
+        at = start.row if start else 0
         shown = sorted(
             {*range(min(_TOP_ROWS, len(rows))), *range(max(0, at - _AROUND), min(len(rows), at - _AROUND + _ROWS))}
         )
@@ -261,6 +268,8 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
             kind=None if layout is None else layout["kind"],
             id_cell=None if now.id is None else PickOut(row=now.id.row, column=now.id.column),
             text_cell=None if now.text is None else PickOut(row=now.text.row, column=now.text.column),
+            id_guess=None if guesses[0] is None else PickOut(row=guesses[0].row, column=guesses[0].column),
+            text_guess=None if guesses[1] is None else PickOut(row=guesses[1].row, column=guesses[1].column),
         )
 
     def change(payload: CorrectRequest) -> CorrectionOut:
@@ -284,6 +293,9 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
                 result = correct(payload.data, documents, rows, id_pick, text_pick)
         except Refused as exc:
             raise _refused(str(exc)) from exc
+        if payload.first:
+            layouts = result.data["layouts"]
+            result.data["layouts"] = sorted(layouts, key=lambda x: x["id"] != result.layout_id)
         validated(result.data)
         read = engine_of(result.data).requirements_in(rows) or ()
         return CorrectionOut(

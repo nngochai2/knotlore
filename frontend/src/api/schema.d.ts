@@ -43,6 +43,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct By Example
+         * @description The rules changed to take the picked cells, and what that changes in
+         *     the folder. Nothing is written.
+         */
+        post: operations["correct_by_example_api_configs_correct_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/correct/table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Table To Pick From
+         * @description One table's cells, and where the rules read from in it.
+         */
+        post: operations["table_to_pick_from_api_configs_correct_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/preview": {
         parameters: {
             query?: never;
@@ -489,6 +530,49 @@ export interface components {
             /** Source Type */
             source_type: string;
         };
+        /** CellOut */
+        CellOut: {
+            /** Column */
+            column: number;
+            /** Span */
+            span: number;
+            /** Text */
+            text: string;
+        };
+        /** CellPick */
+        CellPick: {
+            /** Column */
+            column: number;
+            /** Row */
+            row: number;
+        };
+        /** ChangedOut */
+        ChangedOut: {
+            after: components["schemas"]["ReadOut"];
+            before: components["schemas"]["ReadOut"];
+        };
+        /**
+         * ChangesOut
+         * @description What a run would write differently. The lists hold the first few.
+         */
+        ChangesOut: {
+            /** Changed */
+            changed: components["schemas"]["ChangedOut"][];
+            /** Changed Count */
+            changed_count: number;
+            /** Documents */
+            documents: number;
+            /** Gained */
+            gained: components["schemas"]["ReadOut"][];
+            /** Gained Count */
+            gained_count: number;
+            /** Lost */
+            lost: components["schemas"]["ReadOut"][];
+            /** Lost Count */
+            lost_count: number;
+            /** Total */
+            total: number;
+        };
         /** ConfigDetailOut */
         ConfigDetailOut: {
             /** Data */
@@ -530,6 +614,52 @@ export interface components {
             };
             /** Source Type */
             source_type: string;
+        };
+        /** CorrectRequest */
+        CorrectRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Document */
+            document: string;
+            /**
+             * First
+             * @default false
+             */
+            first: boolean;
+            id_cell?: components["schemas"]["CellPick"] | null;
+            /**
+             * Prefixes
+             * @default []
+             */
+            prefixes: string[];
+            /** Source Path */
+            source_path: string;
+            /** Table */
+            table: number;
+            text_cell?: components["schemas"]["CellPick"] | null;
+        };
+        /** CorrectionOut */
+        CorrectionOut: {
+            changes: components["schemas"]["ChangesOut"];
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Layout Id */
+            layout_id: string;
+            /**
+             * Other Prefixes
+             * @default []
+             */
+            other_prefixes: components["schemas"]["OtherPrefixOut"][];
+            /** Read By */
+            read_by: string | null;
+            /** Reads */
+            reads: components["schemas"]["ReadOut"][];
+            /** Separate */
+            separate: boolean;
         };
         /** CreateConfigRequest */
         CreateConfigRequest: {
@@ -966,6 +1096,17 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** OtherPrefixOut */
+        OtherPrefixOut: {
+            /** Count */
+            count: number;
+            /** Example */
+            example: string;
+            /** Included */
+            included: boolean;
+            /** Prefix */
+            prefix: string;
+        };
         /** OutcomeCountsOut */
         OutcomeCountsOut: {
             /** Failed */
@@ -987,6 +1128,13 @@ export interface components {
             total_nodes: number;
             /** Truncated */
             truncated: boolean;
+        };
+        /** PickOut */
+        PickOut: {
+            /** Column */
+            column: number;
+            /** Row */
+            row: number;
         };
         /** PluginDetailOut */
         PluginDetailOut: {
@@ -1110,6 +1258,15 @@ export interface components {
              */
             url: string | null;
         };
+        /** ReadOut */
+        ReadOut: {
+            /** Document */
+            document: string;
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
         /** RegisterPluginRequest */
         RegisterPluginRequest: {
             /**
@@ -1163,6 +1320,13 @@ export interface components {
              * @enum {string}
              */
             type: "DEPENDS_ON" | "EXTENDS" | "USES" | "CONNECTS_TO" | "IMPLEMENTS" | "RELATES_TO" | "FIXES" | "RESOLVES" | "CAUSED_BY" | "FOLLOWS" | "VIOLATES" | "LINKS_TO" | "TAGGED_WITH" | "REFERENCES" | "CHANGES";
+        };
+        /** RowOut */
+        RowOut: {
+            /** Cells */
+            cells: components["schemas"]["CellOut"][];
+            /** Row */
+            row: number;
         };
         /** RuntimeOut */
         RuntimeOut: {
@@ -1275,6 +1439,42 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /** TableOut */
+        TableOut: {
+            /** Document */
+            document: string;
+            /** Heading */
+            heading: string;
+            id_cell: components["schemas"]["PickOut"] | null;
+            id_guess: components["schemas"]["PickOut"] | null;
+            /** Kind */
+            kind: string | null;
+            /** Layout Id */
+            layout_id: string | null;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["RowOut"][];
+            /** Table */
+            table: number;
+            text_cell: components["schemas"]["PickOut"] | null;
+            text_guess: components["schemas"]["PickOut"] | null;
+        };
+        /** TableRequest */
+        TableRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Document */
+            document: string;
+            /** Req Id */
+            req_id?: string | null;
+            /** Source Path */
+            source_path: string;
+            /** Table */
+            table?: number | null;
+        };
         /**
          * UnreadTableOut
          * @description A table nothing read that has a column of what look like IDs (ADR-0049).
@@ -1282,6 +1482,11 @@ export interface components {
         UnreadTableOut: {
             /** Column */
             column: string;
+            /**
+             * Headers
+             * @default []
+             */
+            headers: string[];
             /** Heading */
             heading: string;
             /** Id Count */
@@ -1401,6 +1606,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_by_example_api_configs_correct_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    table_to_pick_from_api_configs_correct_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableOut"];
                 };
             };
             /** @description Validation Error */
