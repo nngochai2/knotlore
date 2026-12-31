@@ -17,7 +17,10 @@ describe("a plain reading of a rule's pattern", () => {
     [String.raw`\bjava\b|\brest[\s\-]?api\b|\bmicroservice\b`, "java or rest-api or microservice"],
     [String.raw`"([^"]{3,60})"`, '"…"'],
     [String.raw`\bData\ Model\b`, "Data Model"],
-    [String.raw`(?:US|BR)-\d{4}`, "(US or BR)-1234"],
+    [String.raw`(?:US|BR)-\d{4}`, "US-1234 or BR-1234"],
+    // Several ID prefixes, as "Suggest" writes them (#184).
+    [String.raw`^(?P<prefix>BR|FR|NFR)[-\s]*(?P<number>\d+)$`, "BR-123, FR-123 or NFR-123"],
+    [String.raw`^(?:SRS\-AGT|FR)[-_\s]*\d+(?:[._‐‑-]\d+)*[a-z]?$`, "SRS-AGT-123 or FR-123"],
   ])("reads %s as %s", (pattern, reading) => {
     expect(readPattern(pattern)).toBe(reading);
   });

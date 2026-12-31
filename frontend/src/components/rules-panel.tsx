@@ -17,6 +17,7 @@ import { X } from "lucide-react";
 import { getConfig, type ConfigDetail } from "@/api/configs";
 import { apiErrorMessage } from "@/api/http";
 import { useConfirm } from "@/components/confirm-dialog";
+import { DraftReview } from "@/components/draft-review";
 import { RulesEditor } from "@/components/rules-editor";
 import { SuggestionsList } from "@/components/suggestions-list";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function RulesPanel({
   configs,
   onClose,
   onSaved,
+  saveLabel,
 }: {
   /** One of the two: a saved config's id, or a suggested draft. */
   configId?: string;
@@ -37,7 +39,11 @@ export function RulesPanel({
   configs: { id: string; title: string }[];
   onClose: () => void;
   onSaved: (detail: ConfigDetail) => void;
+  /** The Save button's words on a suggested draft. */
+  saveLabel?: string;
 }) {
+  // A Word draft is reviewed by what it reads (#184).
+  const reviewable = suggested?.detail.source_type === "docx";
   const confirm = useConfirm();
   const id = suggested?.detail.id ?? configId ?? "";
   const detailQuery = useQuery({
@@ -62,7 +68,7 @@ export function RulesPanel({
       <DialogOverlay className="z-40" />
       <DialogPrimitive.Content
         aria-describedby={undefined}
-        className="fixed inset-y-0 right-0 z-40 flex w-[min(1180px,94vw)] flex-col border-l border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] shadow-xl"
+        className="fixed inset-y-0 right-0 z-40 flex w-[min(1180px,94vw)] max-md:w-full flex-col border-l border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] shadow-xl"
       >
         <div className="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3">
           <DialogPrimitive.Title className="text-base font-semibold">
@@ -70,7 +76,7 @@ export function RulesPanel({
           </DialogPrimitive.Title>
           <span className="text-xs text-[var(--ink-faint)]">
             {suggested
-              ? "Read from your folder. Nothing is saved until you click Save."
+              ? `Read from your folder. Nothing is saved until you click ${saveLabel ?? "Save"}.`
               : "Save to use them in this run. Your wizard stays as you left it."}
           </span>
           <Button
@@ -95,6 +101,26 @@ export function RulesPanel({
               className="h-auto min-h-0 flex-1 max-md:flex-none"
               isNew={suggested !== undefined}
               folder={suggested?.sourcePath}
+              saveLabel={suggested ? saveLabel : undefined}
+              review={
+                reviewable
+                  ? ({ draft, setDraft, preview, current, error, retry }) => (
+                      <DraftReview
+                        schema={suggested.detail.json_schema}
+                        drafted={suggested.detail.data}
+                        draft={draft}
+                        onChange={setDraft}
+                        suggestions={suggested.suggestions}
+                        unmapped={suggested.unmapped}
+                        sample={suggested.sample ?? null}
+                        preview={preview}
+                        current={current}
+                        error={error}
+                        onRetry={retry}
+                      />
+                    )
+                  : undefined
+              }
               beside={
                 suggested &&
                 ((draft, setDraft) => (

@@ -17,7 +17,7 @@ const keyword: Suggestion = {
   id: "keyword:builds on",
   label: "“builds on” → EXTENDS",
   evidence: "phrase `builds on` before links in 1 note → EXTENDS",
-  applied: false,
+  sample_count: 0, samples: [], prefixes: [], doubt: "", likely: true, applied: false,
   path: ["rel_keywords", "builds on"],
   value: "EXTENDS",
 };
@@ -26,7 +26,7 @@ const signal: Suggestion = {
   id: "category:reporting",
   label: "Category signal: Reporting",
   evidence: "column `Category`: `Reporting` in 2 rows",
-  applied: false,
+  sample_count: 0, samples: [], prefixes: [], doubt: "", likely: true, applied: false,
   path: ["category_signals"],
   value: { id: "cs-suggested-reporting", name: "Reporting", pattern: "\\bReporting\\b", flags: "IGNORECASE" },
 };
@@ -136,7 +136,7 @@ describe("ticking a layout in a draft without layouts", () => {
     id: `layout:${id}`,
     label: "Table layout",
     evidence: "",
-    applied: false,
+    sample_count: 0, samples: [], prefixes: [], doubt: "", likely: true, applied: false,
     path: ["layouts"],
     value: { id, name: id, kind: "table", id_headers: ["ID"], text_headers: ["Description"] },
   });

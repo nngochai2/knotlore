@@ -570,6 +570,7 @@ export function Ingest() {
           configs={configsQuery.data?.configs ?? []}
           onClose={closePanel}
           onSaved={onRulesSaved}
+          saveLabel="Save and use"
         />
       )}
 

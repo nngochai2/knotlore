@@ -89,9 +89,24 @@ export type RulesEditorProps = {
   folder?: string;
   /** Extra toolbar actions, before the save status. */
   toolbarEnd?: ReactNode;
+  /** For a new config: what it opens on instead of the rules and graph,
+   * which "Edit rules" goes to. It is previewed again after each change. */
+  review?: (state: ReviewState) => ReactNode;
+  /** The Save button's words. */
+  saveLabel?: string;
   /** Shown beside the graph, with the draft and a way to change it. */
   beside?: (draft: ConfigData, setDraft: (data: ConfigData) => void) => ReactNode;
   className?: string;
+};
+
+export type ReviewState = {
+  draft: ConfigData;
+  setDraft: (data: ConfigData) => void;
+  preview: PreviewResult | null;
+  /** Whether `preview` is of `draft`. */
+  current: boolean;
+  error: string | null;
+  retry: () => void;
 };
 
 export function RulesEditor({
@@ -105,6 +120,8 @@ export function RulesEditor({
   beside,
   toolbarEnd,
   className,
+  review,
+  saveLabel = "Save",
 }: RulesEditorProps) {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -119,6 +136,8 @@ export function RulesEditor({
   const [selection, setSelection] = useState<GraphSelection>(null);
   const [drawerOpen, setDrawerOpen] = usePageState(`${scope}.drawerOpen`, false);
   const [showNames, setShowNames] = usePageState("rules.showNames", true);
+  const [view, setView] = usePageState<"review" | "rules">(`${scope}.view`, "review");
+  const reviewing = review !== undefined && view === "review";
   // A preview with the config data it was made from. Coming back, it shows
   // only if that is the saved config: a preview of edits that were discarded
   // on leaving, or of a config changed since, would show what isn't there.
@@ -224,6 +243,15 @@ export function RulesEditor({
   }, [folderError]);
 
   const previewing = isNew ? folderPreview.isFetching : previewMutation.isPending;
+  // The review previews each change by itself, one preview at a time: what
+  // changed meanwhile goes into the next one, so a late answer is never shown.
+  const stale = folderRequest !== null && !sameConfig(folderRequest.data, draft);
+  const previewable = errors.length === 0;
+  useEffect(() => {
+    if (reviewing && stale && previewable && !folderPreview.isFetching) {
+      setFolderRequest({ data: draft, document: folderDocument });
+    }
+  }, [reviewing, stale, previewable, folderPreview.isFetching, draft, folderDocument]);
   const runPreview = (data: ConfigData, document = folderDocument) =>
     isNew ? setFolderRequest({ data, document }) : previewMutation.mutate(data);
 
@@ -298,7 +326,12 @@ export function RulesEditor({
         )}
         <span className="text-xs text-[var(--ink-faint)]">{sourceLabel(saved.source_type)}</span>
 
-        <div className="flex flex-wrap items-center gap-2 lg:ml-4">
+        {review && (
+          <Button size="sm" variant="outline" onClick={() => setView(reviewing ? "rules" : "review")}>
+            {reviewing ? "Edit rules" : "Back to review"}
+          </Button>
+        )}
+        <div className={cn("flex flex-wrap items-center gap-2 lg:ml-4", reviewing && "hidden")}>
           {isNew ? (
             <Select
               value={folderDocument ?? preview?.folder?.document ?? ""}
@@ -374,11 +407,23 @@ export function RulesEditor({
             disabled={asking !== null || !dirty || errors.length > 0 || saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
           >
-            {saveMutation.isPending ? "Saving…" : "Save"}
+            {saveMutation.isPending ? "Saving…" : saveLabel}
           </Button>
         </div>
       </div>
 
+      {reviewing ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)] max-md:overflow-visible">
+          {review({
+            draft,
+            setDraft,
+            preview,
+            current: previewed !== null && sameConfig(previewed.data, draft),
+            error: folderError ? configErrorMessage(folderError) : null,
+            retry: () => void folderPreview.refetch(),
+          })}
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 overflow-hidden max-md:flex-col rounded-lg border border-[var(--border)] bg-[var(--surface)]">
         {/* The rules: guided questions, or the summary */}
         <div className="md:w-[min(440px,40%)] shrink-0 overflow-y-auto border-r border-[var(--border)]">
@@ -479,6 +524,7 @@ export function RulesEditor({
         </div>
         {beside?.(draft, setDraft)}
       </div>
+      )}
     </div>
   );
 }
