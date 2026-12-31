@@ -392,7 +392,7 @@ RULE_FILE_SCHEMA: dict[str, Any] = {
                 "oneOf": [TABLE_LAYOUT_SCHEMA, CARD_LAYOUT_SCHEMA, HEADING_LAYOUT_SCHEMA, PARAGRAPH_LAYOUT_SCHEMA]
             },
             "x-essential": False,
-            # Nothing to say without them, and the page can't add one yet (#184).
+            # Not listed with the other settings: the summary has its own section for them.
             "x-hide-unset": True,
         },
         "category_signals": {

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
+import string
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -24,6 +25,8 @@ from app.pipeline.rules.engine import (
     TableRow,
     column_named,
     header_row,
+    parse_flags,
+    written_id,
 )
 from app.pipeline.rules.engine import id_index as id_index_of
 from app.pipeline.rules.schema import CardLayout, TableLayout, rule_file_from_dict
@@ -497,6 +500,82 @@ def add_layout(
     data["layouts"] = [*data.get("layouts", []), layout]
     listed = [OtherPrefix(p, len(found), found[0], p in prefixes) for p, found in sorted(others.items())]
     return Correction(data, layout["id"]), listed
+
+
+# A pattern from example IDs ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Written:
+    """An example ID as a run writes it: before (None if it isn't read) and after."""
+
+    example: str
+    before: str | None
+    after: str
+
+
+@dataclass(frozen=True)
+class IdPattern:
+    id_pattern: str
+    id_format: str
+    id_flags: str
+    examples: tuple[Written, ...]
+
+
+def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str]) -> IdPattern:
+    """What the layout's ID settings would be if written for `examples`, by the
+    suggester's own builder, and how that changes the way they are written."""
+    wanted = list(dict.fromkeys(e.strip() for e in examples if e.strip()))
+    if not wanted:
+        raise Refused("Type at least one ID, such as REQ-1.")
+    for example in wanted:
+        if not looks_like_id(example):
+            raise Refused(f'"{example[:40]}" doesn\'t look like an ID. Type IDs as they are written in your documents.')
+    spec = next((x.spec for x in engine_of(data).layouts if x.spec.id == layout_id), None)
+    if spec is None:
+        raise Refused("That layout is no longer in the rules.")
+    built = _pattern(wanted, _width(wanted))
+    flags = spec.id_flags
+    # The builder writes prefixes in capitals, which `Req-1` only matches when
+    # case is ignored.
+    if not all(re.match(built.pattern, e, parse_flags(flags)) for e in wanted):
+        flags = "|".join(f for f in (flags, "IGNORECASE") if f)
+    after_re = re.compile(built.pattern, parse_flags(flags))
+    before_re = re.compile(spec.id_pattern, parse_flags(spec.id_flags))
+    written = []
+    for example in wanted:
+        after = after_re.match(example)
+        if after is None:
+            raise Refused(f'IDs like "{example}" can\'t be read this way. Type IDs written as they are in your documents.')
+        before = before_re.match(example)
+        written.append(
+            Written(
+                example,
+                None if before is None else written_id(before, spec.id_format),
+                written_id(after, built.id_format),
+            )
+        )
+    return IdPattern(built.pattern, built.id_format, flags, tuple(written))
+
+
+def check_pattern(data: dict[str, Any], layout_id: str, pattern: str) -> None:
+    """Refuse a hand-typed pattern a run would fail on, with the layout's way of
+    writing IDs."""
+    spec = next((x for x in rule_file_from_dict(data).layouts if x.id == layout_id), None)
+    if spec is None:
+        raise Refused("That layout is no longer in the rules.")
+    try:
+        compiled = re.compile(pattern, parse_flags(spec.id_flags))
+    except re.error as exc:
+        raise Refused(f"This isn't a pattern that can be read: {exc.msg}.") from exc
+    fields = [(name, form) for _, name, form, _ in string.Formatter().parse(spec.id_format) if name is not None]
+    missing = [name for name, _ in fields if name and not name.isdecimal() and name not in compiled.groupindex]
+    if missing:
+        parts = " and ".join(f"(?P<{name}>...)" for name in missing)
+        raise Refused(f"This layout writes IDs as {spec.id_format}, so the pattern needs {parts}.")
+    numbered = any(form and form.endswith("d") for name, form in fields if not name or name.isdecimal())
+    if numbered and not compiled.groups:
+        raise Refused(f"This layout writes IDs as {spec.id_format}, so put brackets around the number: (\\d+).")
 
 
 # What changes ----------------------------------------------------------------

@@ -456,6 +456,7 @@ export function RulesEditor({
             <RulesSummary
               schema={schema}
               data={draft}
+              onChange={setDraft}
               openKey={openKey}
               errorKeys={errorKeys}
               onOpen={(key) => setOpenKey(key === openKey ? null : key)}

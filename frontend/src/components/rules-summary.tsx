@@ -3,6 +3,7 @@
  * is a chip that opens its editor. The words are the schema's. */
 import { Plus } from "lucide-react";
 
+import { LayoutsSection } from "@/components/layouts-section";
 import {
   restSettings,
   shownValue,
@@ -27,15 +28,20 @@ export function RulesSummary({
   data,
   onStartOver,
   onAddRule,
+  onChange,
   ...chips
 }: Chips & {
   schema: JsonSchema;
   data: ConfigData;
+  onChange: (data: ConfigData) => void;
   /** Goes through the questions again; absent when there are none. */
   onStartOver?: () => void;
   onAddRule: (list: RuleList) => void;
 }) {
   const rest = restSettings(schema, data);
+  const sentences = summarySentences(schema, data);
+  const listsLayouts = (parts: (typeof sentences)[number]) =>
+    parts.length === 1 && typeof parts[0] === "object" && parts[0].key === "layouts";
   return (
     <section aria-label="Summary" className="px-5 py-4">
       <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -48,10 +54,14 @@ export function RulesSummary({
       </div>
 
       <div className="space-y-2 text-sm leading-7">
-        {summarySentences(schema, data).map((parts, i) => {
+        {sentences.map((parts, i) => {
           const [only] = parts;
-          // A sentence that is only a list shows a line for each entry. The
-          // page doesn't edit these yet (#184), so they aren't chips.
+          // The layouts are edited in place (#184).
+          if (listsLayouts(parts) && typeof only === "object") {
+            const lines = valueLines(only, data).map((line) => line.text);
+            return <LayoutsSection key={i} schema={schema} data={data} onChange={onChange} lines={lines} />;
+          }
+          // Another sentence that is only a list shows a line for each entry.
           if (parts.length === 1 && typeof only === "object" && only.schema.type === "array") {
             return (
               <ul key={i} aria-label={only.title} className="list-disc pl-5">
@@ -82,6 +92,10 @@ export function RulesSummary({
             </p>
           );
         })}
+        {/* With no layouts there is no sentence for them, and one can be added. */}
+        {schema.properties?.layouts && !sentences.some(listsLayouts) && (
+          <LayoutsSection schema={schema} data={data} onChange={onChange} lines={[]} />
+        )}
       </div>
 
       {rest.length > 0 && (

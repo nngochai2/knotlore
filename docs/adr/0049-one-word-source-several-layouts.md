@@ -197,6 +197,8 @@ Layout ids join the existing uniqueness check across rule lists. A header and a 
 - The descriptions of `id_pattern` and `node_label` stop saying "table row". A config card's rule count includes layouts.
 - The preview gains, additively, each document's warnings and the list of ID-shaped unclaimed tables; `openapi.json` and the client are regenerated.
 
+**As built (#184).** The form also warns before the first layout is added, since that turns first-column reading off, and before the last is deleted, which turns it back on. A table layout that names no header says that it reads every table the layouts above leave. "IDs look like" is changed by typing one ID of each kind, which the suggester's builder turns into a pattern; it ignores case when the examples need it to. A pattern typed by hand is taken only once the server says a run can use it: it compiles, and has the groups `id_format` names. A name that is still the suggested one follows the headers, labels and prefixes; one the user wrote stays.
+
 ## Upgrading
 **No migration.** No rule file, id, graph or database schema changes.
 
