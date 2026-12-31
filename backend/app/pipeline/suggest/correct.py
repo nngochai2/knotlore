@@ -10,12 +10,13 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.pipeline.rules.engine import (
     Block,
     Line,
+    Memo,
     Requirement,
     RuleEngine,
     TableRow,
@@ -36,6 +37,8 @@ class Document:
     name: str
     # Paragraphs, and each table as (the heading above it, its rows).
     blocks: tuple[Line | tuple[str, list[TableRow]], ...]
+    # What its parts gave before, so only a changed layout is read again.
+    memo: Memo = field(default_factory=Memo, compare=False)
 
     @property
     def tables(self) -> list[tuple[str, list[TableRow]]]:
@@ -43,7 +46,8 @@ class Document:
 
     def read(self, engine: RuleEngine) -> tuple[Requirement, ...]:
         blocks: list[Block] = [b if isinstance(b, Line) else b[1] for b in self.blocks]
-        return engine.read(blocks).requirements
+        self.memo.trim()
+        return engine.read(blocks, self.memo).requirements
 
 
 @dataclass(frozen=True)
@@ -314,7 +318,7 @@ def _reads_other_tables(
 ) -> bool:
     for document in documents:
         for _, other in document.tables:
-            found = engine.requirements_in(other)
+            found = engine.requirements_in(other, document.memo)
             if found and found[0].rule_id == layout_id and not _same_shape(rows, other):
                 return True
     return False
@@ -344,7 +348,7 @@ def _separate(
         for _, other in document.tables:
             if _same_shape(rows, other):
                 continue
-            if _rows_read(before, other) != _rows_read(after, other):
+            if _rows_read(before, other, document.memo) != _rows_read(after, other, document.memo):
                 raise Refused(
                     "That column has no header, and reading it by its number would change how other tables are read."
                 )
@@ -356,8 +360,8 @@ def _column_of_index(rows: Sequence[TableRow], index: int) -> int:
     return _column(row, index)
 
 
-def _rows_read(engine: RuleEngine, rows: Sequence[TableRow]) -> list[tuple[str, str]]:
-    return [(r.req_id, r.body) for r in engine.requirements_in(rows) or ()]
+def _rows_read(engine: RuleEngine, rows: Sequence[TableRow], memo: Memo) -> list[tuple[str, str]]:
+    return [(r.req_id, r.body) for r in engine.requirements_in(rows, memo) or ()]
 
 
 @dataclass(frozen=True)
@@ -411,7 +415,7 @@ def add_layout(
     if id_name or text_name:
         for document in documents:
             for _, other in document.tables:
-                header = None if engine.requirements_in(other) else header_row(spec, other)
+                header = None if engine.requirements_in(other, document.memo) else header_row(spec, other)
                 if header is None:
                     continue
                 for cell in _id_cells(other[header[0] :], id_index):
@@ -449,8 +453,8 @@ class Changes:
 
 def _written(engine: RuleEngine, document: Document) -> dict[str, str]:
     """ID to text of each requirement a run would write for the document."""
-    entities = engine.build(document.read(engine), doc_id=document.name, source_file=document.name).entities
-    return {str(e.properties["req_id"]): str(e.properties["body"]) for e in entities}
+    kept, _ = engine.kept(document.read(engine), document.name)
+    return {requirement.req_id: requirement.body for requirement in kept.values()}
 
 
 def changes(before: dict[str, Any], after: dict[str, Any], documents: Sequence[Document]) -> Changes:

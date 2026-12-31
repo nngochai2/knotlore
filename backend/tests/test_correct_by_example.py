@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from app.pipeline.rules.engine import TableRow
-from app.pipeline.suggest.correct import Document, Pick, Refused, add_layout, changes, correct, marked
+from app.pipeline.rules.engine import Line, TableRow
+from app.pipeline.suggest.correct import Document, Pick, Refused, add_layout, changes, correct, engine_of, marked
 
 TABLE: dict[str, Any] = {"id": "ly-a", "name": "a", "kind": "table", "id_headers": ["ID"], "text_headers": ["Requirement"]}
 
@@ -117,6 +117,36 @@ def test_a_new_layout_takes_the_picked_tables_prefixes_only() -> None:
     result, others = add_layout(_rules(TABLE), documents, features, Pick(1, 0), Pick(1, 1), ["CHG"])
     assert [(o.prefix, o.included) for o in others] == [("CHG", True)]
     assert len(changes(_rules(TABLE), result.data, documents).gained) == 3
+
+
+def test_remembering_what_was_read_changes_no_result() -> None:
+    """Reading again with a layout added, moved or changed gives what reading
+    the document for the first time would."""
+    paragraph = {"id": "ly-p", "name": "p", "kind": "paragraph", "id_pattern": r"^SR-(\d+)", "reads_on": True}
+    heading = {"id": "ly-h", "name": "h", "kind": "heading", "id_pattern": r"^BR-(\d+)"}
+    titled = {**TABLE, "id": "ly-t", "text_headers": ["Title"]}
+    codes = {"id": "ly-c", "name": "c", "kind": "table", "id_headers": ["Code"], "id_pattern": r"^FE-(\d+)"}
+    code_table = _rows(["Code", "Name"], ["FE-1", "Kiosk widgets"])
+    blocks = (
+        Line("BR-1 Widgets are kept", 1),
+        Line("For seven years.", None),
+        Line("SR-1 The kiosk prints.", None),
+        Line("And it beeps.", None),
+        ("", code_table),
+        Line("Once more.", None),
+        ("", TITLED),
+        Line("SR-2 The kiosk stops.", None),
+    )
+    kept = Document("a", blocks)
+    for layouts in (
+        [TABLE, paragraph, heading],
+        [titled, TABLE, paragraph, heading],
+        [codes, titled, paragraph, heading],
+        [paragraph, heading, TABLE, codes],
+        [TABLE, paragraph, heading],
+    ):
+        engine = engine_of(_rules(*layouts))
+        assert kept.read(engine) == Document("a", blocks).read(engine)
 
 
 def test_a_card_takes_the_label_left_of_the_picked_value() -> None:

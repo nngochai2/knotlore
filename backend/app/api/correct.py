@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -198,7 +199,7 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
             if len(cache) >= _CACHED:
                 cache.pop(next(iter(cache)))
             found = cache[key] = Document(name, tuple(blocks))
-        return Document(name, found.blocks)
+        return replace(found, name=name)
 
     def validated(data: dict[str, Any]) -> None:
         try:

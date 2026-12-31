@@ -323,7 +323,8 @@ def test_id_shaped_tables_that_nothing_read_are_listed(tmp_path):
     result = _read(tmp_path, build, _plain(TABLE))
 
     assert result.unread_tables == (
-        UnreadTable(position=2, heading="Parts", column='column "Part"', ids=("PN-1", "PN-2", "PN-3"), id_count=5),
+        UnreadTable(position=2, heading="Parts", column='column "Part"', ids=("PN-1", "PN-2", "PN-3"), id_count=5,
+                    headers=("Name", "Part")),
     )
     assert result.document_warning is None
 
@@ -332,7 +333,7 @@ def test_a_table_the_warnings_name_is_listed_too(tmp_path):
     result = _read(tmp_path, _tables([["FR-1", "Book."]]), _plain(TABLE))
 
     assert result.unread_tables == (
-        UnreadTable(position=1, heading="", column="column 1", ids=("FR-1",), id_count=1),
+        UnreadTable(position=1, heading="", column="column 1", ids=("FR-1",), id_count=1, headers=("FR-1", "Book.")),
     )
 
 
