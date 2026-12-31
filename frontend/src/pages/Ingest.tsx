@@ -622,7 +622,7 @@ export function Ingest() {
             <div role="alert" className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">
               <p>{job.error}</p>
               {failedJobWayOn(job) === "change_folder" && (
-                <Link to={`/instances/${job.instance_id}?change_folder=1`} className="mt-1.5 inline-block underline">
+                <Link to={`/instances/${job.instance_id}?tab=runs&change_folder=1`} className="mt-1.5 inline-block underline">
                   Change folder
                 </Link>
               )}

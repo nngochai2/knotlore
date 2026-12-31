@@ -18,6 +18,7 @@ const source = {
   sinks: ["neo4j"],
   last_config_id: "obsidian-default",
   job_count: 1,
+  last_status: null,
 };
 
 const WARNINGS = ["Older commits were left out.", "This clone is shallow."];
@@ -64,9 +65,9 @@ function watching(warnings: string[]) {
 function history(warnings: string[]) {
   const seed: [unknown[], unknown][] = [
     [["instance", "a"], source],
-    [["jobs", "forInstance", "a"], { jobs: [job(warnings)], total: 1 }],
+    [["jobs", "forInstance", "a", `${source.job_count}:${source.last_status}`], { jobs: [job(warnings)], total: 1 }],
   ];
-  return read(<InstanceDetail />, "/instances/a", seed, "/instances/:id");
+  return read(<InstanceDetail />, "/instances/a?tab=runs", seed, "/instances/:id");
 }
 
 beforeEach(() => pageState.claim("ingest", String(Math.random())));

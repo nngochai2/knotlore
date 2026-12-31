@@ -14,6 +14,20 @@ export function getInstance(instanceId: string) {
   return unwrap(api.GET("/api/instances/{instance_id}", byId(instanceId)));
 }
 
+export type SourceDocument = Schemas["DocumentOut"];
+export type DocumentFilter = "all" | "problems";
+
+export const DOCUMENT_PAGE = 50;
+
+/** A page of a source's documents, matched by name and state (#211). */
+export function listDocuments(instanceId: string, query: { q: string; state: DocumentFilter; offset: number }) {
+  return unwrap(
+    api.GET("/api/instances/{instance_id}/documents", {
+      params: { ...byId(instanceId).params, query: { ...query, limit: DOCUMENT_PAGE } },
+    }),
+  );
+}
+
 export function createInstance(payload: CreateInstanceRequest) {
   return unwrap(api.POST("/api/instances", { body: payload }));
 }
