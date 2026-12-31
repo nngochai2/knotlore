@@ -102,7 +102,7 @@ describe("the summary", () => {
     const layouts = [{ id: "ly-ferry", name: "Ferry tables", kind: "table", id_headers: ["Ref"] }];
     const shown = visible(render("docx", "tab", { ...saved, data: { ...saved.data, layouts } }));
     expect(shown).toContain("with these layouts, trying them in order");
-    expect(shown).toContain("Ferry tables: table rows, ID under Ref, text in the next cell");
+    expect(shown).toMatch(/Ferry tables\s+table rows, ID under Ref, text in the next cell/);
     expect(shown).not.toContain("each table row whose ID");
   });
 

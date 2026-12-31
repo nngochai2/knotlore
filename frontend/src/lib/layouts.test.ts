@@ -51,7 +51,7 @@ describe("the list", () => {
   it("adds at the end with an id of its own, and a first one", () => {
     const added = layoutList(addLayout(data, "heading", () => 0.5));
     expect(added.slice(0, -1)).toEqual(everything);
-    expect(added.at(-1)).toMatchObject({ kind: "heading", name: "Headings" });
+    expect(added.at(-1)).toMatchObject({ kind: "heading", name: "New heading layout" });
     expect(layoutList(addLayout({ name: "x" }, "card"))[0]).toMatchObject({ id_labels: ["ID"] });
   });
 

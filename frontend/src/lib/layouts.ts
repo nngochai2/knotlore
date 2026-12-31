@@ -58,10 +58,10 @@ function newId(data: ConfigData, random: () => number): string {
 }
 
 const NEW: Record<Kind, Omit<Layout, "id" | "kind">> = {
-  table: { name: "Table rows" },
-  card: { name: "A table for each requirement", id_labels: ["ID"], text_labels: ["Description"] },
-  heading: { name: "Headings" },
-  paragraph: { name: "Paragraphs" },
+  table: { name: "New table layout" },
+  card: { name: "New card layout", id_labels: ["ID"], text_labels: ["Description"] },
+  heading: { name: "New heading layout" },
+  paragraph: { name: "New paragraph layout" },
 };
 
 /** What to agree to before adding a layout: the first one turns first-column

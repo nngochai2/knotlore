@@ -96,7 +96,11 @@ export function LayoutsSection({
             <li key={layout.id} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
               <p className="m-0 flex gap-2 break-words">
                 <span className="font-semibold text-[var(--ink-faint)]">{at + 1}.</span>
-                <span className="min-w-0">{lines[at]}</span>
+                <span className="min-w-0">
+                  <span className="block font-medium">{layout.name}</span>
+                  {/* The line in plain words starts with the name. */}
+                  <span className="block text-xs text-[var(--ink-muted)]">{lines[at]?.replace(`${layout.name}: `, "")}</span>
+                </span>
               </p>
               {problem && <p className="m-0 mt-1 text-xs text-[var(--fail)]">{problem}</p>}
               <div className="mt-2 flex flex-wrap gap-2">

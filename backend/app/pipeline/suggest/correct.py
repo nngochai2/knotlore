@@ -505,7 +505,8 @@ def id_pattern_from(data: dict[str, Any], layout_id: str, examples: Sequence[str
     if not wanted:
         raise Refused("Type at least one ID, such as REQ-1.")
     for example in wanted:
-        _check_is_id(example)
+        if not looks_like_id(example):
+            raise Refused(f'"{example[:40]}" doesn\'t look like an ID. Type IDs as they are written in your documents.')
     spec = next((x.spec for x in engine_of(data).layouts if x.spec.id == layout_id), None)
     if spec is None:
         raise Refused("That layout is no longer in the rules.")
