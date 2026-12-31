@@ -221,7 +221,7 @@ function Column({
     ["default", field === "id" ? "Column 1" : "The cell after the ID"],
   ];
   return (
-    <fieldset className="mx-0 mb-0 space-y-1.5 border-0 p-0">
+    <fieldset className="mx-0 space-y-1.5 border-0 p-0">
       <legend className="p-0 font-semibold">{what} column</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {ways.map(([value, label]) => (

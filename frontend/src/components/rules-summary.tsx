@@ -1,9 +1,9 @@
 /** The readable summary (#155, ADR-0042): the config as sentences saying
  * what Knotlore will do, then the other settings and the rules. Every value
  * is a chip that opens its editor. The words are the schema's. */
-import { LayoutsSection } from "@/components/layouts-section";
 import { Plus } from "lucide-react";
 
+import { LayoutsSection } from "@/components/layouts-section";
 import {
   restSettings,
   shownValue,
