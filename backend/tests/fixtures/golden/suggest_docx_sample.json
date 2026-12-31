@@ -29,7 +29,7 @@
           "Requirement ID"
         ],
         "kind": "table",
-        "name": "IDs in Requirement ID, text in Description",
+        "name": "Tables with the ID under \"Requirement ID\" and the text under \"Description\"",
         "text_headers": [
           "Description"
         ]
@@ -82,8 +82,8 @@
     },
     {
       "id": "layout:ly-suggested-01-requirement-id-description",
-      "label": "Table layout: IDs in Requirement ID, text in Description",
-      "evidence": "IDs in `Requirement ID`, text in `Description`: 2 requirements in 1 document",
+      "label": "Tables with the ID under \"Requirement ID\" and the text under \"Description\"",
+      "evidence": "Tables with the ID under `Requirement ID` and the text under `Description`: 2 requirements in 1 document",
       "applied": true,
       "path": [
         "layouts"
@@ -94,7 +94,7 @@
           "Requirement ID"
         ],
         "kind": "table",
-        "name": "IDs in Requirement ID, text in Description",
+        "name": "Tables with the ID under \"Requirement ID\" and the text under \"Description\"",
         "text_headers": [
           "Description"
         ]

@@ -180,7 +180,7 @@ def test_the_evidence_names_the_columns_and_counts_what_was_read() -> None:
     proposal = suggest_docx([_doc("a.docx", table)])
     [evidence] = [s.evidence for s in proposal.suggestions if s.path == ("layouts",)]
     assert "2 requirements in 1 document" in evidence
-    assert "text in `Requirement`" in evidence and "not `Description`" in evidence
+    assert "text under `Requirement`" in evidence and "not `Description`" in evidence
 
 
 def test_layout_ids_and_order_are_stable() -> None:

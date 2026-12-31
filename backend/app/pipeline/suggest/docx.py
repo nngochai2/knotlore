@@ -179,13 +179,13 @@ class _Group:
         return columns
 
     def title(self) -> str:
+        ids = " or ".join(f"`{n}`" for n in self.id_names)
+        texts = " or ".join(f"`{n}`" for n in self.text_names)
         if self.kind == "card":
-            ids = " or ".join(f"`{n}`" for n in self.id_names)
-            texts = " or ".join(f"`{n}`" for n in self.text_names)
-            return f"Cards with the ID after {ids}, the text after {texts}"
-        ids = " or ".join(f"`{n}`" for n in self.id_names) or f"column {self.id_column}"
-        texts = " or ".join(f"`{n}`" for n in self.text_names) or f"column {self.text_column}"
-        return f"IDs in {ids}, text in {texts}"
+            return f"Cards with the ID after {ids} and the text after {texts}"
+        id_place = f"under {ids}" if ids else f"in column {self.id_column}"
+        text_place = f"under {texts}" if texts else f"in column {self.text_column}"
+        return f"Tables with the ID {id_place} and the text {text_place}"
 
     def slug(self) -> str:
         return _slug(" ".join([*self.id_names, *self.text_names])) or "table"
@@ -422,7 +422,7 @@ def _groups(tables: Sequence[Reading]) -> list[_Group]:
 def _numbered(group: _Group, number: int) -> dict[str, Any]:
     return {
         "id": f"ly-suggested-{number:02d}-{group.slug()}",
-        "name": group.title().replace("`", ""),
+        "name": group.title().replace("`", '"'),
         "kind": group.kind,
         **group.layout(),
     }
@@ -716,11 +716,9 @@ def _layout_suggestion(
     layout: dict[str, Any], evidence: str, result: _Result, applied: bool, doubt: str = "", likely: bool = True
 ) -> Suggestion:
     samples, prefixes = _samples(result.found)
-    # A card's or a line's name already says what it is.
-    label = f"Table layout: {layout['name']}" if layout["kind"] == "table" else layout["name"]
     return Suggestion(
         id=f"layout:{layout['id']}",
-        label=label,
+        label=layout["name"],
         evidence=evidence,
         applied=applied,
         path=("layouts",),
