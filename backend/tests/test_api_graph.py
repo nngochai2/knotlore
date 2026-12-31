@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.db.graph_store import GraphNode, GraphRelationship, GraphUnavailableError, Overview, Subgraph
+from app.db.graph_store import DocumentNodes, GraphNode, GraphRelationship, GraphUnavailableError, Overview, Subgraph
 from app.jobs.store import HashStore, connect
 from app.main import create_app
 
@@ -28,6 +28,10 @@ class FakeGraphStore:
         # What the corrections table held when each graph write happened.
         self.logged_at_write: list[list[tuple[str, str, str | None]]] = []
         self.overview_limits: list[int] = []
+        self.documents: dict[str, DocumentNodes] = {}
+
+    def count_by_document(self, doc_ids: list[str]) -> dict[str, DocumentNodes]:
+        return {d: self.documents[d] for d in doc_ids if d in self.documents}
 
     def _record_write(self) -> None:
         self.logged_at_write.append(corrections(self.db_path))
@@ -321,3 +325,25 @@ def test_a_written_relationship_carries_the_label_too(
 
     assert created["relationship"]["source_label"] == "Project/A.md"
     assert retyped["source_label"] == "Project/A.md"
+
+
+def test_what_each_document_has_in_the_graph(client: TestClient, graph: FakeGraphStore) -> None:
+    graph.documents = {"a": DocumentNodes(requirements=3, nodes=3, type=None)}
+
+    resp = client.get("/api/graph/documents", params={"doc_id": ["a", "gone"]})
+
+    assert resp.json() == {
+        "documents": [
+            {"doc_id": "a", "requirements": 3, "nodes": 3, "type": None},
+            {"doc_id": "gone", "requirements": 0, "nodes": 0, "type": None},
+        ]
+    }
+
+
+def test_document_reads_say_when_neo4j_is_down(client: TestClient, graph: FakeGraphStore) -> None:
+    def down(*args: object) -> None:
+        raise GraphUnavailableError("Neo4j is unavailable: refused")
+
+    graph.count_by_document = down  # type: ignore[method-assign,assignment]
+
+    assert client.get("/api/graph/documents", params={"doc_id": "a"}).status_code == 503
