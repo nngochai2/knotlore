@@ -12,15 +12,44 @@ const PREFIXES = /^\^?\((?:\?P<prefix>|\?:)((?:(?:\\.|[^()|\\])+\|)*(?:\\.|[^()|
 const SUFFIXES = /\(\?:\[[^\]]*\]\\d\+\)\*(?:\[a-z\]\?)?/;
 
 export function readPattern(pattern: string): string | null {
+  const read = readBranches(pattern) ?? [pattern];
+  const examples = read.flatMap((branch) => readExamples(branch));
+  if (examples.some((e) => e === null)) return null;
+  const distinct = [...new Set(examples as string[])];
+  if (distinct.length === 1) return distinct[0]!;
+  return `${distinct.slice(0, -1).join(", ")} or ${distinct.at(-1)}`;
+}
+
+/** The two halves of a pattern for IDs written one way and IDs kept as written,
+ * `^(?:FR-(\d+)|(?:FR)-\d+(?:\.\d+)*)$`; null for any other. */
+export function readBranches(pattern: string): string[] | null {
+  if (!pattern.startsWith("^(?:") || !pattern.endsWith(")$")) return null;
+  const inner = pattern.slice(4, -2);
+  let depth = 0;
+  for (let at = 0; at < inner.length; at++) {
+    const char = inner[at];
+    if (char === "\\") at++;
+    else if (char === "[") {
+      while (at < inner.length && inner[at] !== "]") at += inner[at] === "\\" ? 2 : 1;
+    } else if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (char === "|" && depth === 0) {
+      const kept = inner.slice(at + 1);
+      return SUFFIXES.test(kept) ? [`^${inner.slice(0, at)}$`, `^${kept}$`] : null;
+    }
+  }
+  return null;
+}
+
+/** One example for each prefix: "BR-123", "FR-123", "NFR-123". */
+function readExamples(pattern: string): (string | null)[] {
   const several = PREFIXES.exec(pattern);
-  if (!several) return readOne(pattern);
-  // One example for each prefix: "BR-123, FR-123 or NFR-123".
-  const [, names, after] = several;
-  const rest = after!.replace("(?P<number>", "(").replace(SUFFIXES, "");
-  const read = names!.split("|").map((name) => readOne(name + rest));
-  if (read.some((r) => r === null)) return null;
-  if (read.length === 1) return read[0]!;
-  return `${read.slice(0, -1).join(", ")} or ${read.at(-1)}`;
+  if (several) {
+    const [, names, after] = several;
+    const rest = after!.replace("(?P<number>", "(").replace(SUFFIXES, "");
+    return names!.split("|").map((name) => readOne(name + rest));
+  }
+  return [readOne(pattern)];
 }
 
 function readOne(pattern: string): string | null {

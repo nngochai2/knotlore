@@ -4,7 +4,7 @@
  * config, stays as it was written. */
 import type { IdPattern } from "@/api/configs";
 import type { ConfigData, JsonSchema } from "@/lib/config-settings";
-import { readPattern } from "@/lib/pattern-reading";
+import { readBranches, readPattern } from "@/lib/pattern-reading";
 
 export type Kind = "table" | "card" | "heading" | "paragraph";
 
@@ -100,9 +100,11 @@ export function moveLayout(data: ConfigData, id: string, by: -1 | 1): ConfigData
  * number; null where the pattern can't be put in words that simply. */
 function prefixesOf(pattern: string): { prefix: string; separator: string }[] | null {
   const read = readPattern(pattern)?.split(/, | or /) ?? [];
-  const found = read.map((one) => /^([A-Za-z]{1,10})([- _.]?)123$/.exec(one));
+  // A prefix may have parts of its own, as `FR-APP` does.
+  const found = read.map((one) => /^([A-Za-z][A-Za-z0-9]*?(?:[- _.][A-Za-z][A-Za-z0-9]*?)*)([- _.]?)123$/.exec(one));
   if (!found.length || found.some((m) => m === null)) return null;
-  return found.map((m) => ({ prefix: m![1]!, separator: m![2]! }));
+  const all = found.map((m) => ({ prefix: m![1]!, separator: m![2]! }));
+  return all.filter((p, at) => all.findIndex((q) => q.prefix === p.prefix) === at);
 }
 
 const patternOf = (data: ConfigData, layout: Layout) => layout.id_pattern ?? String(data.id_pattern ?? "");
@@ -145,11 +147,17 @@ function isGeneratedName(data: ConfigData, layout: Layout): boolean {
  * them, so that checking them changes nothing. "" where it can't be worded. */
 export function exampleIds(pattern: string, format: string): string {
   const width = Number(/\{(?:number)?:0(\d+)d\}/.exec(format)?.[1] ?? 1);
+  const examples = (part: string, tail: string, digits: number) =>
+    (prefixesOf(part) ?? []).map((p) => `${p.prefix}${p.separator}${"1".padStart(digits, "0")}${tail}`);
+  // A pattern for both shapes needs one of each, or checking them would draft
+  // a pattern for one alone (#208).
+  const branches = readBranches(pattern);
+  if (branches) {
+    const [simple, kept] = [examples(branches[0]!, "", width), examples(branches[1]!, ".1", 1)];
+    return simple.length && kept.length ? [...simple, ...kept].join(", ") : "";
+  }
   // IDs kept as written may go on, as `REQ-2.1` does.
-  const goesOn = pattern.includes("(?:[._") ? ".1" : "";
-  return (prefixesOf(pattern) ?? [])
-    .map((p) => `${p.prefix}${p.separator}${"1".padStart(width, "0")}${goesOn}`)
-    .join(", ");
+  return examples(pattern, pattern.includes("(?:[._") ? ".1" : "", width).join(", ");
 }
 
 /** Whether a table layout finds no column by a header, and so reads every

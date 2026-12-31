@@ -21,6 +21,8 @@ describe("a plain reading of a rule's pattern", () => {
     // ID prefixes, as "Suggest" writes them (#184).
     [String.raw`^(?:FR)[-.\s]*\d+(?:[._‐‑-]\d+)*[a-z]?$`, "FR-123"],
     [String.raw`^(?P<prefix>BR|FR|NFR)[-\s]*(?P<number>\d+)$`, "BR-123, FR-123 or NFR-123"],
+    [String.raw`^(?:(?P<prefix>FR|BR)[-\s]*(?P<number>\d{1,6})|(?:FR\-APP|FR|BR)[-\s]*\d+(?:[._‐‑-]\d+)*[a-z]?)$`, "FR-123, BR-123 or FR-APP-123"],
+    [String.raw`^(?:FR[-\s]*(\d{1,6})|(?:FR)[-\.\s]*\d+(?:[._‐‑-]\d+)*[a-z]?)$`, "FR-123"],
     [String.raw`^(?:SRS\-AGT|FR)[-_\s]*\d+(?:[._‐‑-]\d+)*[a-z]?$`, "SRS-AGT-123 or FR-123"],
   ])("reads %s as %s", (pattern, reading) => {
     expect(readPattern(pattern)).toBe(reading);
