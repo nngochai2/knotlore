@@ -10,14 +10,14 @@ import { Input } from "@/components/ui/input";
 import type { ConfigData, JsonSchema } from "@/lib/config-settings";
 import {
   addLayout,
+  addWarning,
   columnBy,
   deleteLayout,
-  FIRST_LAYOUT,
+  deleteWarning,
   layoutKinds,
   layoutList,
   layoutProblem,
   moveLayout,
-  NO_LAYOUTS,
   updateLayout,
   writesDifferently,
   type Kind,
@@ -62,15 +62,16 @@ export function LayoutsSection({
   const remove = async (layout: Layout) => {
     const confirmed = await confirm({
       title: `Delete ${layout.name}?`,
-      description: `${layouts.length === 1 ? `${NO_LAYOUTS} ` : ""}A layout added again gets a new id. Nothing is written until you save.`,
+      description: deleteWarning(data),
       confirmLabel: "Delete layout",
     });
     if (confirmed) onChange(deleteLayout(data, layout.id));
   };
 
   const add = async (kind: Kind) => {
-    if (layouts.length === 0) {
-      const confirmed = await confirm({ title: "Add the first layout?", description: FIRST_LAYOUT, confirmLabel: "Add layout" });
+    const warning = addWarning(data);
+    if (warning) {
+      const confirmed = await confirm({ title: "Add the first layout?", description: warning, confirmLabel: "Add layout" });
       if (!confirmed) return;
     }
     const next = addLayout(data, kind);

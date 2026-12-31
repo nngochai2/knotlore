@@ -64,6 +64,18 @@ const NEW: Record<Kind, Omit<Layout, "id" | "kind">> = {
   paragraph: { name: "Paragraphs" },
 };
 
+/** What to agree to before adding a layout: the first one turns first-column
+ * reading off. */
+export function addWarning(data: ConfigData): string | null {
+  return layoutList(data).length === 0 ? FIRST_LAYOUT : null;
+}
+
+/** What deleting one of the layouts means. */
+export function deleteWarning(data: ConfigData): string {
+  const last = layoutList(data).length === 1 ? `${NO_LAYOUTS} ` : "";
+  return `${last}A layout added again gets a new id. Nothing is written until you save.`;
+}
+
 /** A new layout at the end, so that it takes nothing from the others. */
 export function addLayout(data: ConfigData, kind: Kind, random: () => number = Math.random): ConfigData {
   return withList(data, [...layoutList(data), { id: newId(data, random), kind, ...NEW[kind] }]);

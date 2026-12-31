@@ -4,8 +4,10 @@ import type { IdPattern } from "@/api/configs";
 import type { ConfigData } from "@/lib/config-settings";
 import {
   addLayout,
+  addWarning,
   columnBy,
   deleteLayout,
+  deleteWarning,
   layoutList,
   layoutProblem,
   moveLayout,
@@ -63,6 +65,13 @@ describe("the list", () => {
     const one = { name: "x", layouts: [everything[0]] };
     expect(deleteLayout(one, "t")).toEqual({ name: "x" });
   });
+});
+
+it("warns before the first layout turns first-column reading off, and after the last brings it back", () => {
+  expect(addWarning({ name: "x" })).toContain("the first column of every table no longer is");
+  expect(addWarning(data)).toBeNull();
+  expect(deleteWarning({ layouts: [everything[0]] })).toContain("the first column of every table is read instead");
+  expect(deleteWarning(data)).not.toContain("first column");
 });
 
 it("says what a layout lacks", () => {
