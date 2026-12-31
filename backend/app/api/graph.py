@@ -5,6 +5,7 @@ corrections it writes.
     GET    /graph/overview            ?limit= -> {nodes, relationships, truncated, total_nodes}
     GET    /graph/search              ?q=&limit= -> {nodes}
     GET    /graph/documents           ?doc_id=&doc_id= -> {documents}
+    GET    /graph/document            ?doc_id= -> {nodes, relationships, truncated}
     POST   /graph/relationships       {from_id, to_id, type} -> {relationship, created}
     PUT    /graph/relationships/{id}  {type} -> relationship
     DELETE /graph/relationships/{id}
@@ -205,6 +206,19 @@ def create_graph_router(
         nothing = DocumentNodes(requirements=0, nodes=0, type=None)
         return DocumentNodesListOut(
             documents=[DocumentNodesOut(doc_id=d, **asdict(found.get(d, nothing))) for d in doc_id]
+        )
+
+    @router.get("/document", response_model=SubgraphOut)
+    def document(doc_id: str) -> SubgraphOut:
+        """One document's nodes and the edges among them (#211)."""
+        with _graph_errors():
+            found = store.document(doc_id, node_cap)
+        if found is None:
+            raise HTTPException(404, "This document has nothing in the graph")
+        return SubgraphOut(
+            nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
+            relationships=relationships_out(found.relationships),
+            truncated=found.truncated,
         )
 
     @router.post("/relationships", response_model=RelationshipWriteOut)

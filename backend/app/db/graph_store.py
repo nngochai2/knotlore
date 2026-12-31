@@ -97,6 +97,11 @@ class GraphStore(Protocol):
         """Those of `doc_ids` that have nodes of their own."""
         ...
 
+    def document(self, doc_id: str, limit: int) -> Subgraph | None:
+        """At most `limit` of the document's nodes and every edge among them;
+        `None` when it has none."""
+        ...
+
     def relationship(self, relationship_id: str) -> GraphRelationship | None: ...
 
     def find(self, from_id: str, to_id: str, rel_type: str) -> GraphRelationship | None: ...
@@ -265,6 +270,23 @@ class Neo4jGraphStore:
                     requirements=record["requirements"], nodes=record["nodes"], type=types[0] if types else None
                 )
         return found
+
+    def document(self, doc_id: str, limit: int) -> Subgraph | None:
+        with _session() as session:
+            # One more than fits, so a full result is told from a cut one.
+            ids = [
+                record["id"]
+                for record in session.run(
+                    f"MATCH (n{_node_pattern(session)}) WHERE n.source_doc = $doc AND n.id IS NOT NULL "
+                    "RETURN n.id AS id ORDER BY n.req_id, n.name, n.id LIMIT $limit",
+                    doc=doc_id,
+                    limit=limit + 1,
+                )
+            ]
+            if not ids:
+                return None
+            nodes, relationships = _among(session, ids[:limit])
+        return Subgraph(nodes=nodes, relationships=relationships, truncated=len(ids) > limit)
 
     def search(self, query: str, limit: int) -> list[GraphNode]:
         """Nodes whose name or requirement ID contains `query`, or whose work

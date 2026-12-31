@@ -1,5 +1,5 @@
-"""What a source's documents have in a real Neo4j (#211): the counts and the
-note types, through the API."""
+"""What a source's documents have in a real Neo4j (#211): the counts, the note
+types and a document's view, through the API."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def ingest(client: TestClient, source_type: str, folder: Path, config: str) -> l
     return client.get(f"/api/instances/{instance_id}/documents").json()["documents"]
 
 
-def test_a_word_document_counts_its_requirements(client: TestClient, tmp_path: Path) -> None:
+def test_a_word_document_counts_its_requirements_and_has_a_view(client: TestClient, tmp_path: Path) -> None:
     folder = tmp_path / "specs"
     (folder / "thanh toán").mkdir(parents=True)
     spec = next((FIXTURES_DIR / "sample_specs").rglob("*.docx"))
@@ -54,9 +54,14 @@ def test_a_word_document_counts_its_requirements(client: TestClient, tmp_path: P
     ids = {d["label"]: d["doc_id"] for d in documents}
     counts = client.get("/api/graph/documents", params={"doc_id": list(ids.values())}).json()["documents"]
 
+    view = client.get("/api/graph/document", params={"doc_id": ids[SPEC_NAME]}).json()
+
     # The same IDs in two documents are two nodes each, not shared ones.
     assert counts[0]["requirements"] == counts[1]["requirements"] > 0
     assert [c["type"] for c in counts] == [None, None]
+    assert len(view["nodes"]) == counts[0]["nodes"]
+    assert {n["source_doc"] for n in view["nodes"]} == {ids[SPEC_NAME]}
+    assert view["truncated"] is False
 
 
 def test_a_note_has_its_type_and_is_its_own_node(client: TestClient, tmp_path: Path) -> None:

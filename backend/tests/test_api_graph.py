@@ -36,6 +36,15 @@ class FakeGraphStore:
     def _record_write(self) -> None:
         self.logged_at_write.append(corrections(self.db_path))
 
+    def document(self, doc_id: str, limit: int) -> Subgraph | None:
+        if doc_id not in self.documents:
+            return None
+        node = GraphNode(
+            id="n", type="REQUIREMENT", name="n", origin="extracted", rule_id=None,
+            source_doc=doc_id, properties={},
+        )
+        return Subgraph(nodes=(node,), relationships=(), truncated=False)
+
     def node_exists(self, node_id: str) -> bool:
         return node_id in ("a", "b")
 
@@ -338,6 +347,18 @@ def test_what_each_document_has_in_the_graph(client: TestClient, graph: FakeGrap
             {"doc_id": "gone", "requirements": 0, "nodes": 0, "type": None},
         ]
     }
+
+
+def test_a_documents_view(client: TestClient, graph: FakeGraphStore) -> None:
+    # A query parameter, so any character in an id arrives whole.
+    doc_id = "a/b?c#đặc tả"
+    graph.documents = {doc_id: DocumentNodes(requirements=1, nodes=1, type=None)}
+
+    resp = client.get("/api/graph/document", params={"doc_id": doc_id})
+
+    assert resp.status_code == 200
+    assert resp.json()["nodes"][0]["source_doc"] == doc_id
+    assert client.get("/api/graph/document", params={"doc_id": "gone"}).status_code == 404
 
 
 def test_document_reads_say_when_neo4j_is_down(client: TestClient, graph: FakeGraphStore) -> None:
