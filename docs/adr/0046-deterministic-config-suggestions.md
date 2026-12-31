@@ -51,4 +51,14 @@ Replaces the **Word** bullet of the decision, including "one prefix per config" 
 
 **Reviewed by results (#184).** A Word draft opens on a review, not on its rules: each layout's requirements and documents counted by a preview of the whole folder, a few of them as read, what looks missed, and the tables nothing read. Unticked layouts carry sample rows and say why they are unticked; those whose prefixes usually name something else (`UC`, `US`, `AC`, `MSG` and the like) or whose IDs are too few or repeated are listed last.
 
+**Corrected by example (#184).** On the review the user picks the cell that holds the ID or the text, in the table a requirement or a missed ID came from, or in a table nothing read. Both only change the draft, after showing what a run would write differently over the whole folder, by document and ID: requirements lost, changed and gained.
+
+- A correction changes the layout that reads the table, never one row. A header over the picked column goes first in that field's names and the others stay, so tables that used them still read. There is no "only this table": tables with the same headers change together, and the counts say so.
+- A column without a header, or with a header another column has too, is found by its number, which replaces that field's names. If the layout reads other tables through those names, the case gets a layout of its own, tried just before, and the pick is refused if any other table would then be read differently.
+- A card finds a value by the label left of it.
+- If the layout's pattern doesn't match every ID it reads and every ID of the picked column, it gets one that does.
+- A new layout is a `table` layout, tried last, with the picked table's ID prefixes only. Tables with the same headers often hold change requests or risks, so their prefixes are listed to add, not added.
+
+Headings and paragraphs have no cells and aren't corrected this way.
+
 **Unfamiliar prefixes apart (#184).** Among the unticked heading and paragraph layouts, prefixes that are neither familiar nor worded as requirements are never grouped with the others, so that turning on a familiar prefix read only once doesn't bring use cases along. This changes what is offered, never what is ticked. Tables that mix prefixes stay one layout.
