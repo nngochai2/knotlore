@@ -135,10 +135,13 @@ class Pipeline:
         if store is not None and instance_id is not None:
             discovered_ids = {doc.doc_id for doc in docs}
             previously_seen = store.doc_ids_for_instance(instance_id)
-            if not docs and previously_seen and not allow_empty_source:
+            # A document that only ever failed counts too: an unmounted
+            # folder mustn't empty the Instance's list either (#211).
+            known = previously_seen | store.doc_ids_listed(instance_id)
+            if not docs and known and not allow_empty_source:
                 raise EmptySourceError(
                     f"Found no documents in '{source_path}', but this source has "
-                    f"{len(previously_seen)} recorded. Nothing was removed. If the source is "
+                    f"{len(known)} recorded. Nothing was removed. If the source is "
                     "really empty now, run it again and confirm that they should be removed."
                 )
             awaiting = store.doc_ids_awaiting_links(instance_id)
@@ -155,6 +158,9 @@ class Pipeline:
                 if should_cancel is not None and should_cancel():
                     return result
                 self._remove_doc(doc_id, sinks, store, instance_id, result)
+            # Discovery succeeded and every removal is done. One that never
+            # read has nothing to remove, only its state.
+            store.keep_states(instance_id, discovered_ids)
 
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
@@ -171,6 +177,7 @@ class Pipeline:
                 ):
                     unchanged.append((doc, len(result.doc_statuses)))
                     result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
+                    store.record_unchanged(instance_id, doc.doc_id, label)
                     progress(doc.doc_id, (i + 1) / total)
                     continue
 
@@ -205,6 +212,8 @@ class Pipeline:
                     # rewrite restored what they rest on (§6.3).
                     result.orphans[:] = [o for o in result.orphans if o.edge_id not in resolved]
 
+                warnings = (extraction.document_warning, extraction.warning)
+                warning = " ".join(filter(None, warnings)) or None
                 if store is not None and instance_id is not None:
                     version_to_record = (
                         extraction_version if extraction.warning is None else None
@@ -222,20 +231,18 @@ class Pipeline:
                         model=version_to_record.model if version_to_record is not None else None,
                         label=label,
                         config_fingerprint=fingerprint,
+                        warning=warning,
                         # New to this Instance, or still waiting from an
                         # earlier run.
                         awaiting_links=relinks
                         and (doc.doc_id not in previously_seen or doc.doc_id in awaiting),
                     )
 
-                warnings = (extraction.document_warning, extraction.warning)
-                result.doc_statuses.append(
-                    DocStatus(
-                        doc.doc_id, "updated", warning=" ".join(filter(None, warnings)) or None, label=label
-                    )
-                )
+                result.doc_statuses.append(DocStatus(doc.doc_id, "updated", warning=warning, label=label))
             except Exception as exc:
                 result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))
+                if store is not None and instance_id is not None:
+                    store.record_failure(instance_id, doc.doc_id, label, str(exc))
             progress(doc.doc_id, (i + 1) / total)
 
         if relinks and store is not None and instance_id is not None and not cancelled:
@@ -284,10 +291,9 @@ class Pipeline:
                         sink.write(doc.doc_id, links)
             except Exception as exc:
                 complete = False
-                result.doc_statuses[position] = replace(
-                    result.doc_statuses[position],
-                    warning=f"Links to newly added documents are missing, the next run retries: {exc}",
-                )
+                missing = f"Links to newly added documents are missing, the next run retries: {exc}"
+                result.doc_statuses[position] = replace(result.doc_statuses[position], warning=missing)
+                store.record_unchanged(instance_id, doc.doc_id, doc.label or None, missing)
         if complete:
             store.mark_linked(instance_id, targets)
 
