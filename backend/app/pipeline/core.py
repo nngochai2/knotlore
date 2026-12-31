@@ -135,13 +135,10 @@ class Pipeline:
         if store is not None and instance_id is not None:
             discovered_ids = {doc.doc_id for doc in docs}
             previously_seen = store.doc_ids_for_instance(instance_id)
-            # A document that only ever failed counts too: an unmounted
-            # folder mustn't empty the Instance's list either (#211).
-            known = previously_seen | store.doc_ids_listed(instance_id)
-            if not docs and known and not allow_empty_source:
+            if not docs and previously_seen and not allow_empty_source:
                 raise EmptySourceError(
                     f"Found no documents in '{source_path}', but this source has "
-                    f"{len(known)} recorded. Nothing was removed. If the source is "
+                    f"{len(previously_seen)} recorded. Nothing was removed. If the source is "
                     "really empty now, run it again and confirm that they should be removed."
                 )
             awaiting = store.doc_ids_awaiting_links(instance_id)
@@ -159,8 +156,11 @@ class Pipeline:
                     return result
                 self._remove_doc(doc_id, sinks, store, instance_id, result)
             # Discovery succeeded and every removal is done. One that never
-            # read has nothing to remove, only its state.
-            store.keep_states(instance_id, discovered_ids)
+            # read has nothing to remove, only its state. Not on finding none
+            # at all: where nothing is recorded that run still succeeds, and an
+            # unmounted folder mustn't empty the list (#211).
+            if docs or allow_empty_source:
+                store.keep_states(instance_id, discovered_ids)
 
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():

@@ -461,14 +461,6 @@ class HashStore:
         with _LOCK, self._conn:
             _record_unchanged(self._conn, instance_id, doc_id, label, link_warning)
 
-    def doc_ids_listed(self, instance_id: str) -> set[str]:
-        """The documents with a state, among them any that never read."""
-        with _LOCK:
-            rows = self._conn.execute(
-                "SELECT doc_id FROM doc_states WHERE instance_id = ?", (instance_id,)
-            ).fetchall()
-        return {row[0] for row in rows}
-
     def keep_states(self, instance_id: str, doc_ids: Collection[str]) -> None:
         """Drops the state of every document a run didn't find."""
         with _LOCK, self._conn:

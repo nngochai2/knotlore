@@ -145,10 +145,9 @@ def test_a_document_that_only_ever_failed_is_dropped_once_it_is_gone(store):
     assert list(states(store)) == ["a"]
 
 
-@pytest.mark.parametrize("broken", [{}, {"a": "damaged", "b": "damaged"}])
-def test_an_empty_or_missing_folder_does_not_empty_the_list(store, broken):
+def test_an_empty_or_missing_folder_does_not_empty_the_list(store):
     folder = Folder("a", "b")
-    folder.broken.update(broken)
+    folder.broken["b"] = "damaged"
     run(store, folder)
     before = states(store)
 
@@ -160,6 +159,18 @@ def test_an_empty_or_missing_folder_does_not_empty_the_list(store, broken):
         run(store, folder)
 
     assert states(store) == before
+
+
+def test_an_emptied_folder_of_unreadable_documents_keeps_them_listed(store):
+    """Nothing is recorded, so the run succeeds (ADR-0008)."""
+    folder = Folder("a")
+    folder.broken["a"] = "damaged"
+    run(store, folder)
+
+    folder.files.clear()
+    run(store, folder)
+
+    assert list(states(store)) == ["a"]
 
 
 def test_a_folder_confirmed_empty_empties_the_list(store):
