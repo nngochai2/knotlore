@@ -66,7 +66,7 @@ def test_a_correction_returns_the_rules_and_what_changes_and_writes_nothing(clie
     assert body["data"]["layouts"][0]["text_headers"] == ["Title", "Requirement"]
     assert body["changes"]["changed_count"] == 1
     assert body["changes"]["changed"][0]["after"]["text"] == "Widgets are listed."
-    assert (body["read_by"], body["reads"][0]["id"]) == ("ly-a", "FR01")
+    assert body["reads"][0]["id"] == "FR01"
     assert sorted(p.name for p in folder.iterdir()) == before
 
 
@@ -82,14 +82,6 @@ def test_an_unread_row_starts_from_guessed_cells(client: TestClient, folder: Pat
 
     assert body["layout_id"] is None
     assert (body["id_guess"], body["text_guess"]) == ({"row": 1, "column": 0}, {"row": 1, "column": 1})
-
-
-def test_a_changed_layout_can_be_tried_first(client: TestClient, folder: Path) -> None:
-    picks = {"id_cell": {"row": 1, "column": 0}, "text_cell": {"row": 1, "column": 1}}
-
-    body = _post(client, "correct", folder, table=2, first=True, **picks).json()
-
-    assert body["data"]["layouts"][0]["id"] == body["layout_id"]
 
 
 def test_a_pick_that_cant_be_made_says_why(client: TestClient, folder: Path) -> None:

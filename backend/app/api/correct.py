@@ -125,8 +125,7 @@ class CorrectionOut(ResponseModel):
     layout_id: str
     # True for a new layout made beside the one that reads the table.
     separate: bool
-    # The layout that reads the picked table now, and the first it reads there.
-    read_by: str | None
+    # The first few requirements the changed rules read in the picked table.
     reads: list[ReadOut]
     changes: ChangesOut
     other_prefixes: list[OtherPrefixOut] = []
@@ -157,8 +156,6 @@ class CorrectRequest(BaseModel):
     text_cell: CellPick | None = None
     # For a new layout: other prefixes to read as well.
     prefixes: list[str] = []
-    # Try the changed layout before the others.
-    first: bool = False
 
 
 def _refused(message: str) -> HTTPException:
@@ -297,16 +294,12 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
                 result = correct(payload.data, documents, rows, id_pick, text_pick)
         except Refused as exc:
             raise _refused(str(exc)) from exc
-        if payload.first:
-            layouts = result.data["layouts"]
-            result.data["layouts"] = sorted(layouts, key=lambda x: x["id"] != result.layout_id)
         validated(result.data)
         read = engine_of(result.data).requirements_in(rows) or ()
         return CorrectionOut(
             data=result.data,
             layout_id=result.layout_id,
             separate=result.separate,
-            read_by=read[0].rule_id if read else None,
             reads=[ReadOut(document=picked.name, id=r.req_id, text=clip(r.body)) for r in read[:_EXAMPLES]],
             changes=_changes_out(changes(payload.data, result.data, documents)),
             other_prefixes=[

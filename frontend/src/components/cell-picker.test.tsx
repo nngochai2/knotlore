@@ -28,6 +28,7 @@ describe("Outcome", () => {
   it("says a loss first", () => {
     const result = {
       separate: false,
+      reads: [],
       changes: {
         gained_count: 0,
         lost_count: 1,

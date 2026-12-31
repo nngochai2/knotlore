@@ -322,11 +322,6 @@
             "title": "Document",
             "type": "string"
           },
-          "first": {
-            "default": false,
-            "title": "First",
-            "type": "boolean"
-          },
           "id_cell": {
             "anyOf": [
               {
@@ -395,17 +390,6 @@
             "title": "Other Prefixes",
             "type": "array"
           },
-          "read_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Read By"
-          },
           "reads": {
             "items": {
               "$ref": "#/components/schemas/ReadOut"
@@ -422,7 +406,6 @@
           "data",
           "layout_id",
           "separate",
-          "read_by",
           "reads",
           "changes",
           "other_prefixes"

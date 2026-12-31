@@ -47,7 +47,6 @@ export function CellPicker({
   const [picked, setPicked] = useState<Marks | null>(null);
   const [marking, setMarking] = useState<keyof Marks>("id");
   const [prefixes, setPrefixes] = useState<string[]>([]);
-  const [first, setFirst] = useState(false);
   const table = useQuery({
     queryKey: ["configs", "correct", "table", sourcePath, data, target],
     queryFn: () =>
@@ -64,7 +63,7 @@ export function CellPicker({
   const picks = table.data ? picksToSend(table.data, marks) : null;
   // Keyed by everything that was picked, so an answer is only ever shown for it.
   const change = useQuery({
-    queryKey: ["configs", "correct", sourcePath, data, target, picks, prefixes, first],
+    queryKey: ["configs", "correct", sourcePath, data, target, picks, prefixes],
     queryFn: () =>
       correctByExample({
         source_path: sourcePath,
@@ -73,7 +72,6 @@ export function CellPicker({
         table: table.data!.table,
         ...picks,
         prefixes,
-        first,
       }),
     enabled: picks !== null,
     retry: false,
@@ -121,7 +119,6 @@ export function CellPicker({
               marks={marks}
               onPick={(cell) => {
                 setPicked({ ...marks, [marking]: cell });
-                setFirst(false);
                 if (marking === "id") setMarking("text");
               }}
             />
@@ -141,13 +138,8 @@ export function CellPicker({
             </p>
           )}
           {result && <Outcome result={result} />}
-          {result && result.read_by !== result.layout_id && !first && (
-            <p className="m-0 text-[var(--warn)]">
-              Another layout reads this table first.{" "}
-              <button type="button" className="cursor-pointer underline" onClick={() => setFirst(true)}>
-                Try the changed one first
-              </button>
-            </p>
+          {result && result.reads.length === 0 && (
+            <p className="m-0 text-[var(--warn)]">Nothing would be read from this table.</p>
           )}
           {result && (result.other_prefixes?.length ?? 0) > 0 && (
             <fieldset className="m-0 border-0 p-0">

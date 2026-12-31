@@ -623,11 +623,6 @@ export interface components {
             };
             /** Document */
             document: string;
-            /**
-             * First
-             * @default false
-             */
-            first: boolean;
             id_cell?: components["schemas"]["CellPick"] | null;
             /**
              * Prefixes
@@ -654,8 +649,6 @@ export interface components {
              * @default []
              */
             other_prefixes: components["schemas"]["OtherPrefixOut"][];
-            /** Read By */
-            read_by: string | null;
             /** Reads */
             reads: components["schemas"]["ReadOut"][];
             /** Separate */
