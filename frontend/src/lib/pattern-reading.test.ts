@@ -18,7 +18,8 @@ describe("a plain reading of a rule's pattern", () => {
     [String.raw`"([^"]{3,60})"`, '"…"'],
     [String.raw`\bData\ Model\b`, "Data Model"],
     [String.raw`(?:US|BR)-\d{4}`, "US-1234 or BR-1234"],
-    // Several ID prefixes, as "Suggest" writes them (#184).
+    // ID prefixes, as "Suggest" writes them (#184).
+    [String.raw`^(?:FR)[-.\s]*\d+(?:[._‐‑-]\d+)*[a-z]?$`, "FR-123"],
     [String.raw`^(?P<prefix>BR|FR|NFR)[-\s]*(?P<number>\d+)$`, "BR-123, FR-123 or NFR-123"],
     [String.raw`^(?:SRS\-AGT|FR)[-_\s]*\d+(?:[._‐‑-]\d+)*[a-z]?$`, "SRS-AGT-123 or FR-123"],
   ])("reads %s as %s", (pattern, reading) => {

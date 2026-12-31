@@ -305,7 +305,14 @@ export function RulesEditor({
   const uploadExtension = sampleFileExtension(saved.source_type);
 
   return (
-    <div className={cn("flex h-[var(--workspace-height)] flex-col p-4 max-md:h-auto", className)}>
+    <div
+      className={cn(
+        "flex h-[var(--workspace-height)] flex-col p-4 max-md:h-auto",
+        className,
+        // A short review still fills a phone's screen, so its buttons are at the bottom.
+        reviewing && "max-md:flex-[1_0_auto]",
+      )}
+    >
       {/* Toolbar */}
       <div
         className={cn(

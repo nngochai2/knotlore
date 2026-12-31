@@ -8,7 +8,7 @@ import { DraftReview } from "@/components/draft-review";
 const layout = { id: "ly-a", name: "Tables", kind: "table", id_pattern: String.raw`^(?P<prefix>BR|FR)-(?P<number>\d+)$` };
 const suggestion = {
   id: "layout:ly-a",
-  label: "Table layout: IDs in ID, text in Requirement",
+  label: 'Tables with the ID under "ID" and the text under "Requirement"',
   evidence: "",
   applied: true,
   path: ["layouts"],
