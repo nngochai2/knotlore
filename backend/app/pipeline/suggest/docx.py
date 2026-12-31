@@ -24,7 +24,7 @@ from app.pipeline.excerpts import clip, in_turn, word_count
 from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, column_named, header_row
 from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
 from app.pipeline.suggest.cards import read_card
-from app.pipeline.suggest.lines import Entry, Prefix, judge, read_lines
+from app.pipeline.suggest.lines import UNFAMILIAR, Entry, Prefix, judge, read_lines
 from app.pipeline.suggest.obsidian import DRAFT_NAME
 from app.pipeline.suggest.tables import (
     COMMON_PREFIXES,
@@ -472,11 +472,14 @@ class _Lines:
 
 
 def _line_groups(prefixes: Sequence[Prefix]) -> list[_Lines]:
-    """One layout per kind, way of reading on and shape of ID: headings first."""
-    grouped: dict[tuple[str, bool, bool, bool], list[Prefix]] = defaultdict(list)
+    """One layout per kind, way of reading on and shape of ID: headings first.
+    Unfamiliar prefixes get layouts of their own, so that turning on the others
+    doesn't bring them along (#184)."""
+    grouped: dict[tuple[str, bool, bool, bool, bool], list[Prefix]] = defaultdict(list)
     for prefix in prefixes:
         ids = [e.req_id for e in prefix.entries]
-        grouped[(prefix.kind, prefix.reads_on, not _all_simple(ids), not prefix.name)].append(prefix)
+        unfamiliar = UNFAMILIAR in prefix.doubt
+        grouped[(prefix.kind, prefix.reads_on, not _all_simple(ids), not prefix.name, unfamiliar)].append(prefix)
     return [_Lines(key[0], key[1], tuple(grouped[key])) for key in sorted(grouped)]
 
 

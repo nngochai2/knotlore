@@ -87,3 +87,15 @@ def test_a_ticked_layout_has_samples_too(tmp_path: Path) -> None:
 
     assert (layout["applied"], layout["sample_count"], layout["doubt"]) == (True, 2, "")
     assert [s["id"] for s in layout["samples"]] == ["FR01", "FR02"]
+
+
+def test_unfamiliar_prefixes_are_offered_apart_from_familiar_ones(tmp_path: Path) -> None:
+    document = _paragraphs(
+        "FR-92 The kiosk keeps a history of every change made today.",
+        *[f"QA-{n} The kiosk prints a ticket for each visitor." for n in range(1, 4)],
+        *[f"UC-{n} A visitor buys a ticket at the kiosk today." for n in range(1, 3)],
+    )
+
+    layouts = _layouts(tmp_path, a=document)
+
+    assert [(s["applied"], s["prefixes"]) for s in layouts] == [(False, ["FR"]), (False, ["QA", "UC"])]
