@@ -229,13 +229,18 @@ def _width_in(data: dict[str, Any], ids: Sequence[str]) -> int:
     """The number width of a layout added to or changed in `data`: the one the
     other layouts write, so that an ID isn't written two ways (#208), else what
     `ids` need. Of several, the rule file's own where it is used, else the most
-    common, the widest of equals."""
+    common, the widest of equals. Without layouts it is used if it reads any of
+    `ids`: a draft with nothing ticked still holds the default rules."""
 
     def widths(settings: dict[str, Any]) -> list[int]:
         return [int(w) for w in re.findall(r":0(\d+)d", str(settings.get("id_format", "")))]
 
     layouts = data.get("layouts", [])
-    if not layouts or any("id_pattern" not in layout for layout in layouts):
+    if layouts:
+        used = any("id_pattern" not in layout for layout in layouts)
+    else:
+        used = any(re.match(data["id_pattern"], i, re.IGNORECASE) for i in ids)
+    if used:
         if top := widths(data):
             return top[0]
     found = Counter(w for layout in layouts for w in widths(layout))

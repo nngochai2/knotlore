@@ -173,6 +173,16 @@ def test_a_picked_layout_writes_numbers_as_wide_as_the_draft() -> None:
     assert _ids(result.data, _doc(wide)) == ["FR01"]
 
 
+def test_the_default_rules_of_a_draft_with_nothing_ticked_set_no_width() -> None:
+    table = _rows("FR-001")
+    draft = suggest_docx([_doc(table)]).draft
+    assert "layouts" not in draft
+
+    result, _ = add_layout(draft, [Document("a.docx", (("", table),))], table, Pick(1, 0), Pick(1, 1))
+
+    assert _ids(result.data, _doc(table)) == ["FR001"]
+
+
 def test_a_changed_layout_keeps_writing_its_simple_ids_the_same_way() -> None:
     table = _rows("FR-001", "FR-002")
     draft = suggest_docx([_doc(table)]).draft
@@ -185,14 +195,18 @@ def test_a_changed_layout_keeps_writing_its_simple_ids_the_same_way() -> None:
 
 # Joining --------------------------------------------------------------------
 
-# The Azure DevOps and Git rule ADR-0049 gives for IDs with tails.
-TAILS_TOO = PatternRule(
-    r"\b(?:FR[-\s]?(\d+)(?![.\-‐‑]\d|\w)|FR[-\s]?\d+(?:(?:[._\-‐‑]\d+)+[a-z]?|[a-z])\b)", "IGNORECASE", "FR{:02d}"
+# The Azure DevOps and Git rule ADR-0049 gives for every shape of ID.
+EVERY_SHAPE = PatternRule(
+    r"\b(?:FR[-_\s‐‑]?(\d+)(?![.\-‐‑]\d|\w)"
+    r"|FR(?:-[A-Z]+)+-\d+(?:[.\-]\d+)*[a-z]?\b"
+    r"|FR[-_\s‐‑]?\d+(?:(?:[._\-‐‑]\d+)+[a-z]?|[a-z])\b)",
+    "IGNORECASE",
+    "FR{:02d}",
 )
 
 
 def test_the_documented_rule_for_work_items_and_commits_writes_ids_as_word_does() -> None:
-    ids = ["FR-1", "FR 12", "FR-15.1", "FR-1-2", "FR-1a"]
-    text = "Covers FR-1, FR 12, FR-15.1, FR-1-2 and FR-1a, an FR-1-based change."
+    ids = ["FR‑1", "FR 12", "FR_13", "FR-15.1", "FR-1-2", "FR-1a", "FR-APP-1"]
+    text = "Covers FR‑1, FR 12, FR_13, FR-15.1, FR-1-2, FR-1a and FR-APP-1, an FR-1-based change."
 
-    assert find_references(text, (), TAILS_TOO).requirement_ids == tuple(sorted(_written(ids)))
+    assert find_references(text, (), EVERY_SHAPE).requirement_ids == tuple(sorted({*_written(ids), "FR01"}))

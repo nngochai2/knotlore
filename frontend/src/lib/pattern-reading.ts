@@ -13,7 +13,7 @@ const SUFFIXES = /\(\?:\[[^\]]*\]\\d\+\)\*(?:\[a-z\]\?)?/;
 
 export function readPattern(pattern: string): string | null {
   const read = readBranches(pattern) ?? [pattern];
-  const examples = read.flatMap((branch) => readExamples(branch) ?? [null]);
+  const examples = read.flatMap((branch) => readExamples(branch));
   if (examples.some((e) => e === null)) return null;
   const distinct = [...new Set(examples as string[])];
   if (distinct.length === 1) return distinct[0]!;
@@ -42,7 +42,7 @@ function readBranches(pattern: string): string[] | null {
 }
 
 /** One example for each prefix: "BR-123", "FR-123", "NFR-123". */
-function readExamples(pattern: string): (string | null)[] | null {
+function readExamples(pattern: string): (string | null)[] {
   const several = PREFIXES.exec(pattern);
   if (several) {
     const [, names, after] = several;

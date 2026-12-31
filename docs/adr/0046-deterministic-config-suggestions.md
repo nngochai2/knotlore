@@ -77,7 +77,7 @@ A new group meaning "keep this as written", and a format with a tail part (`{pre
 
 - the ticked layouts to the widest among their IDs;
 - an unticked layout to the same width, so that turning it on agrees with the others. It takes its own only where no ticked layout writes a number;
-- a layout added or changed on the review to the draft's width, and its own only where the draft has none. Of several widths (a hand-edited draft), the rule file's own `id_format` decides where it is used (no layouts, or a layout without its own pattern), else the most common among the layouts, the widest of equals.
+- a layout added or changed on the review to the draft's width, and its own only where the draft has none. Of several widths (a hand-edited draft), the rule file's own `id_format` decides where it is used (a layout without its own pattern, or, with no layouts, a pattern that reads the IDs in hand, so that the default rules left in a draft with nothing ticked set no width), else the most common among the layouts, the widest of equals.
 
 A narrower width loses nothing: the number is read as an integer, so `FR-0001` under `FR{:02d}` is `FR01`.
 

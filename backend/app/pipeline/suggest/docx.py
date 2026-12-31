@@ -120,7 +120,7 @@ def _separator(seen: str) -> str:
     return rf"[-{''.join(c for c in '_.‐‑' if c in seen)}\s]*"
 
 
-def _numbered_ids(ids: Sequence[str], width: int, digits: str) -> _Pattern:
+def _simple_ids(ids: Sequence[str], width: int, digits: str) -> _Pattern:
     """Simple IDs, unanchored, and the format that writes them one way."""
     matches = [m for i in ids if (m := _SIMPLE_ID.fullmatch(i))]
     separator = _separator("".join(m.group(2) for m in matches))
@@ -151,10 +151,10 @@ def _pattern(ids: Sequence[str], width: int) -> _Pattern:
     if not simple:
         return _Pattern(rf"^{_other_ids(other)}$", "{}")
     if not other:
-        numbered = _numbered_ids(simple, width, r"\d+")
+        numbered = _simple_ids(simple, width, r"\d+")
         return _Pattern(rf"^{numbered.pattern}$", numbered.id_format)
     # No more digits than a simple ID has, so that a longer number stays as written.
-    numbered = _numbered_ids(simple, width, r"\d{1,6}")
+    numbered = _simple_ids(simple, width, r"\d{1,6}")
     return _Pattern(rf"^(?:{numbered.pattern}|{_other_ids(other)})$", numbered.id_format)
 
 
