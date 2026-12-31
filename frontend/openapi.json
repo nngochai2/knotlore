@@ -1200,6 +1200,64 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "IdPatternOut": {
+        "properties": {
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenOut"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "id_flags": {
+            "title": "Id Flags",
+            "type": "string"
+          },
+          "id_format": {
+            "title": "Id Format",
+            "type": "string"
+          },
+          "id_pattern": {
+            "title": "Id Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id_pattern",
+          "id_format",
+          "id_flags",
+          "examples"
+        ],
+        "title": "IdPatternOut",
+        "type": "object"
+      },
+      "IdPatternRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "layout_id": {
+            "title": "Layout Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "layout_id",
+          "examples"
+        ],
+        "title": "IdPatternRequest",
+        "type": "object"
+      },
       "InstanceListResponse": {
         "properties": {
           "instances": {
@@ -1722,6 +1780,44 @@
           "total_nodes"
         ],
         "title": "OverviewOut",
+        "type": "object"
+      },
+      "PatternCheckOut": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "PatternCheckOut",
+        "type": "object"
+      },
+      "PatternCheckRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "layout_id": {
+            "title": "Layout Id",
+            "type": "string"
+          },
+          "pattern": {
+            "title": "Pattern",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "layout_id",
+          "pattern"
+        ],
+        "title": "PatternCheckRequest",
         "type": "object"
       },
       "PickOut": {
@@ -2845,6 +2941,36 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WrittenOut": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "example": {
+            "title": "Example",
+            "type": "string"
+          }
+        },
+        "required": [
+          "example",
+          "before",
+          "after"
+        ],
+        "title": "WrittenOut",
+        "type": "object"
       }
     }
   },
@@ -3036,6 +3162,90 @@
           }
         },
         "summary": "Table To Pick From",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/id-pattern": {
+      "post": {
+        "description": "ID settings for a layout from example IDs. Reads nothing.",
+        "operationId": "id_pattern_api_configs_id_pattern_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdPatternRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdPatternOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Id Pattern",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/id-pattern/check": {
+      "post": {
+        "description": "Whether a run could use a hand-typed pattern. Reads nothing.",
+        "operationId": "check_id_pattern_api_configs_id_pattern_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Id Pattern",
         "tags": [
           "configs"
         ]

@@ -84,6 +84,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs/id-pattern": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Id Pattern
+         * @description ID settings for a layout from example IDs. Reads nothing.
+         */
+        post: operations["id_pattern_api_configs_id_pattern_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/id-pattern/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Id Pattern
+         * @description Whether a run could use a hand-typed pattern. Reads nothing.
+         */
+        post: operations["check_id_pattern_api_configs_id_pattern_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/configs/preview": {
         parameters: {
             query?: never;
@@ -945,6 +985,28 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** IdPatternOut */
+        IdPatternOut: {
+            /** Examples */
+            examples: components["schemas"]["WrittenOut"][];
+            /** Id Flags */
+            id_flags: string;
+            /** Id Format */
+            id_format: string;
+            /** Id Pattern */
+            id_pattern: string;
+        };
+        /** IdPatternRequest */
+        IdPatternRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Examples */
+            examples: string[];
+            /** Layout Id */
+            layout_id: string;
+        };
         /** InstanceListResponse */
         InstanceListResponse: {
             /** Instances */
@@ -1121,6 +1183,25 @@ export interface components {
             total_nodes: number;
             /** Truncated */
             truncated: boolean;
+        };
+        /** PatternCheckOut */
+        PatternCheckOut: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+        };
+        /** PatternCheckRequest */
+        PatternCheckRequest: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Layout Id */
+            layout_id: string;
+            /** Pattern */
+            pattern: string;
         };
         /** PickOut */
         PickOut: {
@@ -1521,6 +1602,15 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WrittenOut */
+        WrittenOut: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string | null;
+            /** Example */
+            example: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1667,6 +1757,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TableOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    id_pattern_api_configs_id_pattern_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdPatternRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdPatternOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_id_pattern_api_configs_id_pattern_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatternCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatternCheckOut"];
                 };
             };
             /** @description Validation Error */

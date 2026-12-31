@@ -147,3 +147,16 @@ export function tableToPickFrom(body: TableRequest) {
 export function correctByExample(body: CorrectRequest) {
   return unwrap(api.POST("/api/configs/correct", { body }));
 }
+
+export type IdPattern = Schemas["IdPatternOut"];
+
+/** ID settings for a layout from example IDs (#184). Reads nothing. */
+export function idPatternFrom(data: ConfigData, layoutId: string, examples: string[]) {
+  return unwrap(api.POST("/api/configs/id-pattern", { body: { data, layout_id: layoutId, examples } }));
+}
+
+/** Rejects if a run couldn't use a hand-typed pattern for the layout. */
+export function checkPattern(data: ConfigData, layoutId: string, pattern: string) {
+  return unwrap(api.POST("/api/configs/id-pattern/check", { body: { data, layout_id: layoutId, pattern } }));
+}
+

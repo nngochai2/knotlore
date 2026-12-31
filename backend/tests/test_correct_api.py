@@ -89,3 +89,60 @@ def test_a_pick_that_cant_be_made_says_why(client: TestClient, folder: Path) -> 
 
     assert response.status_code == 422
     assert response.json()["detail"] == {"error_code": "pick_refused", "message": "The ID and the text can't be the same cell."}
+
+
+def _pattern_for(client: TestClient, *examples: str) -> Any:
+    return client.post("/api/configs/id-pattern", json={"data": RULES, "layout_id": "ly-a", "examples": list(examples)})
+
+
+def test_example_ids_give_a_pattern_and_say_how_writing_changes(client: TestClient) -> None:
+    body = _pattern_for(client, "FR-7", "BR-12").json()
+
+    assert body["examples"] == [
+        {"example": "FR-7", "before": "FR07", "after": "FR07"},
+        {"example": "BR-12", "before": None, "after": "BR12"},
+    ]
+    assert body["id_format"] == "{prefix}{number:02d}"
+
+
+def test_something_that_is_no_id_is_refused(client: TestClient) -> None:
+    response = _pattern_for(client, "FR-7", "Login")
+
+    assert response.status_code == 422
+    assert "doesn't look like an ID" in response.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("example", ["Req-1", "req-1"])
+def test_mixed_or_lower_case_ids_ignore_case_on_a_layout_without_flags(client: TestClient, example: str) -> None:
+    data = {**RULES, "id_flags": ""}
+
+    body = client.post("/api/configs/id-pattern", json={"data": data, "layout_id": "ly-a", "examples": [example]}).json()
+
+    assert body["id_flags"] == "IGNORECASE"
+    assert body["examples"][0]["after"] == "REQ01"
+
+
+@pytest.mark.parametrize(
+    ("id_format", "pattern", "said"),
+    [
+        ("FR{:02d}", "^FR(\\d+", "can be read"),
+        ("FR{:02d}", "^FR\\d+$", "brackets around the number"),
+        ("{prefix}{number:02d}", "^(FR|BR)(\\d+)$", "(?P<prefix>...) and (?P<number>...)"),
+    ],
+)
+def test_a_typed_pattern_a_run_would_fail_on_is_refused(
+    client: TestClient, id_format: str, pattern: str, said: str
+) -> None:
+    data = {**RULES, "id_format": id_format}
+
+    response = client.post("/api/configs/id-pattern/check", json={"data": data, "layout_id": "ly-a", "pattern": pattern})
+
+    assert response.status_code == 422
+    assert said in response.json()["detail"]["message"]
+
+
+def test_a_typed_pattern_a_run_can_use_passes(client: TestClient) -> None:
+    body = {"data": RULES, "layout_id": "ly-a", "pattern": "^FR-(\\d+)$"}
+
+    assert client.post("/api/configs/id-pattern/check", json=body).json() == {"ok": True}
+
