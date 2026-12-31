@@ -49,4 +49,6 @@ Replaces the **Word** bullet of the decision, including "one prefix per config" 
 
 **Patterns.** Layouts are tried in the order tables, cards, headings, paragraphs. Card, heading and paragraph layouts carry a pattern of their own prefixes unless the shared one is just that, so a mention of a table's ID in a sentence isn't read as a requirement. All ticked layouts write numbers to one width. The drafted rules are tried on whole documents, so the evidence counts what a run reads.
 
+**Reviewed by results (#184).** A Word draft opens on a review, not on its rules: each layout's requirements and documents counted by a preview of the whole folder, a few of them as read, what looks missed, and the tables nothing read. Unticked layouts carry sample rows and say why they are unticked; those whose prefixes usually name something else (`UC`, `US`, `AC`, `MSG` and the like) or whose IDs are too few or repeated are listed last.
+
 **Unfamiliar prefixes apart (#184).** Among the unticked heading and paragraph layouts, prefixes that are neither familiar nor worded as requirements are never grouped with the others, so that turning on a familiar prefix read only once doesn't bring use cases along. This changes what is offered, never what is ticked. Tables that mix prefixes stay one layout.

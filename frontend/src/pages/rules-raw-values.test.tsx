@@ -116,7 +116,7 @@ describe.each(Object.keys(configs))("the %s Rules editor", (type) => {
 describe("the suggestions beside a draft", () => {
   it("names types plainly", () => {
     const list = (
-      <SuggestionsList
+      <SuggestionsList drafted={{}}
         schema={schemas.obsidian!}
         suggestions={[
           {

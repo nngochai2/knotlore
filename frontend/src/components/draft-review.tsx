@@ -16,6 +16,7 @@ import type { PreviewResult } from "@/lib/preview-graph";
 import {
   expectedIds,
   FIRST_COLUMN,
+  inOrderOf,
   isLayout,
   layoutsOf,
   offLayouts,
@@ -102,6 +103,12 @@ export function DraftReview({
     onChange(data);
   };
   const looks = missedCount === 1 ? "looks" : "look";
+  // The layout tried first, and the order there was before.
+  const [tried, setTried] = useState<{ id: string; order: string[] } | null>(null);
+  const failed = !current && error !== null;
+  const offCard = (s: Suggestion) => (
+    <LayoutOffCard key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px]" aria-busy={!current}>
@@ -176,23 +183,33 @@ export function DraftReview({
           )}
           {firstColumn && <Examples summary={firstColumn} title="the first column" />}
           {on.map((layout, at) => (
-            <On
+            <LayoutOnCard
               key={layout.id}
               layout={layout}
               first={at === 0}
               current={current}
               title={plain(layout.title)}
               onOff={() => layout.suggestion && toggle(layout.id, turnOff(draft, layout.suggestion))}
-              onTryFirst={() => onChange(readFirst(draft, layout.id))}
+              failed={failed}
+              onTryFirst={() => {
+                setTried({ id: layout.id, order: on.map((l) => l.id) });
+                onChange(readFirst(draft, layout.id));
+              }}
+              onUndoTryFirst={
+                tried?.id === layout.id
+                  ? () => {
+                      onChange(inOrderOf(draft, tried.order));
+                      setTried(null);
+                    }
+                  : undefined
+              }
             />
           ))}
 
           {turnedOff.length > 0 && (
             <>
               <Heading>Turned off</Heading>
-              {turnedOff.map((s) => (
-                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
-              ))}
+              {turnedOff.map(offCard)}
             </>
           )}
 
@@ -201,20 +218,11 @@ export function DraftReview({
               <div ref={unsureAt} tabIndex={-1}>
                 <Heading hint="Turn one on if its rows are requirements.">Not sure</Heading>
               </div>
-              {unsure.slice(0, UNSURE).map((s) => (
-                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
-              ))}
+              {unsure.slice(0, UNSURE).map(offCard)}
               {unsure.length > UNSURE && (
                 <Fold title={`${unsure.length - UNSURE} more`}>
                   <div className="space-y-3">
-                    {unsure.slice(UNSURE).map((s) => (
-                      <Off
-                        key={s.id}
-                        suggestion={s}
-                        title={plain(s.label)}
-                        onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))}
-                      />
-                    ))}
+                    {unsure.slice(UNSURE).map(offCard)}
                   </div>
                 </Fold>
               )}
@@ -251,13 +259,15 @@ export function DraftReview({
             side !== "missed" && "max-md:hidden",
           )}
         >
-          <Heading hint="IDs like the ones your rules read, but not read.">Looks missed ({missed?.total ?? 0})</Heading>
+          <Heading hint="IDs like the ones your rules read, but not read.">Looks missed ({missedCount})</Heading>
           {layoutsOf(draft).length === 0 ? (
             <Empty>Turn a layout on to see what it misses.</Empty>
           ) : missed && missed.total > 0 ? (
             <MissedList list={missed} />
           ) : (
-            folder && (
+            folder &&
+            current &&
+            missedCount === 0 && (
               <p className="m-0 rounded-md bg-[var(--ok-soft)] p-2.5 text-xs text-[var(--ink)]">
                 Nothing looks missed: every ID like the ones your rules read was read.
                 {tables.length > 0 && " Check the tables below for requirements written another way."}
@@ -338,20 +348,26 @@ function Card({ children, faded = false }: { children: ReactNode; faded?: boolea
   );
 }
 
-function On({
+function LayoutOnCard({
   layout,
   title,
   first,
   current,
+  failed,
   onOff,
   onTryFirst,
+  onUndoTryFirst,
 }: {
   layout: OnLayout;
   title: string;
   first: boolean;
   current: boolean;
+  /** The preview of the latest change failed. */
+  failed: boolean;
   onOff: () => void;
   onTryFirst: () => void;
+  /** Set for the layout that was tried first. */
+  onUndoTryFirst?: () => void;
 }) {
   const id = `layout-${layout.id}`;
   const { summary } = layout;
@@ -375,13 +391,23 @@ function On({
           <p className={cn("m-0 mt-0.5 text-xs text-[var(--ink-muted)]", !current && "opacity-60")}>
             {summary
               ? `${plural(summary.requirement_count, "requirement")} in ${plural(summary.document_count, "document")}`
-              : current
-                ? "Reads nothing"
-                : "Counting…"}
+              : failed
+                ? "Not counted"
+                : current
+                  ? "Reads nothing"
+                  : "Counting…"}
           </p>
           {layout.locked && (
             <p id={`${id}-why`} className="m-0 mt-0.5 text-xs text-[var(--ink-faint)]">
               Stays on: with no layout, the first column of every table would be read instead.
+            </p>
+          )}
+          {onUndoTryFirst && (
+            <p className="m-0 mt-1 text-xs text-[var(--ink-muted)]">
+              Tried first.{" "}
+              <button type="button" className="cursor-pointer underline" onClick={onUndoTryFirst}>
+                Undo
+              </button>
             </p>
           )}
           {!summary && current && !first && (
@@ -399,7 +425,7 @@ function On({
   );
 }
 
-function Off({ suggestion, title, onOn }: { suggestion: Suggestion; title: string; onOn: () => void }) {
+function LayoutOffCard({ suggestion, title, onOn }: { suggestion: Suggestion; title: string; onOn: () => void }) {
   const id = `layout-${layoutIdOf(suggestion)}`;
   const count = suggestion.sample_count ?? 0;
   const prefixes = suggestion.prefixes ?? [];

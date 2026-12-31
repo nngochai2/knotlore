@@ -11,10 +11,18 @@ export function stepKey(scope: string): string {
   return `${scope}.step`;
 }
 
+/** Where an editor keeps whether it shows the review or the rules. */
+export function viewKey(scope: string): string {
+  return `${scope}.view`;
+}
+
 /** Makes the config's editor open on the first guided question (#155): for a
  * config just made from the default rules, or just suggested. */
 export function startGuided(configId: string, isNew: boolean, store: PageStateStore = pageState): void {
-  store.set(stepKey(editorScope(configId, isNew)), 0);
+  const scope = editorScope(configId, isNew);
+  store.set(stepKey(scope), 0);
+  // A draft suggested again under the same id opens on its review (#184).
+  store.delete(viewKey(scope));
 }
 
 /** What the Rules page shows before its editor (#75). The configs list is

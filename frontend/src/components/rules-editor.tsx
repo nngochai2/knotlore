@@ -68,7 +68,7 @@ import {
   type Step,
 } from "@/lib/config-settings";
 import { sampleFileExtension, sourceLabel } from "@/lib/registry";
-import { editorScope, leavingLosesEdits, stepKey } from "@/lib/rules-page";
+import { editorScope, leavingLosesEdits, stepKey, viewKey } from "@/lib/rules-page";
 import { cn, plural } from "@/lib/utils";
 
 const UPLOAD = "__upload__";
@@ -136,7 +136,7 @@ export function RulesEditor({
   const [selection, setSelection] = useState<GraphSelection>(null);
   const [drawerOpen, setDrawerOpen] = usePageState(`${scope}.drawerOpen`, false);
   const [showNames, setShowNames] = usePageState("rules.showNames", true);
-  const [view, setView] = usePageState<"review" | "rules">(`${scope}.view`, "review");
+  const [view, setView] = usePageState<"review" | "rules">(viewKey(scope), "review");
   const reviewing = review !== undefined && view === "review";
   // A preview with the config data it was made from. Coming back, it shows
   // only if that is the saved config: a preview of edits that were discarded

@@ -104,6 +104,15 @@ describe("the review of a suggested draft", () => {
     expect(html.indexOf("FE-1")).toBeGreaterThan(html.indexOf("1 more"));
   });
 
+  it("counts IDs in a different form as missed, without an all-clear", () => {
+    const other = { id: "FR-1.2", text: "Sorted.", words: 1, document: "a.docx", table: 1, heading: "", column: "column 1" };
+    const folder = { ...preview.folder, missed: { total: 0, items: [] }, other_form: { total: 1, items: [other] } };
+    const html = render({ preview: { ...preview, folder } });
+    expect(html).toContain("1 looks missed");
+    expect(html).toContain("Looks missed (1)");
+    expect(html).not.toContain("Nothing looks missed");
+  });
+
   it("says the counts are being updated", () => {
     expect(render({ current: false })).toContain("Updating counts…");
   });

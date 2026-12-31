@@ -55,6 +55,12 @@ export function readFirst(data: ConfigData, id: string): ConfigData {
   return withLayouts(data, [...layouts.filter((l) => l.id === id), ...layouts.filter((l) => l.id !== id)]);
 }
 
+/** The layouts put back in the order `ids` has them; any it lacks stay last. */
+export function inOrderOf(data: ConfigData, ids: string[]): ConfigData {
+  const at = (layout: Layout) => (ids.includes(layout.id) ? ids.indexOf(layout.id) : ids.length);
+  return withLayouts(data, [...layoutsOf(data)].sort((a, b) => at(a) - at(b)));
+}
+
 export type OnLayout = {
   id: string;
   title: string;

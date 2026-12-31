@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Suggestion } from "@/api/configs";
-import { expectedIds, offLayouts, onLayouts, readFirst, turnOff, turnOn } from "@/lib/review";
+import { expectedIds, inOrderOf, offLayouts, onLayouts, readFirst, turnOff, turnOn } from "@/lib/review";
 
 function suggestion(id: string, more: Partial<Suggestion> = {}): Suggestion {
   return {
@@ -38,6 +38,11 @@ describe("turning a layout off and on", () => {
     expect(ids(on)).toEqual(["a", "b", "c"]);
     expect(ids(readFirst(on, "c"))).toEqual(["c", "a", "b"]);
     expect(turnOff(readFirst(on, "c"), c)).toEqual(drafted);
+  });
+
+  it("undoes trying one first, keeping what else changed", () => {
+    const tried = readFirst(turnOn(drafted, c, drafted), "c");
+    expect(ids(inOrderOf(turnOff(tried, a), ["a", "b", "c"]))).toEqual(["b", "c"]);
   });
 
   it("removes the key with the last one", () => {

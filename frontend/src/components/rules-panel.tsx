@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { closeRulesPanel } from "@/lib/ingest-config";
 import type { SuggestedDraft } from "@/lib/suggest";
+import { cn } from "@/lib/utils";
 
 export function RulesPanel({
   configId,
@@ -44,6 +45,7 @@ export function RulesPanel({
 }) {
   // A Word draft is reviewed by what it reads (#184).
   const reviewable = suggested?.detail.source_type === "docx";
+  const saveWords = reviewable ? saveLabel : undefined;
   const confirm = useConfirm();
   const id = suggested?.detail.id ?? configId ?? "";
   const detailQuery = useQuery({
@@ -68,7 +70,10 @@ export function RulesPanel({
       <DialogOverlay className="z-40" />
       <DialogPrimitive.Content
         aria-describedby={undefined}
-        className="fixed inset-y-0 right-0 z-40 flex w-[min(1180px,94vw)] max-md:w-full flex-col border-l border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] shadow-xl"
+        className={cn(
+          "fixed inset-y-0 right-0 z-40 flex w-[min(1180px,94vw)] flex-col border-l border-[var(--border)] bg-[var(--bg)] text-[var(--ink)] shadow-xl",
+          reviewable && "max-md:w-full",
+        )}
       >
         <div className="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3">
           <DialogPrimitive.Title className="text-base font-semibold">
@@ -76,7 +81,7 @@ export function RulesPanel({
           </DialogPrimitive.Title>
           <span className="text-xs text-[var(--ink-faint)]">
             {suggested
-              ? `Read from your folder. Nothing is saved until you click ${saveLabel ?? "Save"}.`
+              ? `Read from your folder. Nothing is saved until you click ${saveWords ?? "Save"}.`
               : "Save to use them in this run. Your wizard stays as you left it."}
           </span>
           <Button
@@ -101,7 +106,7 @@ export function RulesPanel({
               className="h-auto min-h-0 flex-1 max-md:flex-none"
               isNew={suggested !== undefined}
               folder={suggested?.sourcePath}
-              saveLabel={suggested ? saveLabel : undefined}
+              saveLabel={saveWords}
               review={
                 reviewable
                   ? ({ draft, setDraft, preview, current, error, retry }) => (
@@ -125,6 +130,7 @@ export function RulesPanel({
                 suggested &&
                 ((draft, setDraft) => (
                   <SuggestionsList
+                    drafted={suggested.detail.data}
                     schema={suggested.detail.json_schema}
                     suggestions={suggested.suggestions}
                     unmapped={suggested.unmapped}

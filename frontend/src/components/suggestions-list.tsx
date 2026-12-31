@@ -4,9 +4,11 @@
 import type { ConfigData, Finding, Suggestion } from "@/api/configs";
 import { plainValues, type JsonSchema } from "@/lib/config-settings";
 import { Checkbox } from "@/components/ui/checkbox";
+import { isLayout, turnOn } from "@/lib/review";
 import { addSuggestion, evidenceParts, groupFindings, hasSuggestion, removeSuggestion } from "@/lib/suggest";
 
 export function SuggestionsList({
+  drafted,
   schema,
   suggestions,
   unmapped,
@@ -14,6 +16,8 @@ export function SuggestionsList({
   draft,
   onChange,
 }: {
+  /** The draft as suggested, which says where a layout goes back. */
+  drafted: ConfigData;
   /** The draft's schema, which names its types plainly. */
   schema: JsonSchema;
   suggestions: Suggestion[];
@@ -22,8 +26,11 @@ export function SuggestionsList({
   draft: ConfigData;
   onChange: (data: ConfigData) => void;
 }) {
-  const applied = suggestions.filter((s) => s.applied);
-  const uncertain = suggestions.filter((s) => !s.applied);
+  // A layout turned off on the review is no longer in the draft: it is listed
+  // to add again.
+  const inDraft = (s: Suggestion) => s.applied && (!isLayout(s) || hasSuggestion(draft, s));
+  const applied = suggestions.filter(inDraft);
+  const uncertain = suggestions.filter((s) => !inDraft(s));
   const groups = groupFindings(unmapped);
   const plain = plainValues(schema);
 
@@ -51,7 +58,10 @@ export function SuggestionsList({
                   id={id}
                   className="mt-0.5"
                   checked={checked}
-                  onCheckedChange={(value) => onChange(value === true ? addSuggestion(draft, s) : removeSuggestion(draft, s))}
+                  onCheckedChange={(value) => {
+                    if (value !== true) onChange(removeSuggestion(draft, s));
+                    else onChange(isLayout(s) ? turnOn(draft, s, drafted) : addSuggestion(draft, s));
+                  }}
                 />
                 <label htmlFor={id} className="min-w-0 cursor-pointer">
                   <span className="block text-[var(--ink)]">{plain(s.label)}</span>

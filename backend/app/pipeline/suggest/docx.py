@@ -24,7 +24,7 @@ from app.pipeline.excerpts import clip, in_turn, word_count
 from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, column_named, header_row
 from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
 from app.pipeline.suggest.cards import read_card
-from app.pipeline.suggest.lines import UNFAMILIAR, Entry, Prefix, judge, read_lines
+from app.pipeline.suggest.lines import REPEATED, TOO_FEW, UNFAMILIAR, Entry, Prefix, judge, read_lines
 from app.pipeline.suggest.obsidian import DRAFT_NAME
 from app.pipeline.suggest.tables import (
     COMMON_PREFIXES,
@@ -51,7 +51,7 @@ _SAMPLES = 5
 # use cases, user stories, acceptance criteria or messages, and doubts that say
 # the IDs are not requirements'.
 _ELSEWHERE = OTHER_PREFIXES | {"AC", "MSG", "UC", "US"}
-_UNLIKELY = ("too few to go by", "appear more than once")
+_UNLIKELY = (TOO_FEW, REPEATED)
 
 _SIMPLE_ID = re.compile(r"([A-Za-z]{1,10})([-_.\s‐‑]*)(\d{1,6})")
 _PREFIX = re.compile(r"(.*?[A-Za-z][A-Za-z0-9]*?)([-_.\s‐‑]*)\d{1,6}(?:[._‐‑-]\d{1,6})*[a-z]?")
@@ -525,7 +525,7 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
             conflicting += doubted
             unsure_tables += doubted
     for group in few:
-        unsure_tables += [replace(t, doubt="one row is too few to go by") for t in group.tables]
+        unsure_tables += [replace(t, doubt=f"one row is {TOO_FEW}") for t in group.tables]
 
     # What the ticked tables and cards read, so that lines repeating it need no layout.
     covered: set[tuple[str, str]] = set()
