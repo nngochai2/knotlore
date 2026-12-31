@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -229,7 +229,7 @@ class DocxSourceAdapter:
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                 tables.append((len(blocks), table))
-                above = partial(heading_above, len(blocks))
+                above = cache(partial(heading_above, len(blocks)))
                 body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
                 as_context.append("\n".join(rows_text))
                 blocks.append(table_rows)
@@ -259,6 +259,7 @@ class DocxSourceAdapter:
                 "requirements": reading.requirements,
                 "unread_remarks": tuple(remarks),
                 "unread_tables": unread.tables,
+                "unread_ids": unread.ids,
             },
         )
 
@@ -289,7 +290,9 @@ class DocxSourceAdapter:
 
         unread_remarks = loaded.metadata["unread_remarks"]
         unread_tables = loaded.metadata["unread_tables"]
+        unread_ids = loaded.metadata["unread_ids"]
         assert isinstance(unread_remarks, tuple) and isinstance(unread_tables, tuple)
+        assert isinstance(unread_ids, tuple)
         remarks: list[str] = list(unread_remarks)
         if textless:
             remarks.append(f"No text for {', '.join(textless)}.")
@@ -326,4 +329,5 @@ class DocxSourceAdapter:
             warning=warning,
             document_warning=" ".join(remarks) or None,
             unread_tables=unread_tables,
+            unread_ids=unread_ids,
         )
