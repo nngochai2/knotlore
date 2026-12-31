@@ -1,4 +1,5 @@
 import { ApiError } from "@/api/http";
+import type { ViewCenter } from "@/lib/graph-load";
 import type { GraphEdge, GraphNode, GraphView } from "@/lib/graph-view";
 
 export type Fetched = { nodes: GraphNode[]; relationships: GraphEdge[]; truncated: boolean };
@@ -6,11 +7,12 @@ export type Fetched = { nodes: GraphNode[]; relationships: GraphEdge[]; truncate
 export type Fetchers = {
   fetchOverview: () => Promise<Fetched & { total_nodes: number }>;
   fetchSubgraph: (nodeId: string) => Promise<Fetched>;
+  fetchDocument: (docId: string) => Promise<Fetched>;
 };
 
 /** What a view was made from: the overview (`center` null) or one node's
- * neighbourhood, and the nodes expanded since. */
-export type ViewSource = { center: string | null; expanded: string[] };
+ * neighbourhood or one document, and the nodes expanded since. */
+export type ViewSource = { center: ViewCenter | null; expanded: string[] };
 
 export type Refreshed = {
   view: GraphView;
@@ -54,10 +56,15 @@ function inDrawnOrder<T extends { id: string }>(drawn: T[], next: Map<string, T>
 }
 
 /** Reads a view's data again. Returns null when the view was a neighbourhood
- * and its node no longer exists. */
+ * or a document that no longer exists. */
 export async function refreshView(view: GraphView, source: ViewSource, api: Fetchers): Promise<Refreshed | null> {
   const overview = source.center === null ? await api.fetchOverview() : null;
-  const base = overview ?? (await neighbourhood(api.fetchSubgraph, source.center!));
+  const center = source.center;
+  const base =
+    overview ??
+    (typeof center === "string"
+      ? await neighbourhood(api.fetchSubgraph, center)
+      : await neighbourhood(api.fetchDocument, center!.document));
   if (!base) return null;
   const expansions = await Promise.all(source.expanded.map((id) => neighbourhood(api.fetchSubgraph, id)));
   const parts = [base, ...expansions.flatMap((part) => part ?? [])];

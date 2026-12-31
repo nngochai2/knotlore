@@ -78,8 +78,15 @@ const router = createBrowserRouter([
 // current view and refetch it, and a reload starts on the overview (#164).
 function GraphRoute() {
   const { state, key } = useLocation();
-  const jump = useNavigationType() === "PUSH" && typeof state?.nodeId === "string";
-  return <Graph jump={jump ? { key, nodeId: state.nodeId } : undefined} />;
+  const pushed = useNavigationType() === "PUSH";
+  // A command names a node, or a document whose nodes to show (#211).
+  const center =
+    typeof state?.nodeId === "string"
+      ? state.nodeId
+      : typeof state?.document === "string"
+        ? { document: state.document }
+        : null;
+  return <Graph jump={pushed && center ? { key, nodeId: center } : undefined} />;
 }
 
 function Layout({ error = false }: { error?: boolean }) {

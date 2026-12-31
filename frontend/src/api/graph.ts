@@ -12,6 +12,16 @@ export function getSubgraph(centerId: string) {
   return unwrap(api.GET("/api/graph/subgraph", { params: { query: { center_id: centerId } } }));
 }
 
+/** What each of these documents has in the graph (#211). */
+export function getDocumentNodes(docIds: string[]) {
+  return unwrap(api.GET("/api/graph/documents", { params: { query: { doc_id: docIds } } }));
+}
+
+/** One document's nodes and the edges among them. */
+export function getDocumentGraph(docId: string) {
+  return unwrap(api.GET("/api/graph/document", { params: { query: { doc_id: docId } } }));
+}
+
 /** The most-connected nodes, capped by the server (#142). */
 export function getOverview(limit?: number) {
   return unwrap(api.GET("/api/graph/overview", { params: { query: { limit } } }));
