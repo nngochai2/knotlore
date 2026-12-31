@@ -690,6 +690,22 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * ExampleOut
+         * @description A requirement as read.
+         */
+        ExampleOut: {
+            /** Document */
+            document: string;
+            /** Id */
+            id: string;
+            /** Long */
+            long: boolean;
+            /** Text */
+            text: string;
+            /** Words */
+            words: number;
+        };
         /** ExtractionResultOut */
         ExtractionResultOut: {
             /** Content Hash */
@@ -739,6 +755,25 @@ export interface components {
             entity_counts: {
                 [key: string]: number;
             };
+            /**
+             * Layouts
+             * @default []
+             */
+            layouts: components["schemas"]["LayoutSummaryOut"][];
+            /**
+             * @default {
+             *       "items": [],
+             *       "total": 0
+             *     }
+             */
+            missed: components["schemas"]["MissedListOut"];
+            /**
+             * @default {
+             *       "items": [],
+             *       "total": 0
+             *     }
+             */
+            other_form: components["schemas"]["MissedListOut"];
         };
         /** GraphNodeOut */
         GraphNodeOut: {
@@ -865,12 +900,64 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * LayoutSummaryOut
+         * @description What one layout read in the folder. A layout that read nothing has no
+         *     entry; a config without layouts has one, `id-pattern-match`.
+         */
+        LayoutSummaryOut: {
+            /** Document Count */
+            document_count: number;
+            /** Examples */
+            examples: components["schemas"]["ExampleOut"][];
+            /** Id */
+            id: string;
+            /** Long */
+            long: components["schemas"]["ExampleOut"][];
+            /** Long Count */
+            long_count: number;
+            /** Requirement Count */
+            requirement_count: number;
+        };
         /** ManifestErrorOut */
         ManifestErrorOut: {
             /** Message */
             message: string;
             /** Path */
             path: string;
+        };
+        /** MissedListOut */
+        MissedListOut: {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["MissedOut"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /**
+         * MissedOut
+         * @description An ID that wasn't read.
+         */
+        MissedOut: {
+            /** Column */
+            column: string | null;
+            /** Document */
+            document: string;
+            /** Heading */
+            heading: string;
+            /** Id */
+            id: string;
+            /** Table */
+            table: number | null;
+            /** Text */
+            text: string;
+            /** Words */
+            words: number;
         };
         /** OrphanFlagOut */
         OrphanFlagOut: {
@@ -1081,6 +1168,20 @@ export interface components {
         RuntimeOut: {
             docker: components["schemas"]["DockerOut"] | null;
         };
+        /**
+         * SampleOut
+         * @description A requirement a layout reads in the sample.
+         */
+        SampleOut: {
+            /** Document */
+            document: string;
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Words */
+            words: number;
+        };
         /** SamplesOut */
         SamplesOut: {
             /** Accepts Upload */
@@ -1138,14 +1239,39 @@ export interface components {
         SuggestionOut: {
             /** Applied */
             applied: boolean;
+            /**
+             * Doubt
+             * @default
+             */
+            doubt: string;
             /** Evidence */
             evidence: string;
             /** Id */
             id: string;
             /** Label */
             label: string;
+            /**
+             * Likely
+             * @default true
+             */
+            likely: boolean;
             /** Path */
             path: string[];
+            /**
+             * Prefixes
+             * @default []
+             */
+            prefixes: string[];
+            /**
+             * Sample Count
+             * @default 0
+             */
+            sample_count: number;
+            /**
+             * Samples
+             * @default []
+             */
+            samples: components["schemas"]["SampleOut"][];
             /** Value */
             value: unknown;
         };

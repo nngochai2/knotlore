@@ -58,7 +58,12 @@
       "path": [
         "id_format"
       ],
-      "value": "BR{:02d}"
+      "value": "BR{:02d}",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "id_pattern",
@@ -68,7 +73,12 @@
       "path": [
         "id_pattern"
       ],
-      "value": "^BR[-\\s]*(\\d+)$"
+      "value": "^BR[-\\s]*(\\d+)$",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "layout:ly-suggested-01-requirement-id-description",
@@ -88,7 +98,27 @@
         "text_headers": [
           "Description"
         ]
-      }
+      },
+      "sample_count": 2,
+      "samples": [
+        {
+          "id": "BR01",
+          "text": "The system must read invoice data from VW_INVOICE_HDR during the nightly batch job. Field \"INVOICE_DATE\" must be captured.",
+          "words": 18,
+          "document": "Billing spec.docx"
+        },
+        {
+          "id": "BR02",
+          "text": "The system must expose a Java REST API for downstream posting systems to consume.",
+          "words": 14,
+          "document": "Billing spec.docx"
+        }
+      ],
+      "prefixes": [
+        "BR"
+      ],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "title_from",
@@ -98,7 +128,12 @@
       "path": [
         "title_from"
       ],
-      "value": "first_line"
+      "value": "first_line",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     }
   ],
   "unmapped": [],

@@ -57,7 +57,12 @@
         "subfolder_type_map",
         "architecture"
       ],
-      "value": "ARCHITECTURE"
+      "value": "ARCHITECTURE",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "folder:decisions",
@@ -68,7 +73,12 @@
         "subfolder_type_map",
         "decisions"
       ],
-      "value": "DECISION"
+      "value": "DECISION",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "folder:glossary",
@@ -79,7 +89,12 @@
         "subfolder_type_map",
         "glossary"
       ],
-      "value": "BUSINESS_TERM"
+      "value": "BUSINESS_TERM",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "folder:tasks",
@@ -90,7 +105,12 @@
         "subfolder_type_map",
         "tasks"
       ],
-      "value": "TASK"
+      "value": "TASK",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "heading:related",
@@ -101,7 +121,12 @@
         "rel_keywords",
         "related"
       ],
-      "value": "RELATES_TO"
+      "value": "RELATES_TO",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "include_folders",
@@ -114,7 +139,12 @@
       "value": [
         "Notes",
         "Tags"
-      ]
+      ],
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "keyword:builds on",
@@ -125,7 +155,12 @@
         "rel_keywords",
         "builds on"
       ],
-      "value": "EXTENDS"
+      "value": "EXTENDS",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "keyword:requires",
@@ -136,7 +171,12 @@
         "rel_keywords",
         "requires"
       ],
-      "value": "DEPENDS_ON"
+      "value": "DEPENDS_ON",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "main_folder",
@@ -146,7 +186,12 @@
       "path": [
         "main_folder"
       ],
-      "value": "Notes"
+      "value": "Notes",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "tags_folder",
@@ -156,7 +201,12 @@
       "path": [
         "tags_folder"
       ],
-      "value": "Tags"
+      "value": "Tags",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     }
   ],
   "unmapped": [

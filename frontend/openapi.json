@@ -639,6 +639,40 @@
         "title": "EntityOut",
         "type": "object"
       },
+      "ExampleOut": {
+        "description": "A requirement as read.",
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "long": {
+            "title": "Long",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "words",
+          "document",
+          "long"
+        ],
+        "title": "ExampleOut",
+        "type": "object"
+      },
       "ExtractionResultOut": {
         "properties": {
           "content_hash": {
@@ -753,13 +787,38 @@
             },
             "title": "Entity Counts",
             "type": "object"
+          },
+          "layouts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LayoutSummaryOut"
+            },
+            "title": "Layouts",
+            "type": "array"
+          },
+          "missed": {
+            "$ref": "#/components/schemas/MissedListOut",
+            "default": {
+              "items": [],
+              "total": 0
+            }
+          },
+          "other_form": {
+            "$ref": "#/components/schemas/MissedListOut",
+            "default": {
+              "items": [],
+              "total": 0
+            }
           }
         },
         "required": [
           "documents",
           "document",
           "entity_counts",
-          "documents_to_check"
+          "documents_to_check",
+          "layouts",
+          "missed",
+          "other_form"
         ],
         "title": "FolderSummaryOut",
         "type": "object"
@@ -1196,6 +1255,51 @@
         "title": "JobOut",
         "type": "object"
       },
+      "LayoutSummaryOut": {
+        "description": "What one layout read in the folder. A layout that read nothing has no\nentry; a config without layouts has one, `id-pattern-match`.",
+        "properties": {
+          "document_count": {
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleOut"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "long": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleOut"
+            },
+            "title": "Long",
+            "type": "array"
+          },
+          "long_count": {
+            "title": "Long Count",
+            "type": "integer"
+          },
+          "requirement_count": {
+            "title": "Requirement Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requirement_count",
+          "document_count",
+          "examples",
+          "long_count",
+          "long"
+        ],
+        "title": "LayoutSummaryOut",
+        "type": "object"
+      },
       "ManifestErrorOut": {
         "properties": {
           "message": {
@@ -1212,6 +1316,87 @@
           "message"
         ],
         "title": "ManifestErrorOut",
+        "type": "object"
+      },
+      "MissedListOut": {
+        "properties": {
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MissedOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "MissedListOut",
+        "type": "object"
+      },
+      "MissedOut": {
+        "description": "An ID that wasn't read.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "words",
+          "document",
+          "table",
+          "heading",
+          "column"
+        ],
+        "title": "MissedOut",
         "type": "object"
       },
       "OrphanFlagOut": {
@@ -1820,6 +2005,35 @@
         "title": "RuntimeOut",
         "type": "object"
       },
+      "SampleOut": {
+        "description": "A requirement a layout reads in the sample.",
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "words",
+          "document"
+        ],
+        "title": "SampleOut",
+        "type": "object"
+      },
       "SamplesOut": {
         "properties": {
           "accepts_upload": {
@@ -1971,6 +2185,11 @@
             "title": "Applied",
             "type": "boolean"
           },
+          "doubt": {
+            "default": "",
+            "title": "Doubt",
+            "type": "string"
+          },
           "evidence": {
             "title": "Evidence",
             "type": "string"
@@ -1983,11 +2202,37 @@
             "title": "Label",
             "type": "string"
           },
+          "likely": {
+            "default": true,
+            "title": "Likely",
+            "type": "boolean"
+          },
           "path": {
             "items": {
               "type": "string"
             },
             "title": "Path",
+            "type": "array"
+          },
+          "prefixes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Prefixes",
+            "type": "array"
+          },
+          "sample_count": {
+            "default": 0,
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "samples": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SampleOut"
+            },
+            "title": "Samples",
             "type": "array"
           },
           "value": {
@@ -2000,7 +2245,12 @@
           "evidence",
           "applied",
           "path",
-          "value"
+          "value",
+          "sample_count",
+          "samples",
+          "prefixes",
+          "doubt",
+          "likely"
         ],
         "title": "SuggestionOut",
         "type": "object"

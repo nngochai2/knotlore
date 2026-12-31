@@ -20,7 +20,8 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from app.configs.templates import config_template
-from app.pipeline.rules.engine import Block, Line, RuleEngine, column_named, header_row
+from app.pipeline.excerpts import clip, in_turn, word_count
+from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, column_named, header_row
 from app.pipeline.rules.schema import TableLayout, rule_file_from_dict
 from app.pipeline.suggest.cards import read_card
 from app.pipeline.suggest.lines import Entry, Prefix, judge, read_lines
@@ -28,13 +29,15 @@ from app.pipeline.suggest.obsidian import DRAFT_NAME
 from app.pipeline.suggest.tables import (
     COMMON_PREFIXES,
     ID_MIN_SHARE,
+    OTHER_PREFIXES,
     DocxTable,
     Reading,
     Row,
+    family,
     header_key,
     read_requirements,
 )
-from app.pipeline.suggest.types import Finding, Proposal, Suggestion, apply_suggestion, canonical
+from app.pipeline.suggest.types import Finding, Proposal, Sample, Suggestion, apply_suggestion, canonical
 
 __all__ = ["DocxTable", "DocxTables", "suggest_docx"]
 
@@ -43,6 +46,12 @@ MIN_ROWS = 2
 # And may read this share of its rows from the wrong column at most.
 MAX_MISREAD_SHARE = 0.1
 _EXAMPLES = 3
+_SAMPLES = 5
+# Listed after the other unticked layouts (#184): prefixes that usually name
+# use cases, user stories, acceptance criteria or messages, and doubts that say
+# the IDs are not requirements'.
+_ELSEWHERE = OTHER_PREFIXES | {"AC", "MSG", "UC", "US"}
+_UNLIKELY = ("too few to go by", "appear more than once")
 
 _SIMPLE_ID = re.compile(r"([A-Za-z]{1,10})([-_.\s‐‑]*)(\d{1,6})")
 _PREFIX = re.compile(r"(.*?[A-Za-z][A-Za-z0-9]*?)([-_.\s‐‑]*)\d{1,6}(?:[._‐‑-]\d{1,6})*[a-z]?")
@@ -61,10 +70,10 @@ class DocxTables:
     def blocks(self) -> tuple[Line | int, ...]:
         return self.body or tuple(range(len(self.tables)))
 
-    def read(self, engine: RuleEngine) -> list[tuple[str, str]]:
-        """(layout id, ID as written) of each requirement the rules read."""
+    def read(self, engine: RuleEngine) -> tuple[Requirement, ...]:
+        """The requirements the rules read."""
         blocks: list[Block] = [self.tables[b].rows if isinstance(b, int) else b for b in self.blocks]
-        return [(r.rule_id, r.id_text) for r in engine.read(blocks).requirements]
+        return engine.read(blocks).requirements
 
 
 def _plural(count: int, word: str) -> str:
@@ -301,6 +310,8 @@ class _Result:
     documents: int = 0
     unread: tuple[str, ...] = ()
     misread: tuple[str, ...] = ()
+    # (document, requirement) of each one read.
+    found: tuple[tuple[str, Requirement], ...] = ()
 
 
 def _taken(engine: RuleEngine, tables: Sequence[Reading]) -> Counter[str]:
@@ -321,19 +332,22 @@ def _try(draft: dict[str, Any], groups: Sequence[_Group]) -> list[_Result]:
     results = []
     for group in groups:
         read, unread, misread, documents = 0, [], [], set()
+        got: list[tuple[str, Requirement]] = []
         for table in group.tables:
             found = engine.requirements_in(table.table.rows) or ()
             texts = {r.id_text: r.body for r in found}
+            by_id = {r.id_text: r for r in found}
             for row in table.rows:
                 if row.req_id not in texts:
                     unread.append(row.req_id)
                     continue
                 read += 1
+                got.append((table.document, by_id[row.req_id]))
                 documents.add(table.document)
                 # A merged ID cell joins several rows' texts.
                 if row.text not in texts[row.req_id]:
                     misread.append(row.req_id)
-        results.append(_Result(read, len(documents), tuple(unread), tuple(misread)))
+        results.append(_Result(read, len(documents), tuple(unread), tuple(misread), tuple(got)))
     return results
 
 
@@ -515,7 +529,7 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
     if groups:
         engine = RuleEngine(rule_file_from_dict(trial))
         for doc in documents:
-            covered |= {(doc.path, id_text) for _, id_text in doc.read(engine)}
+            covered |= {(doc.path, r.id_text) for r in doc.read(engine)}
     entries = [entry for doc in documents for entry in read_lines(doc.path, doc.blocks)]
     prefixes = judge(entries, familiar, covered)
     sure_lines = _line_groups([p for p in prefixes if not p.other and not p.doubt])
@@ -552,7 +566,7 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
             evidence = f"{drafted.title()}: {_report(result)}"
             if isinstance(drafted, _Group):
                 evidence += _passed_over(drafted)
-            suggestions.append(_layout_suggestion(layout, evidence, applied=True))
+            suggestions.append(_layout_suggestion(layout, evidence, result, applied=True))
         _title(groups, sure_lines, suggestions)
         for drafted in ticked:
             if not _all_simple(drafted.ids):
@@ -581,7 +595,8 @@ def suggest_docx(documents: Sequence[DocxTables]) -> Proposal:
             doubts = "; ".join(dict.fromkeys(t.doubt for t in drafted.tables))
             passed = _passed_over(drafted)
         evidence = f"{drafted.title()}: would read {_report(result)}. Unsure: {doubts}{passed}"
-        suggestions.append(_layout_suggestion(layout, evidence, applied=False))
+        unlikely = _unlikely(drafted, result)
+        suggestions.append(_layout_suggestion(layout, evidence, result, applied=False, doubt=doubts, likely=not unlikely))
 
     unmapped += _other_findings(other_tables)
     unmapped += _other_lines([p for p in prefixes if p.other])
@@ -606,16 +621,19 @@ def _try_lines(
     by_layout: Counter[str] = Counter()
     documents_of: dict[str, set[str]] = defaultdict(set)
     read: set[tuple[str, str]] = set()
+    got: dict[str, list[tuple[str, Requirement]]] = defaultdict(list)
     for doc in documents:
-        for rule_id, id_text in doc.read(engine):
-            by_layout[rule_id] += 1
-            documents_of[rule_id].add(doc.path)
-            read.add((doc.path, id_text))
+        for requirement in doc.read(engine):
+            by_layout[requirement.rule_id] += 1
+            documents_of[requirement.rule_id].add(doc.path)
+            read.add((doc.path, requirement.id_text))
+            got[requirement.rule_id].append((doc.path, requirement))
     return [
         _Result(
             by_layout[layout["id"]],
             len(documents_of[layout["id"]]),
             tuple(e.req_id for e in group.entries if (e.document, e.req_id) not in read),
+            found=tuple(got[layout["id"]]),
         )
         for layout, group in zip(layouts, groups)
     ]
@@ -665,7 +683,36 @@ def _id_suggestions(
     )
 
 
-def _layout_suggestion(layout: dict[str, Any], evidence: str, applied: bool) -> Suggestion:
+def _samples(found: Sequence[tuple[str, Requirement]]) -> tuple[tuple[Sample, ...], tuple[str, ...]]:
+    """(a few of the requirements, their prefixes): one of each prefix before a
+    second of any, and of one prefix, one of each document first."""
+    by_prefix: dict[str, dict[str, list[tuple[str, Requirement]]]] = defaultdict(lambda: defaultdict(list))
+    for document, requirement in found:
+        by_prefix[family(requirement.id_text)][document].append((document, requirement))
+    sizes = {prefix: sum(map(len, documents.values())) for prefix, documents in by_prefix.items()}
+    prefixes = sorted(by_prefix, key=lambda p: (-sizes[p], p))
+    taken = in_turn([in_turn(list(by_prefix[p].values()), _SAMPLES) for p in prefixes], _SAMPLES)
+    samples = tuple(
+        Sample(requirement.req_id, clip(requirement.body), word_count(requirement.body), document)
+        for document, requirement in taken
+    )
+    return samples, tuple(p for p in prefixes if p)
+
+
+def _unlikely(drafted: _Group | _Lines, result: _Result) -> bool:
+    """Whether most of what the layout reads is more likely something else."""
+    if isinstance(drafted, _Lines):
+        doubtful = {p.name for p in drafted.prefixes if any(sign in p.doubt for sign in _UNLIKELY)}
+    else:
+        doubtful = {f for t in drafted.tables if any(sign in t.doubt for sign in _UNLIKELY) for f in t.families}
+    families = [family(requirement.id_text) for _, requirement in result.found]
+    return 2 * sum(f in _ELSEWHERE or f in doubtful for f in families) > len(families)
+
+
+def _layout_suggestion(
+    layout: dict[str, Any], evidence: str, result: _Result, applied: bool, doubt: str = "", likely: bool = True
+) -> Suggestion:
+    samples, prefixes = _samples(result.found)
     # A card's or a line's name already says what it is.
     label = f"Table layout: {layout['name']}" if layout["kind"] == "table" else layout["name"]
     return Suggestion(
@@ -675,6 +722,11 @@ def _layout_suggestion(layout: dict[str, Any], evidence: str, applied: bool) -> 
         applied=applied,
         path=("layouts",),
         value=layout,
+        sample_count=result.read,
+        samples=samples,
+        prefixes=prefixes,
+        doubt=doubt,
+        likely=likely,
     )
 
 
