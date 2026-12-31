@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -131,6 +132,11 @@ def as_dict(result: SuggestResult) -> dict[str, Any]:
                 "applied": s.applied,
                 "path": list(s.path),
                 "value": canonical(s.value),
+                "sample_count": s.sample_count,
+                "samples": [asdict(sample) for sample in s.samples],
+                "prefixes": list(s.prefixes),
+                "doubt": s.doubt,
+                "likely": s.likely,
             }
             for s in sorted(proposal.suggestions, key=lambda s: s.id)
         ],

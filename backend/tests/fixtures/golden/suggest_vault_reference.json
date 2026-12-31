@@ -51,7 +51,12 @@
         "rel_keywords",
         "references"
       ],
-      "value": "REFERENCES"
+      "value": "REFERENCES",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "include_folders",
@@ -64,7 +69,12 @@
       "value": [
         "3 - Tags",
         "6 - Main Notes"
-      ]
+      ],
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "main_folder",
@@ -74,7 +84,12 @@
       "path": [
         "main_folder"
       ],
-      "value": "6 - Main Notes"
+      "value": "6 - Main Notes",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     },
     {
       "id": "tags_folder",
@@ -84,7 +99,12 @@
       "path": [
         "tags_folder"
       ],
-      "value": "3 - Tags"
+      "value": "3 - Tags",
+      "sample_count": 0,
+      "samples": [],
+      "prefixes": [],
+      "doubt": "",
+      "likely": true
     }
   ],
   "unmapped": [

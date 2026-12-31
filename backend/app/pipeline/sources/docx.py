@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +95,19 @@ def _outline_level(element: Any) -> int | None:
     return int(value) if value is not None and value.isdecimal() else None
 
 
-def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
+# A document's styles by id, once each: resolving a paragraph's again for every
+# paragraph was most of the time a folder took to read.
+Styles = dict[str | None, tuple[bool, int | None]]
+
+
+def _style_of(paragraph: Paragraph, styles: Styles) -> tuple[bool, int | None]:
+    style_id = paragraph._p.style
+    if style_id not in styles:
+        styles[style_id] = _resolved_style(paragraph)
+    return styles[style_id]
+
+
+def _resolved_style(paragraph: Paragraph) -> tuple[bool, int | None]:
     """(whether the paragraph's style is a table of contents one, the outline
     level the style or one it is based on sets, or else the level of a built-in
     heading style among them)."""
@@ -121,10 +133,10 @@ def _style_of(paragraph: Paragraph) -> tuple[bool, int | None]:
     return contents, named if level is None else level
 
 
-def _line(paragraph: Paragraph) -> Line:
+def _line(paragraph: Paragraph, styles: Styles) -> Line:
     """The paragraph as the rules see it. A table of contents only repeats
     lines from elsewhere, so it is empty to them."""
-    contents, level = _style_of(paragraph)
+    contents, level = _style_of(paragraph, styles)
     if contents:
         return Line("")
     own = _outline_level(paragraph._p)
@@ -138,10 +150,11 @@ def body_blocks(document: Any) -> list[Line | tuple[str, list[TableRow]]]:
     with the nearest heading above it."""
     found: list[Line | tuple[str, list[TableRow]]] = []
     heading = ""
+    styles: Styles = {}
     for child in document.element.body:
         tag = _element_tag(child)
         if tag == "p":
-            line = _line(Paragraph(child, document))
+            line = _line(Paragraph(child, document), styles)
             found.append(line)
             if line.level is not None and line.text.strip():
                 heading = " ".join(line.text.split())
@@ -199,10 +212,11 @@ class DocxSourceAdapter:
         body_tables: list[BodyTable] = []
         paragraphs: dict[int, Paragraph] = {}
         lines: dict[int, Line] = {}
+        styles: Styles = {}
 
         def line_at(at: int) -> Line:
             if at not in lines:
-                lines[at] = _line(paragraphs[at])
+                lines[at] = _line(paragraphs[at], styles)
             return lines[at]
 
         def heading_above(table_at: int) -> str:
@@ -229,7 +243,7 @@ class DocxSourceAdapter:
                 if self.rule_file.context.include_non_br_tables:
                     rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
                 tables.append((len(blocks), table))
-                above = partial(heading_above, len(blocks))
+                above = cache(partial(heading_above, len(blocks)))
                 body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
                 as_context.append("\n".join(rows_text))
                 blocks.append(table_rows)
@@ -259,6 +273,7 @@ class DocxSourceAdapter:
                 "requirements": reading.requirements,
                 "unread_remarks": tuple(remarks),
                 "unread_tables": unread.tables,
+                "unread_ids": unread.ids,
             },
         )
 
@@ -289,7 +304,9 @@ class DocxSourceAdapter:
 
         unread_remarks = loaded.metadata["unread_remarks"]
         unread_tables = loaded.metadata["unread_tables"]
+        unread_ids = loaded.metadata["unread_ids"]
         assert isinstance(unread_remarks, tuple) and isinstance(unread_tables, tuple)
+        assert isinstance(unread_ids, tuple)
         remarks: list[str] = list(unread_remarks)
         if textless:
             remarks.append(f"No text for {', '.join(textless)}.")
@@ -326,4 +343,5 @@ class DocxSourceAdapter:
             warning=warning,
             document_warning=" ".join(remarks) or None,
             unread_tables=unread_tables,
+            unread_ids=unread_ids,
         )

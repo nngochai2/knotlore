@@ -116,14 +116,14 @@ describe.each(Object.keys(configs))("the %s Rules editor", (type) => {
 describe("the suggestions beside a draft", () => {
   it("names types plainly", () => {
     const list = (
-      <SuggestionsList
+      <SuggestionsList drafted={{}}
         schema={schemas.obsidian!}
         suggestions={[
           {
             id: "a",
             label: "## References → REFERENCES",
             evidence: "heading `## References`: 9 of 10 notes → REFERENCES",
-            applied: true,
+            sample_count: 0, samples: [], prefixes: [], doubt: "", likely: true, applied: true,
             path: ["rel_keywords", "references"],
             value: "REFERENCES",
           },
@@ -131,7 +131,7 @@ describe("the suggestions beside a draft", () => {
             id: "b",
             label: "“builds on” → DEPENDS_ON",
             evidence: "`adr/`: 3 notes → DECISION",
-            applied: false,
+            sample_count: 0, samples: [], prefixes: [], doubt: "", likely: true, applied: false,
             path: ["rel_keywords", "builds on"],
             value: "DEPENDS_ON",
           },

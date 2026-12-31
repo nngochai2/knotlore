@@ -6,7 +6,24 @@
 /** Stands for text that varies. */
 const ANY = "…";
 
+/** ID prefixes before a number: `^(?P<prefix>BR|FR)…`, `^(?:FR)…`. */
+const PREFIXES = /^\^?\((?:\?P<prefix>|\?:)((?:(?:\\.|[^()|\\])+\|)*(?:\\.|[^()|\\])+)\)(.*\\d.*)$/;
+/** What may follow the number of an ID kept as written, such as `.2b`. */
+const SUFFIXES = /\(\?:\[[^\]]*\]\\d\+\)\*(?:\[a-z\]\?)?/;
+
 export function readPattern(pattern: string): string | null {
+  const several = PREFIXES.exec(pattern);
+  if (!several) return readOne(pattern);
+  // One example for each prefix: "BR-123, FR-123 or NFR-123".
+  const [, names, after] = several;
+  const rest = after!.replace("(?P<number>", "(").replace(SUFFIXES, "");
+  const read = names!.split("|").map((name) => readOne(name + rest));
+  if (read.some((r) => r === null)) return null;
+  if (read.length === 1) return read[0]!;
+  return `${read.slice(0, -1).join(", ")} or ${read.at(-1)}`;
+}
+
+function readOne(pattern: string): string | null {
   let at = 0;
 
   function alternatives(): string | null {
@@ -77,7 +94,7 @@ export function readPattern(pattern: string): string | null {
     const body = match[1]!;
     const q = quantifier();
     // Separators: a dash if it's allowed, else a space.
-    if (/^(?:\\s|\\-|-|_| )+$/.test(body)) return body.includes("-") ? "-" : " ";
+    if (/^(?:\\s|\\-|\\\.|\.|-|‐|‑|_| )+$/.test(body)) return body.includes("-") ? "-" : " ";
     // A few letters to choose from, one of which may follow.
     if (/^[A-Za-z]{2,4}$/.test(body) && q.count === 1 && !q.many) return `(${body.split("").join("/")})`;
     return ANY;

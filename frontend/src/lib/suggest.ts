@@ -22,6 +22,8 @@ export type SuggestedDraft = {
   suggestions: Suggestion[];
   unmapped: Finding[];
   notice: string | null;
+  /** How much of the folder the draft is based on, when not all of it. */
+  sample?: { scanned: number; found: number } | null;
   sourcePath: string;
 };
 
@@ -46,6 +48,7 @@ export function suggestedDraft(
     suggestions: result.suggestions,
     unmapped: result.unmapped,
     notice: sampledNotice(result),
+    sample: result.sampled ? { scanned: result.scanned, found: result.found } : null,
     sourcePath,
   };
 }

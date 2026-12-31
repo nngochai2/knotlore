@@ -33,7 +33,7 @@ describe("what a preview didn't read", () => {
       documents: ["a.docx", "b.docx"],
       document: "a.docx",
       entity_counts: {},
-      documents_to_check: [
+      layouts: [], missed: { total: 0, items: [] }, other_form: { total: 0, items: [] }, documents_to_check: [
         { document: "a.docx", warnings: ["About a."], unread_tables: [] },
         { document: "b.docx", warnings: ["About b."], unread_tables: [] },
       ],

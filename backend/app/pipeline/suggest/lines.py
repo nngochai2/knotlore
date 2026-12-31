@@ -40,6 +40,11 @@ _NEEDS_MODAL = frozenset(["RQ"])
 _MODAL = re.compile(r"\b(shall|must|should)\b", re.IGNORECASE)
 # `3.2.1`: typed numbers, which change when a person renumbers.
 TYPED_ID = re.compile(r"\d+(?:\.\d+){2,}")
+# The doubt about a prefix that is neither familiar nor worded as a requirement.
+UNFAMILIAR = "IDs aren't seen under a requirement header"
+# Doubts that say the IDs are likely no requirements' (#184).
+TOO_FEW = "too few to go by"
+REPEATED = "appear more than once"
 _SENTENCE_END = re.compile(r"[.!?。;；:：]$")
 
 
@@ -180,11 +185,11 @@ def judge(entries: Sequence[Entry], familiar: set[str], covered: set[tuple[str, 
                 continue
             doubts.append("typed numbers change when the document is renumbered")
         elif not (modal or (name in familiar and name not in _NEEDS_MODAL)):
-            doubts.append(f"`{name}` IDs aren't seen under a requirement header")
+            doubts.append(f"`{name}` {UNFAMILIAR}")
         if len({e.req_id for e in here}) < MIN_IDS:
-            doubts.append("one ID is too few to go by")
+            doubts.append(f"one ID is {TOO_FEW}")
         if once < MIN_ONCE_SHARE:
-            doubts.append("its IDs appear more than once")
+            doubts.append(f"its IDs {REPEATED}")
         if mixed:
             doubts.append(mixed)
         prefixes.append(Prefix(kind, name, here, reads_on, doubt="; ".join(doubts)))

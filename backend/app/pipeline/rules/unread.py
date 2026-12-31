@@ -11,6 +11,9 @@ Extends the #179 warning, for rule files with `layouts`, to four cases:
    match no pattern.
 
 In 1 to 3 an ID that was read elsewhere in the document isn't reported.
+Each ID is first recorded with its place; the sentences are written from
+those records, which a preview also shows (#184).
+
 Also lists the unread tables with a column of IDs, which a preview shows.
 """
 
@@ -19,8 +22,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from app.pipeline.rules.engine import (
+    AFTER_ID,
     Block,
     CompiledLayout,
     Line,
@@ -35,7 +40,7 @@ from app.pipeline.rules.engine import (
     written_id,
 )
 from app.pipeline.rules.schema import CardLayout, TableLayout
-from app.pipeline.types import UnreadTable
+from app.pipeline.types import UnreadId, UnreadTable
 
 # What looks like an ID, whatever the patterns say: letters, then a number.
 # `BR01`, `FR-APP-1`, `FR-4.3`, `SRS-AGT-0004`. A space alone joins them only
@@ -84,6 +89,8 @@ class Unread:
     # Sentences for the document's warning.
     remarks: tuple[str, ...] = ()
     tables: tuple[UnreadTable, ...] = ()
+    # The IDs the sentences are about, one record for each place.
+    ids: tuple[UnreadId, ...] = ()
 
 
 def find_unread(engine: RuleEngine, blocks: Sequence[Block], tables: Sequence[BodyTable], reading: Reading) -> Unread:
@@ -95,13 +102,21 @@ def find_unread(engine: RuleEngine, blocks: Sequence[Block], tables: Sequence[Bo
         return Unread(tables=listed)
 
     read = {requirement.req_id for requirement in reading.requirements}
+    unclaimed_ids, unclaimed_places = _in_unclaimed_tables(layouts, unclaimed, read)
+    started_ids, cut_ids = _in_lines(layouts, blocks, reading, read)
+    claimed_ids = _in_claimed_tables(layouts, tables, reading, read)
+    familiar_ids = _in_familiar_tables(layouts, unclaimed)
     remarks = [
-        _in_unclaimed_tables(layouts, unclaimed, read),
-        *_in_lines(layouts, blocks, reading, read),
-        _in_claimed_tables(layouts, tables, reading, read),
-        _in_familiar_tables(layouts, unclaimed),
+        _unclaimed_remark(unclaimed_ids, unclaimed_places),
+        *_line_remarks(started_ids, cut_ids),
+        _claimed_remark(tables, claimed_ids),
+        _familiar_remark(tables, familiar_ids),
     ]
-    return Unread(tuple(remark for remark in remarks if remark), listed)
+    return Unread(
+        tuple(remark for remark in remarks if remark),
+        listed,
+        (*unclaimed_ids, *started_ids, *cut_ids, *claimed_ids, *familiar_ids),
+    )
 
 
 def _unread_id(matches: Iterable[tuple[CompiledLayout, re.Match[str]]], read: set[str]) -> str | None:
@@ -158,81 +173,146 @@ def _places(places: Sequence[str]) -> str:
     return f"{named}; and {left} more {'table' if left == 1 else 'tables'}" if left > 0 else named
 
 
-def _in_unclaimed_tables(layouts: Sequence[CompiledLayout], unclaimed: Sequence[BodyTable], read: set[str]) -> str:
-    ids: dict[str, None] = {}
+def _beside(row: TableRow, cell: str) -> str:
+    """What stands beside an ID in its row: the longest other cell that is
+    not an ID itself."""
+    others = (other for other in row.cells if other != cell and not _looks_like_id(other))
+    return max(others, key=len, default="")
+
+
+def _in_table(
+    reason: Literal["not_read", "other_form"],
+    layouts: Sequence[CompiledLayout],
+    table: BodyTable,
+    row: TableRow,
+    column: int,
+    req_id: str,
+    cell: str,
+) -> UnreadId:
+    name = _column_name(table.rows, column, layouts)
+    return UnreadId(reason, req_id, _beside(row, cell), table.position, table.heading, name)
+
+
+def _in_unclaimed_tables(
+    layouts: Sequence[CompiledLayout], unclaimed: Sequence[BodyTable], read: set[str]
+) -> tuple[list[UnreadId], list[str]]:
+    """The records, and where the sentence says they are: each table with its
+    columns from left to right."""
+    records: list[UnreadId] = []
     places: list[str] = []
     for table in unclaimed:
-        columns: dict[int, None] = {}
+        columns: set[int] = set()
         for row in table.rows:
             for column, cell in _columns(row):
                 matches = ((layout, match) for layout in layouts if (match := layout.id_re.match(cell)))
                 found = _unread_id(matches, read)
                 if found is not None:
-                    ids[found] = None
-                    columns[column] = None
+                    records.append(_in_table("not_read", layouts, table, row, column, found, cell))
+                    columns.add(column)
         if columns:
             names = ", ".join(_column_name(table.rows, column, layouts) for column in sorted(columns))
             places.append(f"{_place(table)} ({names})")
+    return records, places
+
+
+def _unclaimed_remark(records: Sequence[UnreadId], places: Sequence[str]) -> str:
+    ids = list(dict.fromkeys(record.req_id for record in records))
     if not ids:
         return ""
     verb = "wasn't" if len(ids) == 1 else "weren't"
-    return f"{_ids(list(ids))} {verb} read. No layout reads {_places(places)}."
+    return f"{_ids(ids)} {verb} read. No layout reads {_places(places)}."
+
+
+def _after(text: str, req_id_end: int) -> str:
+    """The text of a line after its ID."""
+    after = AFTER_ID.match(text, req_id_end)
+    return text[after.end() if after else req_id_end :].strip()
 
 
 def _in_lines(
     layouts: Sequence[CompiledLayout], blocks: Sequence[Block], reading: Reading, read: set[str]
-) -> tuple[str, str]:
+) -> tuple[list[UnreadId], list[UnreadId]]:
     """Of the lines no layout read: those starting with an ID, and those whose
     ID no pattern covers all of."""
-    ids: dict[str, None] = {}
-    cut: dict[str, None] = {}
+    started: list[UnreadId] = []
+    cut: list[UnreadId] = []
+    heading = ""
     for at, block in enumerate(blocks):
-        # A line taken into the requirement above counts as not read.
-        if not isinstance(block, Line) or at in reading.started:
+        if not isinstance(block, Line):
             continue
         text = block.text.strip()
-        matches = [(layout, found[0]) for layout in layouts if (found := id_at_start(layout.id_re, text))]
+        if block.level is not None and text:
+            heading = " ".join(text.split())
+        # A line taken into the requirement above counts as not read.
+        if at in reading.started:
+            continue
+        matches = [(layout, found) for layout in layouts if (found := id_at_start(layout.id_re, text))]
         if matches:
-            found_id = _unread_id(matches, read)
+            found_id = _unread_id([(layout, found[0]) for layout, found in matches], read)
             if found_id is not None:
-                ids[found_id] = None
+                match, matched = matches[0][1]
+                beside = _after(matched, match.end())
+                started.append(UnreadId("not_read", found_id, beside, None, heading, None))
             continue
         # The longest, where patterns stop at different places.
         whole = max((i for layout in layouts if (i := cut_id(layout.id_re, text))), key=len, default=None)
         if whole is not None and whole not in read:
-            cut[whole] = None
+            beside = _after(text, text.index(whole) + len(whole))
+            cut.append(UnreadId("other_form", whole, beside, None, heading, None))
+    return started, cut
 
+
+def _line_remarks(started: Sequence[UnreadId], cut: Sequence[UnreadId]) -> tuple[str, str]:
+    ids = list(dict.fromkeys(record.req_id for record in started))
+    cut_ids = list(dict.fromkeys(record.req_id for record in cut))
     unread_remark = cut_remark = ""
     if ids:
         verb = "starts" if len(ids) == 1 else "start"
-        unread_remark = f"{_ids(list(ids))} {verb} a paragraph or heading that no layout read."
-    if cut:
-        one = len(cut) == 1
+        unread_remark = f"{_ids(ids)} {verb} a paragraph or heading that no layout read."
+    if cut_ids:
+        one = len(cut_ids) == 1
         cut_remark = (
-            f"{_ids(list(cut))} {'starts' if one else 'start'} a paragraph or heading, but no ID pattern covers all of "
+            f"{_ids(cut_ids)} {'starts' if one else 'start'} a paragraph or heading, but no ID pattern covers all of "
             f"{'it' if one else 'them'}, so {'it wasn' if one else 'they weren'}'t read."
         )
     return unread_remark, cut_remark
 
 
-def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[str]:
-    """What stands where the layout looks for IDs."""
+def _data_id_cells(layout: CompiledLayout, rows: Sequence[TableRow]) -> list[tuple[TableRow, int, str]]:
+    """What stands where the layout looks for IDs: (row, grid column, text)."""
     spec = layout.spec
     if isinstance(spec, CardLayout):
-        return cells_beside(rows, spec.id_labels)
+        beside: list[tuple[TableRow, int, str]] = []
+        for label in spec.id_labels:
+            for row in rows:
+                # A card's ID is in the cell after its label.
+                values = cells_beside([row], (label,))
+                beside.extend((row, _grid_column(row, row.cells, value), value) for value in values)
+        return beside
     assert isinstance(spec, TableLayout)
     header = header_row(spec, rows)
     if header is None:
         return []
     first, id_grid, _ = header
-    cells: list[str] = []
+    cells: list[tuple[TableRow, int, str]] = []
     for row in rows[first:]:
         at = id_index(spec, row, id_grid)
         # A row merged into one cell is a note or a section title.
         if at is None or (len(row.cells) == 1 and len(row.columns) > 1):
             continue
-        cells.append(row.cells[at])
+        column = next((column for column, index in _columns_of(row) if index == at), at)
+        cells.append((row, column, row.cells[at]))
     return cells
+
+
+def _columns_of(row: TableRow) -> Sequence[tuple[int, int]]:
+    return row.columns or tuple((i, i) for i in range(len(row.cells)))
+
+
+def _grid_column(row: TableRow, cells: Sequence[str], value: str) -> int:
+    """The grid column of the first cell after the first that reads `value`."""
+    at = next((i for i in range(1, len(cells)) if cells[i].strip() == value), 0)
+    return next((column for column, index in _columns_of(row) if index == at), at)
 
 
 def _unread_row_id(
@@ -250,35 +330,39 @@ def _unread_row_id(
 
 def _in_claimed_tables(
     layouts: Sequence[CompiledLayout], tables: Sequence[BodyTable], reading: Reading, read: set[str]
-) -> str:
+) -> list[UnreadId]:
     by_id = {layout.spec.id: layout for layout in layouts}
-    ids: dict[str, None] = {}
-    places: list[str] = []
+    records: list[UnreadId] = []
     for table in tables:
         rule_id = reading.claimed.get(table.at)
         if rule_id is None:
             continue
-        reader = by_id[rule_id]
-        cells = _data_id_cells(reader, table.rows)
-        left = [found for cell in cells if (found := _unread_row_id(layouts, reader, cell, read)) is not None]
-        if left:
-            ids.update(dict.fromkeys(left))
-            places.append(_place(table))
+        for row, column, cell in _data_id_cells(by_id[rule_id], table.rows):
+            found = _unread_row_id(layouts, by_id[rule_id], cell, read)
+            if found is not None:
+                matched = _matches_a_pattern(layouts, cell)
+                reason: Literal["not_read", "other_form"] = "not_read" if matched else "other_form"
+                records.append(_in_table(reason, layouts, table, row, column, found, cell))
+    return records
+
+
+def _claimed_remark(tables: Sequence[BodyTable], records: Sequence[UnreadId]) -> str:
+    ids = list(dict.fromkeys(record.req_id for record in records))
     if not ids:
         return ""
+    positions = {record.table for record in records}
+    places = [_place(table) for table in tables if table.position in positions]
     one = len(ids) == 1
     return (
-        f"{_ids(list(ids))} {'doesn' if one else 'don'}'t match the pattern of the layout reading "
+        f"{_ids(ids)} {'doesn' if one else 'don'}'t match the pattern of the layout reading "
         f"{'its' if one else 'their'} table. "
         f"{'Its row' if one else 'Their rows'} in {_places(places)} {'wasn' if one else 'weren'}'t read."
     )
 
 
-def _in_familiar_tables(layouts: Sequence[CompiledLayout], unclaimed: Sequence[BodyTable]) -> str:
-    ids: dict[str, None] = {}
-    places: list[str] = []
+def _in_familiar_tables(layouts: Sequence[CompiledLayout], unclaimed: Sequence[BodyTable]) -> list[UnreadId]:
+    records: list[UnreadId] = []
     for table in unclaimed:
-        unknown: list[str] = []
         for layout in layouts:
             spec = layout.spec
             if isinstance(spec, TableLayout):
@@ -287,15 +371,21 @@ def _in_familiar_tables(layouts: Sequence[CompiledLayout], unclaimed: Sequence[B
                     continue
             elif not (isinstance(spec, CardLayout) and cells_beside(table.rows, spec.text_labels)):
                 continue
-            unknown.extend(_unknown_ids(layouts, _data_id_cells(layout, table.rows)))
-        if unknown:
-            ids.update(dict.fromkeys(unknown))
-            places.append(_place(table))
+            for row, column, cell in _data_id_cells(layout, table.rows):
+                if _unknown_ids(layouts, [cell]):
+                    records.append(_in_table("other_form", layouts, table, row, column, cell, cell))
+    return records
+
+
+def _familiar_remark(tables: Sequence[BodyTable], records: Sequence[UnreadId]) -> str:
+    ids = list(dict.fromkeys(record.req_id for record in records))
     if not ids:
         return ""
+    positions = {record.table for record in records}
+    places = [_place(table) for table in tables if table.position in positions]
     verb = "matches" if len(ids) == 1 else "match"
     return (
-        f"{_ids(list(ids))} {verb} no ID pattern, so nothing was read from {_places(places)}, "
+        f"{_ids(ids)} {verb} no ID pattern, so nothing was read from {_places(places)}, "
         "despite a layout's headers or labels."
     )
 

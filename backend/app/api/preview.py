@@ -61,6 +61,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.api._models import ResponseModel
+from app.api._review import LayoutSummaryOut, MissedListOut, layout_summaries, missed_lists
 from app.api._schema_errors import from_validation_error, schema_errors
 from app.configs.store import (
     ConfigDetail,
@@ -159,6 +160,11 @@ class FolderSummaryOut(ResponseModel):
     entity_counts: dict[str, int]
     # The documents with warnings or tables nothing read, sorted.
     documents_to_check: list[DocumentToCheckOut] = []
+    # What each layout read across the folder, in the config's order.
+    layouts: list[LayoutSummaryOut] = []
+    # IDs that weren't read: those a pattern matches, and those it doesn't.
+    missed: MissedListOut = MissedListOut()
+    other_form: MissedListOut = MissedListOut()
 
 
 class ExtractionResultOut(ResponseModel):
@@ -287,6 +293,7 @@ def _run_dryrun_for_doc(
     names: dict[str, str],
     counts: Counter[str] | None = None,
     to_check: list[DocumentToCheckOut] | None = None,
+    every: dict[str, ExtractionResult] | None = None,
 ) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
@@ -303,6 +310,8 @@ def _run_dryrun_for_doc(
     # The run covered every document in the source, so the names of nodes
     # the target only links to are here too.
     names.update({e.id: e.name for result in sink.results.values() for e in result.entities})
+    if every is not None:
+        every.update(sink.results)
     if counts is not None:
         # By node, as the graph would hold them: one written by two documents counts once.
         types = {e.id: e.type for result in sink.results.values() for e in result.entities}
@@ -459,13 +468,22 @@ def create_preview_router(
         names: dict[str, str] = {}
         counts: Counter[str] = Counter()
         to_check: list[DocumentToCheckOut] = []
-        result = _run_dryrun_for_doc(adapter, source_path, config, target.doc_id, names, counts, to_check)
+        every: dict[str, ExtractionResult] = {}
+        result = _run_dryrun_for_doc(
+            adapter, source_path, config, target.doc_id, names, counts, to_check, every
+        )
+        labels = {doc.doc_id: name for name, doc in by_name.items()}
+        layouts = [layout.id for layout in getattr(config, "layouts", ())]
+        missed, other_form = missed_lists(every, labels)
         out = _to_extraction_result_out(result, names)
         out.folder = FolderSummaryOut(
             documents=documents,
             document=chosen,
             entity_counts=dict(sorted(counts.items())),
             documents_to_check=to_check,
+            layouts=layout_summaries(every, labels, layouts) if detail.source_type == "docx" else [],
+            missed=missed,
+            other_form=other_form,
         )
         return out
 

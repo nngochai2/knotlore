@@ -20,6 +20,8 @@ One way a Word document writes requirements: how to recognise it, where the ID a
 ## What wasn't read
 The part of a Word document a rule file with [[layout|layouts]] didn't read but looks like it should have, said in the document's warning (ADR-0049 section 6). Apart from it, a preview lists **tables to look at**: tables nothing read that have a column of what look like IDs. Those aren't warnings, since most hold change requests, part numbers or test cases.
 
+A preview of a folder also lists each ID the warning names, with its text and place. Those a layout's pattern matches **look missed**; those that look like an ID but that no pattern matches all of are IDs in a **different ID form**.
+
 ## Rule ID
 The stable, generated `id` on each `layouts`, `category_signal` and `named_extraction` entry in a rule file — distinct from its human-editable `name`. Never changes when the rule is renamed; is the join key for `corrections.originating_rule_id` (spec §6.4). See ADR-0005.
 

@@ -115,6 +115,25 @@ class UnreadTable:
 
 
 @dataclass(frozen=True)
+class UnreadId:
+    """One ID that no layout read, and where it stands: what the document's
+    warning names, kept for a preview to show (#184)."""
+
+    # `not_read`: a pattern matches it. `other_form`: it looks like an ID, but
+    # no pattern matches all of it.
+    reason: Literal["not_read", "other_form"]
+    req_id: str
+    # What stands beside it, or "".
+    text: str
+    # The table's number from 1, or None for a paragraph or heading.
+    table: int | None
+    # The heading above it, or the heading it is itself.
+    heading: str
+    # `column "Ref"`, or `column 2`; None for a paragraph or heading.
+    column: str | None
+
+
+@dataclass(frozen=True)
 class ExtractionResult:
     """Output of extraction + rule engine for one document; the shape
     `SinkAdapter.write()` consumes and `DryRunSink` collects verbatim.
@@ -133,7 +152,8 @@ class ExtractionResult:
     requirement with no text. Reading it again would say the same, so unlike
     `warning` it doesn't make the next run retry.
 
-    `unread_tables` is for a preview only: a run doesn't report it.
+    `unread_tables` and `unread_ids` are for a preview only: a run doesn't
+    report them.
     """
 
     doc_id: str
@@ -143,6 +163,7 @@ class ExtractionResult:
     warning: str | None = None
     document_warning: str | None = None
     unread_tables: tuple[UnreadTable, ...] = ()
+    unread_ids: tuple[UnreadId, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,16 @@ class SuggestRequest(BaseModel):
     source_path: str
 
 
+class SampleOut(ResponseModel):
+    """A requirement a layout reads in the sample."""
+
+    id: str
+    # Its start, if it is long.
+    text: str
+    words: int
+    document: str
+
+
 class SuggestionOut(ResponseModel):
     id: str
     label: str
@@ -46,6 +56,15 @@ class SuggestionOut(ResponseModel):
     # Where `value` goes in the config: a list there gains it, anything else is replaced.
     path: list[str]
     value: Any
+    # A layout's only: how many requirements it reads in the sample, a few of
+    # them (one of each prefix first) and the prefixes, the most frequent first.
+    sample_count: int = 0
+    samples: list[SampleOut] = []
+    prefixes: list[str] = []
+    # Why it is offered unticked.
+    doubt: str = ""
+    # False when most of what it reads is more likely something else: listed last.
+    likely: bool = True
 
 
 class FindingOut(ResponseModel):

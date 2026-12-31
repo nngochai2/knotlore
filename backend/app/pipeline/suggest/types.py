@@ -21,6 +21,27 @@ class Suggestion:
     applied: bool
     path: tuple[str, ...]
     value: Any
+    # A layout's only, so that it can be judged before it is ticked (#184):
+    # how many requirements it reads in the sample, a few of them, and their
+    # ID prefixes, the most frequent first.
+    sample_count: int = 0
+    samples: tuple[Sample, ...] = ()
+    prefixes: tuple[str, ...] = ()
+    # Why it is offered unticked.
+    doubt: str = ""
+    # False when most of what it reads is more likely something else.
+    likely: bool = True
+
+
+@dataclass(frozen=True)
+class Sample:
+    """One requirement a layout reads in the sample."""
+
+    id: str
+    # Its start, if it is long.
+    text: str
+    words: int
+    document: str
 
 
 @dataclass(frozen=True)
