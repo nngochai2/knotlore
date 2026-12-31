@@ -5,7 +5,7 @@
  * The counts and rows are the preview's, which the editor runs again after a
  * change. Requirement text comes from the user's documents and is shown as
  * plain text. */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ConfigData, Finding, Suggestion } from "@/api/configs";
 import type { Schemas } from "@/api/http";
@@ -23,6 +23,7 @@ import {
   readFirst,
   turnOff,
   turnOn,
+  layoutIdOf,
   type Example,
   type LayoutSummary,
   type Missed,
@@ -35,6 +36,7 @@ import { cn, plural } from "@/lib/utils";
 const EXAMPLES = 3;
 const UNSURE = 8;
 const MISSED = 20;
+const TABLES = 5;
 
 export function DraftReview({
   schema,
@@ -79,18 +81,51 @@ export function DraftReview({
   const missedCount = (missed?.total ?? 0) + (otherForm?.total ?? 0);
   const plain = plainValues(schema);
   const others = suggestions.filter((s) => !s.applied && !isLayout(s));
+  const tables = unreadTables(folder?.documents_to_check ?? []);
+  const unsureAt = useRef<HTMLDivElement>(null);
+  const [goToUnsure, setGoToUnsure] = useState(false);
+  useEffect(() => {
+    if (!goToUnsure) return;
+    unsureAt.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    unsureAt.current?.focus({ preventScroll: true });
+    setGoToUnsure(false);
+  }, [goToUnsure]);
+  // Turning a layout off or on moves it, so the focus goes with it.
+  const toggled = useRef<string | null>(null);
+  useEffect(() => {
+    if (toggled.current === null) return;
+    document.getElementById(toggled.current)?.focus({ preventScroll: true });
+    toggled.current = null;
+  }, [draft]);
+  const toggle = (id: string, data: ConfigData) => {
+    toggled.current = `layout-${id}`;
+    onChange(data);
+  };
+  const looks = missedCount === 1 ? "looks" : "look";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px]" aria-busy={!current}>
       <div className="border-b border-[var(--border)] px-4 py-3">
         <p role="status" className="m-0 text-base font-semibold text-[var(--ink)]">
           {folder
-            ? `${plural(total, "requirement")} from ${plural(folder.documents.length, "document")} · ${missedCount} ${missedCount === 1 ? "looks" : "look"} missed`
+            ? `${plural(total, "requirement")} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
             : "Reading your folder…"}
           {folder && !current && !error && (
             <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">Updating counts…</span>
           )}
         </p>
+        {unsure.length > 0 && (
+          <button
+            type="button"
+            className="mt-0.5 cursor-pointer text-xs font-medium text-[var(--accent-ink)] underline"
+            onClick={() => {
+              setSide("found");
+              setGoToUnsure(true);
+            }}
+          >
+            {plural(unsure.length, "layout")} to decide on
+          </button>
+        )}
         {sample && folder && (
           <p className="m-0 mt-0.5 text-xs text-[var(--ink-muted)]">
             {sample.scanned} of {sample.found} files were read to draft these rules; the counts are from all{" "}
@@ -117,7 +152,9 @@ export function DraftReview({
             className="flex-1"
             onClick={() => setSide(value)}
           >
-            {value === "found" ? `Found ${total}` : `Missed ${missedCount}`}
+            {value === "found"
+              ? `Found ${total}`
+              : `Missed ${missedCount}${tables.length > 0 ? ` · ${plural(tables.length, "table")}` : ""}`}
           </Button>
         ))}
       </div>
@@ -125,7 +162,10 @@ export function DraftReview({
       <div className="grid min-h-0 flex-1 md:grid-cols-2 md:overflow-hidden">
         <section
           aria-label="Layouts"
-          className={cn("min-w-0 space-y-3 px-4 py-3 md:overflow-y-auto", side !== "found" && "max-md:hidden")}
+          className={cn(
+            "flex min-w-0 flex-col gap-3 px-4 py-3 md:overflow-y-auto",
+            side !== "found" && "max-md:hidden",
+          )}
         >
           <Heading>Layouts</Heading>
           {layoutsOf(draft).length === 0 && (
@@ -134,7 +174,7 @@ export function DraftReview({
               {firstColumn ? `: ${plural(firstColumn.requirement_count, "requirement")}` : ""}.
             </div>
           )}
-          {firstColumn && <Examples summary={firstColumn} />}
+          {firstColumn && <Examples summary={firstColumn} title="the first column" />}
           {on.map((layout, at) => (
             <On
               key={layout.id}
@@ -142,7 +182,7 @@ export function DraftReview({
               first={at === 0}
               current={current}
               title={plain(layout.title)}
-              onOff={() => layout.suggestion && onChange(turnOff(draft, layout.suggestion))}
+              onOff={() => layout.suggestion && toggle(layout.id, turnOff(draft, layout.suggestion))}
               onTryFirst={() => onChange(readFirst(draft, layout.id))}
             />
           ))}
@@ -151,16 +191,18 @@ export function DraftReview({
             <>
               <Heading>Turned off</Heading>
               {turnedOff.map((s) => (
-                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => onChange(turnOn(draft, s, drafted))} />
+                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
               ))}
             </>
           )}
 
           {unsure.length > 0 && (
             <>
-              <Heading hint="Turn one on if its rows are requirements.">Not sure</Heading>
+              <div ref={unsureAt} tabIndex={-1}>
+                <Heading hint="Turn one on if its rows are requirements.">Not sure</Heading>
+              </div>
               {unsure.slice(0, UNSURE).map((s) => (
-                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => onChange(turnOn(draft, s, drafted))} />
+                <Off key={s.id} suggestion={s} title={plain(s.label)} onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))} />
               ))}
               {unsure.length > UNSURE && (
                 <Fold title={`${unsure.length - UNSURE} more`}>
@@ -170,7 +212,7 @@ export function DraftReview({
                         key={s.id}
                         suggestion={s}
                         title={plain(s.label)}
-                        onOn={() => onChange(turnOn(draft, s, drafted))}
+                        onOn={() => toggle(layoutIdOf(s), turnOn(draft, s, drafted))}
                       />
                     ))}
                   </div>
@@ -205,7 +247,7 @@ export function DraftReview({
         <section
           aria-label="Looks missed"
           className={cn(
-            "min-w-0 space-y-3 border-[var(--border)] px-4 py-3 md:overflow-y-auto md:border-l",
+            "flex min-w-0 flex-col gap-3 border-[var(--border)] px-4 py-3 md:overflow-y-auto md:border-l",
             side !== "missed" && "max-md:hidden",
           )}
         >
@@ -215,7 +257,12 @@ export function DraftReview({
           ) : missed && missed.total > 0 ? (
             <MissedList list={missed} />
           ) : (
-            folder && <Empty>Nothing looks missed.</Empty>
+            folder && (
+              <p className="m-0 rounded-md bg-[var(--ok-soft)] p-2.5 text-xs text-[var(--ink)]">
+                Nothing looks missed: every ID like the ones your rules read was read.
+                {tables.length > 0 && " Check the tables below for requirements written another way."}
+              </p>
+            )
           )}
 
           {otherForm && otherForm.total > 0 && (
@@ -233,7 +280,8 @@ export function DraftReview({
             </>
           )}
 
-          {folder && <ToCheck documents={folder.documents_to_check ?? []} />}
+          {tables.length > 0 && <UnreadTables tables={tables} />}
+          {folder && <Warnings documents={folder.documents_to_check ?? []} />}
 
           {unmapped.length > 0 && (
             <Fold title={`Other findings (${unmapped.length})`}>
@@ -346,13 +394,13 @@ function On({
           )}
         </div>
       </div>
-      {summary && <Examples summary={summary} />}
+      {summary && <Examples summary={summary} title={title} />}
     </Card>
   );
 }
 
 function Off({ suggestion, title, onOn }: { suggestion: Suggestion; title: string; onOn: () => void }) {
-  const id = `layout-${suggestion.id}`;
+  const id = `layout-${layoutIdOf(suggestion)}`;
   const count = suggestion.sample_count ?? 0;
   const prefixes = suggestion.prefixes ?? [];
   return (
@@ -376,7 +424,7 @@ function Off({ suggestion, title, onOn }: { suggestion: Suggestion; title: strin
   );
 }
 
-function Examples({ summary }: { summary: LayoutSummary }) {
+function Examples({ summary, title }: { summary: LayoutSummary; title: string }) {
   const [shown, setShown] = useState(EXAMPLES);
   const left = summary.examples.length - shown;
   return (
@@ -386,6 +434,7 @@ function Examples({ summary }: { summary: LayoutSummary }) {
         <button
           type="button"
           className="mt-1.5 cursor-pointer text-xs font-medium text-[var(--accent-ink)] underline"
+          aria-label={`Show ${left} more from ${title}`}
           onClick={() => setShown(summary.examples.length)}
         >
           Show {left} more
@@ -393,7 +442,9 @@ function Examples({ summary }: { summary: LayoutSummary }) {
       )}
       {summary.long_count > 0 && (
         <div className="mt-2">
-          <Fold title={`${plural(summary.long_count, "very long requirement")}: they may have taken in more than theirs`}>
+          <Fold
+            title={`${plural(summary.long_count, "very long requirement")}. ${summary.long_count === 1 ? "It" : "They"} may include text that isn't part of ${summary.long_count === 1 ? "it" : "them"}.`}
+          >
             <Rows rows={summary.long} />
           </Fold>
         </div>
@@ -408,7 +459,7 @@ function Rows({ rows }: { rows: (Schemas["SampleOut"] | Example)[] }) {
     <ul className="m-0 mt-2 list-none space-y-1.5 p-0">
       {rows.map((row) => (
         <li key={`${row.document}|${row.id}`} className="border-t border-[var(--border)] pt-1.5">
-          <p className="m-0 line-clamp-2 break-words text-[var(--ink)]">
+          <p className="m-0 line-clamp-3 break-words whitespace-pre-line text-[var(--ink)]">
             <span className="mr-1.5 font-semibold">{row.id}</span>
             {row.text || <span className="text-[var(--warn)]">No text</span>}
           </p>
@@ -463,38 +514,60 @@ function MissedList({ list }: { list: Schemas["MissedListOut"] }) {
   );
 }
 
-function ToCheck({ documents }: { documents: Schemas["DocumentToCheckOut"][] }) {
-  const tables = documents.flatMap((d) => d.unread_tables.map((t) => ({ document: d.document, ...t })));
-  const warned = documents.filter((d) => d.warnings.length > 0);
+type UnreadTable = Schemas["UnreadTableOut"] & { document: string };
+
+/** The folder's tables nothing read, the ones with the most IDs first. */
+function unreadTables(documents: Schemas["DocumentToCheckOut"][]): UnreadTable[] {
+  return documents
+    .flatMap((d) => d.unread_tables.map((t) => ({ document: d.document, ...t })))
+    .sort((a, b) => b.id_count - a.id_count || a.document.localeCompare(b.document) || a.position - b.position);
+}
+
+/** A whole table of requirements under a prefix the draft doesn't know is
+ * only found here, so the biggest ones are open. */
+function UnreadTables({ tables }: { tables: UnreadTable[] }) {
+  const list = (some: UnreadTable[]) => (
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {some.map((t) => (
+        <li
+          key={`${t.document}|${t.position}`}
+          className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5"
+        >
+          <p className="m-0 break-words text-[var(--ink)]">
+            {t.ids.join(", ")}
+            {t.id_count > t.ids.length && ` and ${t.id_count - t.ids.length} more`}
+          </p>
+          <p className="m-0 text-[11px] break-words text-[var(--ink-faint)]">
+            {t.document} · Table {t.position}
+            {t.heading && ` under “${t.heading}”`}, {t.column} · {plural(t.id_count, "ID")}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
-      {tables.length > 0 && (
-        <Fold title={`Tables to look at (${tables.length})`}>
-          <p className="m-0 text-[var(--ink-faint)]">
-            Nothing was read from these. They may hold requirements, or only refer to other things.
-          </p>
-          <ul className="m-0 mt-1 list-disc pl-4">
-            {tables.map((t) => (
-              <li key={`${t.document}|${t.position}`}>
-                {t.document}, table {t.position}
-                {t.heading && ` under “${t.heading}”`}: {t.ids.join(", ")}
-                {t.id_count > t.ids.length && ` and ${t.id_count - t.ids.length} more`}
-              </li>
-            ))}
-          </ul>
-        </Fold>
-      )}
-      {warned.length > 0 && (
-        <Fold title={`Warnings (${plural(warned.length, "document")})`}>
-          <ul className="m-0 list-disc pl-4">
-            {warned.map((d) => (
-              <li key={d.document}>
-                {d.document}: {d.warnings.join(" ")}
-              </li>
-            ))}
-          </ul>
-        </Fold>
-      )}
+      <Heading hint="Nothing was read from these. Some may only refer to other things.">
+        Tables no rule reads: are these requirements? ({tables.length})
+      </Heading>
+      {list(tables.slice(0, TABLES))}
+      {tables.length > TABLES && <Fold title={`${tables.length - TABLES} more`}>{list(tables.slice(TABLES))}</Fold>}
     </>
+  );
+}
+
+function Warnings({ documents }: { documents: Schemas["DocumentToCheckOut"][] }) {
+  const warned = documents.filter((d) => d.warnings.length > 0);
+  if (warned.length === 0) return null;
+  return (
+    <Fold title={`Warnings (${plural(warned.length, "document")})`}>
+      <ul className="m-0 list-disc pl-4">
+        {warned.map((d) => (
+          <li key={d.document}>
+            {d.document}: {d.warnings.join(" ")}
+          </li>
+        ))}
+      </ul>
+    </Fold>
   );
 }

@@ -307,7 +307,14 @@ export function RulesEditor({
   return (
     <div className={cn("flex h-[var(--workspace-height)] flex-col p-4 max-md:h-auto", className)}>
       {/* Toolbar */}
-      <div className="mb-3 flex flex-wrap items-center gap-2.5">
+      <div
+        className={cn(
+          "mb-3 flex flex-wrap items-center gap-2.5",
+          // On a phone the review's Save stays in reach, at the bottom.
+          reviewing &&
+            "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:order-last max-md:mb-0 max-md:bg-[var(--bg)] max-md:py-2",
+        )}
+      >
         {onSwitchConfig ? (
           <Select value={saved.id} onValueChange={switchConfig}>
             <SelectTrigger className="w-60" aria-label="Rule config">
@@ -327,7 +334,15 @@ export function RulesEditor({
         <span className="text-xs text-[var(--ink-faint)]">{sourceLabel(saved.source_type)}</span>
 
         {review && (
-          <Button size="sm" variant="outline" onClick={() => setView(reviewing ? "rules" : "review")}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              // The rules are read as a whole there, not asked about.
+              if (reviewing) setStep("summary");
+              setView(reviewing ? "rules" : "review");
+            }}
+          >
             {reviewing ? "Edit rules" : "Back to review"}
           </Button>
         )}

@@ -74,6 +74,7 @@ describe("the review of a suggested draft", () => {
   it("shows what was read and what looks missed, and no pattern", () => {
     const html = render();
     expect(html).toContain("7 requirements from 2 documents · 1 looks missed");
+    expect(html).toContain("1 layout to decide on");
     expect(html).toContain("The kiosk prints a ticket.");
     expect(html).toContain("Table 2 under “Stock”, column &quot;Ref&quot;");
     expect(html).toContain("1 of 2 files were read to draft these rules");
@@ -84,6 +85,23 @@ describe("the review of a suggested draft", () => {
     const html = render();
     expect(html).toContain("About 12 in the sample · QA");
     expect(html).toContain("&lt;b&gt;Kiosk&lt;/b&gt; prints.");
+  });
+
+  it("opens the five tables with the most IDs that no rule reads", () => {
+    const table = (position: number, id_count: number) => ({
+      position,
+      heading: "Features",
+      column: 'column "Ref"',
+      ids: [`FE-${position}`],
+      id_count,
+    });
+    const unread = [1, 2, 3, 4, 5, 6].map((n) => table(n, n));
+    const folder = { ...preview.folder, documents_to_check: [{ document: "a.docx", warnings: [], unread_tables: unread }] };
+    const html = render({ preview: { ...preview, folder } });
+    expect(html).toContain("1 looks missed, 6 tables to look at");
+    expect(html).toContain("Tables no rule reads: are these requirements?");
+    expect(html.indexOf("FE-6")).toBeLessThan(html.indexOf("FE-2"));
+    expect(html.indexOf("FE-1")).toBeGreaterThan(html.indexOf("1 more"));
   });
 
   it("says the counts are being updated", () => {

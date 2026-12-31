@@ -25,7 +25,8 @@ export function isLayout(suggestion: Suggestion): boolean {
   return suggestion.path.join(".") === "layouts";
 }
 
-const layoutId = (suggestion: Suggestion) => (suggestion.value as Layout).id;
+/** The id of the layout a suggestion would add. */
+export const layoutIdOf = (suggestion: Suggestion) => (suggestion.value as Layout).id;
 
 function withLayouts(data: ConfigData, layouts: Layout[]): ConfigData {
   const { layouts: _old, ...rest } = data;
@@ -39,9 +40,9 @@ export function turnOff(data: ConfigData, suggestion: Suggestion): ConfigData {
 /** A drafted layout goes back where the draft had it; any other goes last. */
 export function turnOn(data: ConfigData, suggestion: Suggestion, drafted: ConfigData): ConfigData {
   const layouts = layoutsOf(data);
-  if (layouts.some((l) => l.id === layoutId(suggestion))) return data;
+  if (layouts.some((l) => l.id === layoutIdOf(suggestion))) return data;
   const order = layoutsOf(drafted).map((l) => l.id);
-  const at = order.indexOf(layoutId(suggestion));
+  const at = order.indexOf(layoutIdOf(suggestion));
   const before = at < 0 ? -1 : layouts.findIndex((l) => order.indexOf(l.id) > at || !order.includes(l.id));
   const next = [...layouts];
   next.splice(before < 0 ? next.length : before, 0, suggestion.value as Layout);
@@ -74,7 +75,7 @@ export function onLayouts(
 ): OnLayout[] {
   const layouts = layoutsOf(data);
   return layouts.map((layout) => {
-    const suggestion = suggestions.find((s) => isLayout(s) && layoutId(s) === layout.id);
+    const suggestion = suggestions.find((s) => isLayout(s) && layoutIdOf(s) === layout.id);
     return {
       id: layout.id,
       title: suggestion?.label ?? layout.name ?? layout.id,
@@ -91,7 +92,7 @@ export function offLayouts(data: ConfigData, suggestions: Suggestion[]): Suggest
   const on = new Set(layoutsOf(data).map((l) => l.id));
   const rank = (s: Suggestion) => (s.applied ? 0 : s.likely ? 1 : 2);
   return suggestions
-    .filter((s) => isLayout(s) && !on.has(layoutId(s)))
+    .filter((s) => isLayout(s) && !on.has(layoutIdOf(s)))
     .sort((a, b) => rank(a) - rank(b) || (b.sample_count ?? 0) - (a.sample_count ?? 0) || a.id.localeCompare(b.id));
 }
 
