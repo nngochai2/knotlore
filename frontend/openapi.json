@@ -98,6 +98,121 @@
         "title": "Body_preview_new_config_api_configs_preview_post",
         "type": "object"
       },
+      "CellOut": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "span": {
+            "title": "Span",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "span",
+          "text"
+        ],
+        "title": "CellOut",
+        "type": "object"
+      },
+      "CellPick": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "column"
+        ],
+        "title": "CellPick",
+        "type": "object"
+      },
+      "ChangedOut": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/ReadOut"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ReadOut"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "ChangedOut",
+        "type": "object"
+      },
+      "ChangesOut": {
+        "description": "What a run would write differently. The lists hold the first few.",
+        "properties": {
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedOut"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "changed_count": {
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "gained": {
+            "items": {
+              "$ref": "#/components/schemas/ReadOut"
+            },
+            "title": "Gained",
+            "type": "array"
+          },
+          "gained_count": {
+            "title": "Gained Count",
+            "type": "integer"
+          },
+          "lost": {
+            "items": {
+              "$ref": "#/components/schemas/ReadOut"
+            },
+            "title": "Lost",
+            "type": "array"
+          },
+          "lost_count": {
+            "title": "Lost Count",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gained_count",
+          "lost_count",
+          "changed_count",
+          "documents",
+          "total",
+          "gained",
+          "lost",
+          "changed"
+        ],
+        "title": "ChangesOut",
+        "type": "object"
+      },
       "ConfigDetailOut": {
         "properties": {
           "data": {
@@ -194,6 +309,120 @@
           "data"
         ],
         "title": "ConfigTemplateOut",
+        "type": "object"
+      },
+      "CorrectRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "id_cell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CellPick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prefixes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Prefixes",
+            "type": "array"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "table": {
+            "title": "Table",
+            "type": "integer"
+          },
+          "text_cell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CellPick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source_path",
+          "data",
+          "document",
+          "table"
+        ],
+        "title": "CorrectRequest",
+        "type": "object"
+      },
+      "CorrectionOut": {
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/ChangesOut"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "layout_id": {
+            "title": "Layout Id",
+            "type": "string"
+          },
+          "other_prefixes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OtherPrefixOut"
+            },
+            "title": "Other Prefixes",
+            "type": "array"
+          },
+          "read_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read By"
+          },
+          "reads": {
+            "items": {
+              "$ref": "#/components/schemas/ReadOut"
+            },
+            "title": "Reads",
+            "type": "array"
+          },
+          "separate": {
+            "title": "Separate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "layout_id",
+          "separate",
+          "read_by",
+          "reads",
+          "changes",
+          "other_prefixes"
+        ],
+        "title": "CorrectionOut",
         "type": "object"
       },
       "CreateConfigRequest": {
@@ -1417,6 +1646,34 @@
         "title": "OrphanFlagOut",
         "type": "object"
       },
+      "OtherPrefixOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "example": {
+            "title": "Example",
+            "type": "string"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "count",
+          "example",
+          "included"
+        ],
+        "title": "OtherPrefixOut",
+        "type": "object"
+      },
       "OutcomeCountsOut": {
         "properties": {
           "failed": {
@@ -1477,6 +1734,24 @@
           "total_nodes"
         ],
         "title": "OverviewOut",
+        "type": "object"
+      },
+      "PickOut": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "integer"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "column"
+        ],
+        "title": "PickOut",
         "type": "object"
       },
       "PluginDetailOut": {
@@ -1825,6 +2100,29 @@
         "title": "PluginOut",
         "type": "object"
       },
+      "ReadOut": {
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document",
+          "id",
+          "text"
+        ],
+        "title": "ReadOut",
+        "type": "object"
+      },
       "RegisterPluginRequest": {
         "properties": {
           "description": {
@@ -1984,6 +2282,27 @@
           "type"
         ],
         "title": "RetypeRelationshipRequest",
+        "type": "object"
+      },
+      "RowOut": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/CellOut"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "cells"
+        ],
+        "title": "RowOut",
         "type": "object"
       },
       "RuntimeOut": {
@@ -2255,6 +2574,134 @@
         "title": "SuggestionOut",
         "type": "object"
       },
+      "TableOut": {
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "id_cell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "layout_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Id"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "table": {
+            "title": "Table",
+            "type": "integer"
+          },
+          "text_cell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document",
+          "table",
+          "heading",
+          "rows",
+          "row_count",
+          "layout_id",
+          "kind",
+          "id_cell",
+          "text_cell"
+        ],
+        "title": "TableOut",
+        "type": "object"
+      },
+      "TableRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "req_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Req Id"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table"
+          }
+        },
+        "required": [
+          "source_path",
+          "data",
+          "document"
+        ],
+        "title": "TableRequest",
+        "type": "object"
+      },
       "UnreadTableOut": {
         "description": "A table nothing read that has a column of what look like IDs (ADR-0049).",
         "properties": {
@@ -2481,6 +2928,90 @@
           }
         },
         "summary": "Create Config",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/correct": {
+      "post": {
+        "description": "The rules changed to take the picked cells, and what that changes in\nthe folder. Nothing is written.",
+        "operationId": "correct_by_example_api_configs_correct_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct By Example",
+        "tags": [
+          "configs"
+        ]
+      }
+    },
+    "/api/configs/correct/table": {
+      "post": {
+        "description": "One table's cells, and where the rules read from in it.",
+        "operationId": "table_to_pick_from_api_configs_correct_table_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Table To Pick From",
         "tags": [
           "configs"
         ]

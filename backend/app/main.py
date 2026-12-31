@@ -33,6 +33,7 @@ from app.api.graph import OVERVIEW_CAP, create_graph_router
 from app.api.instances import create_instances_router
 from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
+from app.api.correct import create_correct_router
 from app.api.preview import create_preview_router
 from app.api.runtime import create_runtime_router
 from app.api.suggest import create_suggest_router
@@ -208,6 +209,7 @@ def create_app(
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
     app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)
+    app.include_router(create_correct_router(docker=docker), prefix=API_PREFIX)
     app.include_router(
         create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker),
         prefix=API_PREFIX,

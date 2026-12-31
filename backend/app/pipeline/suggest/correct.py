@@ -336,11 +336,13 @@ def _rows_read(engine: RuleEngine, rows: Sequence[TableRow]) -> list[tuple[str, 
 
 @dataclass(frozen=True)
 class OtherPrefix:
-    """A prefix of unread tables with the same headers, not yet in the pattern."""
+    """A prefix, other than the picked table's, of unread tables with the same
+    headers: added to the pattern only if asked for."""
 
     prefix: str
     count: int
     example: str
+    included: bool = False
 
 
 def add_layout(
@@ -393,7 +395,7 @@ def add_layout(
     built = _pattern(list(dict.fromkeys(wanted)), _width(wanted))
     layout.update(built.settings(str(data.get("id_flags", ""))))
     data["layouts"] = [*data.get("layouts", []), layout]
-    listed = [OtherPrefix(p, len(found), found[0]) for p, found in sorted(others.items()) if p not in prefixes]
+    listed = [OtherPrefix(p, len(found), found[0], p in prefixes) for p, found in sorted(others.items())]
     return Correction(data, layout["id"]), listed
 
 

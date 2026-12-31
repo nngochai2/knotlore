@@ -115,7 +115,7 @@ def test_a_new_layout_takes_the_picked_tables_prefixes_only() -> None:
     assert [r.req_id for r in changes(_rules(TABLE), result.data, documents).gained] == ["FE01", "FE02"]
 
     result, others = add_layout(_rules(TABLE), documents, features, Pick(1, 0), Pick(1, 1), ["CHG"])
-    assert others == []
+    assert [(o.prefix, o.included) for o in others] == [("CHG", True)]
     assert len(changes(_rules(TABLE), result.data, documents).gained) == 3
 
 

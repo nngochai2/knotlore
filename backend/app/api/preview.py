@@ -229,6 +229,34 @@ def _relative_posix(path: str, root: Path) -> str:
     return Path(path).resolve().relative_to(root.resolve()).as_posix()
 
 
+def _folder_error(code: str, message: str) -> HTTPException:
+    return HTTPException(422, {"error_code": code, "message": message})
+
+
+def discover_folder(
+    adapter: Any, source_path: str, docker: DockerRuntime | None
+) -> tuple[dict[str, SourceDoc], list[str]]:
+    """The folder's documents by the name a preview gives them, and the names in
+    order; a folder a run couldn't read raises what a run says about it."""
+    root = Path(source_path)
+    try:
+        found = adapter.discover(source_path)
+    except SourceNotFoundError as exc:
+        hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
+        raise _folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
+    except SourceUnavailableError as exc:
+        raise _folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
+    if not found:
+        hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
+        raise _folder_error("empty_source", f"Found no documents in '{source_path}' that this config reads.{hint}")
+
+    if getattr(adapter, "names_documents_by_label", False):
+        by_name = {doc.label: doc for doc in found}
+        return by_name, list(by_name)  # in the adapter's order, newest first
+    by_name = {_relative_posix(doc.path, root): doc for doc in found}
+    return by_name, sorted(by_name)
+
+
 def _fixture_source_path(source_type: str, root: Path) -> str:
     """What a fixture run passes as `source_path`: the directory itself for
     file-based sources, the fixture-transport form for Azure DevOps."""
@@ -425,9 +453,6 @@ def create_preview_router(
             accepts_upload=detail.source_type in _UPLOAD_EXTENSION_BY_SOURCE_TYPE,
         )
 
-    def folder_error(code: str, message: str) -> HTTPException:
-        return HTTPException(422, {"error_code": code, "message": message})
-
     def preview_folder(
         detail: ConfigDetail, adapter: Any, config: Any, source_path: str, document: str | None
     ) -> ExtractionResultOut:
@@ -439,27 +464,7 @@ def create_preview_router(
                 f"{detail.source_type!r} configs preview against the sample project only; "
                 "a source_path preview needs a folder source",
             )
-        root = Path(source_path)
-        try:
-            found = adapter.discover(source_path)
-        except SourceNotFoundError as exc:
-            hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
-            raise folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
-        except SourceUnavailableError as exc:
-            raise folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
-        if not found:
-            hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
-            raise folder_error(
-                "empty_source",
-                f"Found no documents in '{source_path}' that this config reads.{hint}",
-            )
-
-        if getattr(adapter, "names_documents_by_label", False):
-            by_name = {doc.label: doc for doc in found}
-            documents = list(by_name)  # in the adapter's order, newest first
-        else:
-            by_name = {_relative_posix(doc.path, root): doc for doc in found}
-            documents = sorted(by_name)
+        by_name, documents = discover_folder(adapter, source_path, docker)
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:
