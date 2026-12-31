@@ -6,12 +6,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getDocumentNodes } from "@/api/graph";
 import { DOCUMENT_PAGE, listDocuments, type DocumentFilter, type Instance, type SourceDocument } from "@/api/instances";
+import type { Schemas } from "@/api/http";
 import { listJobs } from "@/api/jobs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePageState } from "@/hooks/use-page-state";
-import { DOCUMENT_STATES, documentName, latestRunNotice } from "@/lib/documents";
+import { DOCUMENT_STATES, documentName, latestRunNotice, requirementCount } from "@/lib/documents";
 import { entityTypeName } from "@/lib/type-names";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ const COLUMNS = "grid gap-x-3.5 gap-y-1.5 px-4 lg:grid-cols-[minmax(0,1fr)_6rem_
 /** A message longer than this is cut to two lines until asked for. */
 const LONG_MESSAGE = 160;
 
-type InGraph = { requirements: number; nodes: number; type?: string | null };
+type InGraph = Schemas["DocumentNodesOut"];
 
 function Message({ text, failed }: { text: string; failed: boolean }) {
   const [open, setOpen] = React.useState(false);
@@ -41,13 +42,24 @@ function Row({ document, sourceType, inGraph }: { document: SourceDocument; sour
   const { folder, name } = documentName(document.label, document.doc_id);
   const state = DOCUMENT_STATES[document.state];
   const notes = sourceType === "obsidian";
-  const held = !inGraph ? "—" : notes ? (inGraph.type ? entityTypeName(inGraph.type) : "—") : String(inGraph.requirements);
+  const held = !notes
+    ? requirementCount(inGraph?.requirements, document.last_read_at)
+    : inGraph?.type
+      ? entityTypeName(inGraph.type)
+      : "—";
+  // A failed reading leaves what an earlier one put in the graph.
+  const earlier = document.state === "failed" && inGraph && inGraph.nodes > 0 ? document.last_read_at : null;
   return (
     <li className={cn(COLUMNS, "rounded-lg border border-[var(--border)] py-3 text-sm [overflow-wrap:anywhere]")}>
       <div className="min-w-0">
         <span className="text-[var(--ink-faint)]">{folder}</span>
         <span className="font-semibold text-[var(--ink)]">{name}</span>
         {document.error && <Message text={document.error} failed />}
+        {earlier && (
+          <p className="mt-1 text-xs text-[var(--ink-muted)]">
+            The graph still shows what was read on {new Date(earlier).toLocaleString()}.
+          </p>
+        )}
         {document.warning && <Message text={document.warning} failed={false} />}
       </div>
       <div>

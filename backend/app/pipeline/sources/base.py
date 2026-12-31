@@ -84,3 +84,8 @@ class EmptySourceError(SourceUnavailableError):
     """A run found no documents where its Instance has some recorded, and
     wasn't told that's expected (#139). An empty folder can be a Docker mount
     whose host folder is gone, so nothing is removed."""
+
+
+class UnreadableDocumentError(Exception):
+    """A document couldn't be opened. Its message is for a person, on any
+    machine (#211); what the library said is the cause, for the run's details."""

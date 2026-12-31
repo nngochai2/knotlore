@@ -241,7 +241,8 @@ def _record_unchanged(
     conn.execute(
         "INSERT INTO doc_states (instance_id, doc_id, label, link_warning) VALUES (?, ?, ?, ?) "
         "ON CONFLICT (instance_id, doc_id) DO UPDATE SET label = COALESCE(excluded.label, label), "
-        "error = NULL, link_warning = excluded.link_warning",
+        # Kept until the links are written, whatever a run gets to (#109).
+        "error = NULL, link_warning = COALESCE(excluded.link_warning, link_warning)",
         (instance_id, doc_id, label, link_warning),
     )
 
@@ -376,7 +377,8 @@ class DocumentRecord:
 
 class HashStore:
     """The `doc_hashes` table (spec §6.1), behind the narrow get/set/delete
-    surface `Pipeline.run` needs for incremental re-ingestion.
+    surface `Pipeline.run` needs for incremental re-ingestion, and `doc_states`,
+    which is written with it and read by a source's page (#211).
 
     A real seam rather than a bare `sqlite3.Connection` passed around: it
     keeps the SQL for "has this doc changed" and "which docs did we
@@ -510,6 +512,10 @@ class HashStore:
                     for doc_id in doc_ids
                 ],
             )
+
+    def clear_link_warnings(self, instance_id: str) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute("UPDATE doc_states SET link_warning = NULL WHERE instance_id = ?", (instance_id,))
 
     def get_label(self, instance_id: str, doc_id: str) -> str | None:
         with _LOCK:

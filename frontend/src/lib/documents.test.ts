@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { documentName, hasDocumentsTab, latestRunNotice } from "@/lib/documents";
+import { documentName, hasDocumentsTab, latestRunNotice, requirementCount } from "@/lib/documents";
 
 describe("a document's name", () => {
   it("is split into its folder and its file", () => {
@@ -28,4 +28,11 @@ describe("the latest run's notice", () => {
 
 it("lists documents only for sources that hold files", () => {
   expect(["docx", "obsidian", "azure_devops", "git"].map(hasDocumentsTab)).toEqual([true, true, false, false]);
+});
+
+it("counts requirements only where there was a reading to count", () => {
+  expect(requirementCount(0, null)).toBe("—");
+  expect(requirementCount(0, "2026-01-01")).toBe("0");
+  expect(requirementCount(3, null)).toBe("3");
+  expect(requirementCount(undefined, "2026-01-01")).toBe("—");
 });

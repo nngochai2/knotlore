@@ -32,6 +32,7 @@ from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_pros
 from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow, written_id
 from app.pipeline.rules.schema import RuleFile, load_rule_file
 from app.pipeline.rules.unread import BodyTable, find_unread
+from app.pipeline.sources.base import UnreadableDocumentError
 from app.pipeline.sources.files import find_files
 from app.pipeline.sources.ids import document_id
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
@@ -203,7 +204,12 @@ class DocxSourceAdapter:
         return docs
 
     def load(self, doc: SourceDoc) -> LoadedDoc:
-        docx_document = DocxDocument(doc.path)
+        try:
+            docx_document = DocxDocument(doc.path)
+        except Exception as exc:
+            raise UnreadableDocumentError(
+                "This file couldn't be opened as a Word document. It may be damaged, or not a .docx file."
+            ) from exc
 
         blocks: list[Block] = []
         # What each block is as context, if it isn't read.

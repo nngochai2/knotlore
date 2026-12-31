@@ -86,7 +86,7 @@ function GraphRoute() {
       : typeof state?.document === "string"
         ? { document: state.document }
         : null;
-  return <Graph jump={pushed && center ? { key, nodeId: center } : undefined} />;
+  return <Graph jump={pushed && center ? { key, center } : undefined} />;
 }
 
 function Layout({ error = false }: { error?: boolean }) {

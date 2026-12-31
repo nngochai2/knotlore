@@ -44,7 +44,7 @@ import {
   type RelationshipType,
 } from "@/lib/graph-view";
 
-export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) {
+export function Graph({ jump }: { jump?: { key: string; center: ViewCenter } }) {
   const confirm = useConfirm();
   const [view, setView] = usePageState<GraphView | null>("graph.view", null);
   const [truncated, setTruncated] = usePageState("graph.truncated", false);
@@ -61,7 +61,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
   const currentKey = () => pageState.get<number>("graph.canvasKey");
   // What the view was made from, so it can be read again (#164).
   const [center, setCenter] = usePageState<ViewCenter | null>("graph.center", null);
-  const [, setExpanded] = usePageState<string[]>("graph.expanded", []);
+  const [expanded, setExpanded] = usePageState<string[]>("graph.expanded", []);
   const layout = usePageRef<Layout | null>("graph.layout", null);
 
   const clearSelection = () => {
@@ -82,7 +82,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
       fetchDocument: getDocumentGraph,
       onLoaded: (loaded) => {
         setCanvasKey((key) => key + 1);
-        setCenter(loaded.nodeId);
+        setCenter(loaded.center);
         setExpanded([]);
         setView({ nodes: loaded.nodes, edges: loaded.relationships });
         setTruncated(loaded.truncated);
@@ -92,7 +92,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
     }),
   );
   const load = useMutation(loader.options);
-  const open = (nodeId: ViewCenter | null) => load.mutate(loader.request(nodeId));
+  const open = (target: ViewCenter | null) => load.mutate(loader.request(target));
   // Coming back to a view reads its data again. The answer is dropped if
   // another view was opened meanwhile, and asked for again if the user changed
   // this one: it may predate the change.
@@ -135,7 +135,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
   useEffect(() => {
     if (jump && opened.current !== jump.key) {
       opened.current = jump.key;
-      open(jump.nodeId);
+      open(jump.center);
       return;
     }
     if (opened.current !== null) return;
@@ -239,7 +239,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
         <div role="alert" className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="pointer-events-auto rounded-lg border border-[var(--fail)] bg-[var(--surface)] p-4 text-sm">
             <p>{graphErrorMessage(load.error)}</p>
-            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables.nodeId)}>
+            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables.center)}>
               Retry
             </Button>
           </div>
@@ -262,7 +262,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: ViewCenter } }) 
         <p className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-[var(--warn-soft)] px-3 py-1.5 text-xs text-[var(--warn)]">
           {overview
             ? overviewNotice(view?.nodes.length ?? 0, overview.shown, overview.total)
-            : center && typeof center !== "string"
+            : center && typeof center !== "string" && expanded.length === 0
               ? "Too much to draw it all: showing only some of this document."
               : "Too many neighbours to draw them all: showing only some."}
         </p>

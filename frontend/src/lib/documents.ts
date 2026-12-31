@@ -29,3 +29,10 @@ export function latestRunNotice(status: JobStatus | null, error: string | null):
   if (status === "failed") return error ? `The last run failed: ${error}` : "The last run failed.";
   return null;
 }
+
+/** How many requirements a document has, as the list says it. One that was
+ * never read has no number: a 0 would read as read, and empty. */
+export function requirementCount(requirements: number | undefined, lastReadAt: string | null): string {
+  if (requirements === undefined || (requirements === 0 && !lastReadAt)) return "—";
+  return String(requirements);
+}

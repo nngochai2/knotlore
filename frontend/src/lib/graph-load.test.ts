@@ -57,7 +57,7 @@ describe("createGraphLoader", () => {
     await observer.mutate(loader.request({ document: "d1" }));
 
     expect(asked).toEqual(["d1"]);
-    expect(loaded[0]).toMatchObject({ truncated: true, total: null, nodeId: { document: "d1" } });
+    expect(loaded[0]).toMatchObject({ truncated: true, total: null, center: { document: "d1" } });
   });
 
   it("still reports when the page unmounts and remounts mid-request, as StrictMode does in dev", async () => {

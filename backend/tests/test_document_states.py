@@ -3,13 +3,17 @@ page lists. Driven through `Pipeline.run`, read through `HashStore.documents`.""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fakes_jobs import RecordingSink
 
 from app.jobs.store import HashStore, InstanceStore, JobStore, connect
 from app.pipeline.core import Pipeline
+from app.pipeline.rules.schema import load_rule_file
 from app.pipeline.sources.base import EmptySourceError, SourceNotFoundError
-from app.pipeline.types import DocStatus, ExtractionResult, JobResult, LoadedDoc, SourceDoc
+from app.pipeline.sources.docx import DocxSourceAdapter
+from app.pipeline.types import DocStatus, ExtractionResult, JobResult, LoadedDoc, Relationship, SourceDoc
 
 
 class Folder:
@@ -288,3 +292,76 @@ def test_deleting_a_source_deletes_its_states():
     InstanceStore(conn).delete_instance("one")
 
     assert HashStore(conn).documents("one") == []
+
+
+class Linked(Folder):
+    """One whose documents link to "b", which arrives later (#109)."""
+
+    links_resolve_against_other_documents = True
+
+    def __init__(self, *names: str) -> None:
+        super().__init__(*names)
+        self.unlinkable = False
+        self.extracted: list[str] = []
+
+    def extract(self, loaded: LoadedDoc, config: object) -> ExtractionResult:
+        name = loaded.doc.doc_id
+        self.extracted.append(name)
+        if name == "a" and self.unlinkable and self.extracted.count("a") > 0:
+            raise ValueError("graph is down")
+        link = () if name == "b" else (Relationship(name, "b", "LINKS_TO", "explicit"),)
+        return ExtractionResult(doc_id=name, content_hash=loaded.doc.content_hash, relationships=link)
+
+
+def test_a_missing_link_warning_stays_until_the_links_are_written(store):
+    folder = Linked("a")
+    run(store, folder)
+    folder.files["b"] = "v1"
+    folder.unlinkable = True
+    run(store, folder)
+    assert states(store)["a"][0] == "warning"
+
+    # A run cancelled before it gets to the links.
+    stop = iter([False, False])
+    run(store, folder, should_cancel=lambda: next(stop, True))
+    assert states(store)["a"][0] == "warning"
+
+    folder.unlinkable = False
+    run(store, folder)
+    assert states(store)["a"] == ("read", None, None)
+
+
+def test_a_file_that_is_not_word_says_so_without_its_path(store, tmp_path):
+    (tmp_path / "specs").mkdir()
+    (tmp_path / "specs" / "broken.docx").write_bytes(b"not a zip")
+    rules = Path(__file__).parent / "fixtures" / "br_requirements.yml"
+
+    result = Pipeline().run(
+        source=DocxSourceAdapter(load_rule_file(rules)),
+        source_path=str(tmp_path / "specs"),
+        sinks=[RecordingSink()],
+        config={},
+        progress=lambda doc_id, fraction: None,
+        store=store,
+        instance_id="one",
+    )
+
+    [document] = store.documents("one")
+    assert document.error == (
+        "This file couldn't be opened as a Word document. It may be damaged, or not a .docx file."
+    )
+    # The run keeps what the library said.
+    assert "Package not found" in (result.doc_statuses[0].error or "")
+
+
+def test_another_failure_names_the_document_not_the_path_on_the_server(store):
+    class Elsewhere(Folder):
+        def discover(self, source_path: str) -> list[SourceDoc]:
+            return [SourceDoc("a", "/server/specs/a.docx", "v1", label="a.docx")]
+
+    folder = Elsewhere("a")
+    folder.broken["a"] = "bad table in /server/specs/a.docx"
+
+    run(store, folder)
+
+    assert store.documents("one")[0].error == "bad table in a.docx"

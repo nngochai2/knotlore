@@ -99,6 +99,16 @@ def test_a_page_is_a_slice_of_the_matches(client, hashes):
     assert body["total"] == 5
 
 
+def test_search_covers_the_whole_source_not_the_page(client, hashes):
+    for n in range(120):
+        read(hashes, str(n), f"{n:03}.docx")
+
+    body = listed(client, q="119")
+
+    assert names(body) == ["119.docx"]
+    assert len(listed(client)["documents"]) == 50
+
+
 def test_an_unknown_source_is_not_found(client):
     assert client.get("/api/instances/nope/documents").status_code == 404
 

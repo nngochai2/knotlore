@@ -311,6 +311,9 @@ PATCH  /instances/{id}            {name?, source_path?}, at least one → rename
                                     Azure DevOps; 409 {detail: {message, existing_instance_id}}
                                     for another Instance's path; 409 while a job runs
 DELETE /instances/{id}            → catalog-only (ADR-0025); underlying graph/vector data untouched
+GET    /instances/{id}/documents  ?q=&state=all|problems&limit=&offset= → {documents[], total, counts}:
+                                    each document's latest state (read | warning | failed), its
+                                    warning or error and when it was last read (#211)
 
 GET    /configs                   → list rule sets
 GET    /configs/{id}
@@ -330,6 +333,8 @@ GET    /configs/{id}/samples      → {source_type, fixtures, accepts_upload}
 GET    /graph/subgraph            ?center_id&depth&types[] → {nodes[], relationships[]} shaped for the graph canvas
 GET    /graph/overview            ?limit= → {nodes[], relationships[], truncated, total_nodes}: the most-connected nodes (cap: KNOTLORE_GRAPH_OVERVIEW_NODES, default 500) and the edges among them (#142)
 GET    /graph/search              ?q= → node hits (to jump to a node's neighborhood on the canvas)
+GET    /graph/documents           ?doc_id=&doc_id= → what each document has in the graph: its requirements, nodes and note type (#211)
+GET    /graph/document            ?doc_id= → {nodes[], relationships[], truncated}: one document's nodes and the edges among them (#211)
 POST   /graph/relationships       {from_id, to_id, type} → MERGE on (from_id, to_id, type):
                                     creates with origin=curated, or promotes an existing
                                     same-type edge to curated if one already exists (ADR-0011) (logs §6.4)
@@ -397,7 +402,7 @@ A Cytoscape.js canvas (ADR-0042) filling the page under the nav, with a search b
 No node creation, no node property editing, no bulk operations in v1. Requirement ↔ issue links are a property joined at query time (§5), so the canvas doesn't draw them until it gains display-only derived edges, and they can't be curated (ADR-0036).
 
 ### Instances
-The Sources destination (ADR-0026, amended by ADR-0047). List view (`/instances`): name, source type + path, sink(s), config in use, most recent run's status + timestamp, job count — sorted most-recently-run first. Row click → detail view (`/instances/{id}`): full job history (`GET /jobs?instance_id=`, each run with its run warnings), rename, "Run again" (navigates to Ingest pre-filled from the instance's last run), delete (catalog-only, ADR-0025).
+The Sources destination (ADR-0026, amended by ADR-0047). List view (`/instances`): name, source type + path, sink(s), config in use, most recent run's status + timestamp, job count — sorted most-recently-run first. Row click → detail view (`/instances/{id}`). A Word or Obsidian source opens on **Documents** (#211): each document's state, its warning or error, its requirement count (a note's type), when it was last read and "Open in graph", searched by name, filtered to warnings and failures, 50 to a page; a line above says when the latest run is running, failed or cancelled. Its **Runs** tab (`?tab=runs`), and the whole page for other types, has the full job history (`GET /jobs?instance_id=`, each run with its run warnings), rename, "Run again" (navigates to Ingest pre-filled from the instance's last run), delete (catalog-only, ADR-0025).
 
 ### MCP/Plugins
 The Plugins destination (ADR-0033, amended by ADR-0047). Lists every plugin from its manifest (`GET /plugins`): label, **support tier** (core / maintained / example), local or external, status/health, and the connection details users need to configure their AI assistant. Start/stop for local plugins, credential entry, and registering an external server by URL; external servers show as **third-party** (ADR-0039). v0.1 tiers (ADR-0035): **core** — the knowledge MCP; **maintained** — Azure DevOps; **example** — Jira, Git, Jenkins, Oracle.

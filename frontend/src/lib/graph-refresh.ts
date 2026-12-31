@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/http";
-import type { ViewCenter } from "@/lib/graph-load";
+import { fetchCenter, type ViewCenter } from "@/lib/graph-load";
 import type { GraphEdge, GraphNode, GraphView } from "@/lib/graph-view";
 
 export type Fetched = { nodes: GraphNode[]; relationships: GraphEdge[]; truncated: boolean };
@@ -23,10 +23,10 @@ export type Refreshed = {
 
 const gone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-/** A node's neighbourhood, or null when the node no longer exists. */
-async function neighbourhood(fetch: Fetchers["fetchSubgraph"], nodeId: string): Promise<Fetched | null> {
+/** What a view is centred on, or null when it no longer exists. */
+async function neighbourhood(api: Fetchers, center: ViewCenter): Promise<Fetched | null> {
   try {
-    return await fetch(nodeId);
+    return await fetchCenter(center, api);
   } catch (error) {
     if (gone(error)) return null;
     throw error;
@@ -59,14 +59,9 @@ function inDrawnOrder<T extends { id: string }>(drawn: T[], next: Map<string, T>
  * or a document that no longer exists. */
 export async function refreshView(view: GraphView, source: ViewSource, api: Fetchers): Promise<Refreshed | null> {
   const overview = source.center === null ? await api.fetchOverview() : null;
-  const center = source.center;
-  const base =
-    overview ??
-    (typeof center === "string"
-      ? await neighbourhood(api.fetchSubgraph, center)
-      : await neighbourhood(api.fetchDocument, center!.document));
+  const base = overview ?? (await neighbourhood(api, source.center!));
   if (!base) return null;
-  const expansions = await Promise.all(source.expanded.map((id) => neighbourhood(api.fetchSubgraph, id)));
+  const expansions = await Promise.all(source.expanded.map((id) => neighbourhood(api, id)));
   const parts = [base, ...expansions.flatMap((part) => part ?? [])];
 
   const nodes = new Map(parts.flatMap((part) => part.nodes).map((n) => [n.id, n]));
@@ -81,7 +76,7 @@ export async function refreshView(view: GraphView, source: ViewSource, api: Fetc
   );
   const ends = [...new Set(unsure.map((e) => e.from_id))];
   const around = new Map(
-    await Promise.all(ends.map(async (id) => [id, await neighbourhood(api.fetchSubgraph, id)] as const)),
+    await Promise.all(ends.map(async (id) => [id, await neighbourhood(api, id)] as const)),
   );
   for (const edge of unsure) {
     const at = around.get(edge.from_id);

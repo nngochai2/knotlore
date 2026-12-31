@@ -15,10 +15,18 @@ export type Loaded = Fetched & {
   /** The whole graph's node count for an overview; null for a neighbourhood. */
   total: number | null;
   /** What this is a view of; null for an overview. */
-  nodeId: ViewCenter | null;
+  center: ViewCenter | null;
 };
 
-export type LoadRequest = { nodeId: ViewCenter | null; request: number };
+export type LoadRequest = { center: ViewCenter | null; request: number };
+
+/** Reads what a view is centred on. */
+export function fetchCenter(
+  center: ViewCenter,
+  api: { fetchSubgraph: (nodeId: string) => Promise<Fetched>; fetchDocument: (docId: string) => Promise<Fetched> },
+): Promise<Fetched> {
+  return typeof center === "string" ? api.fetchSubgraph(center) : api.fetchDocument(center.document);
+}
 
 export function createGraphLoader({
   fetchOverview,
@@ -35,18 +43,17 @@ export function createGraphLoader({
   return {
     /** A node id opens its neighbourhood, a document its nodes, and null the
      * overview. */
-    request(nodeId: ViewCenter | null): LoadRequest {
+    request(center: ViewCenter | null): LoadRequest {
       latest += 1;
-      return { nodeId, request: latest };
+      return { center, request: latest };
     },
     options: {
-      mutationFn: async ({ nodeId }: LoadRequest): Promise<Loaded> => {
-        if (nodeId !== null) {
-          const found = typeof nodeId === "string" ? fetchSubgraph(nodeId) : fetchDocument(nodeId.document);
-          return { ...(await found), total: null, nodeId };
+      mutationFn: async ({ center }: LoadRequest): Promise<Loaded> => {
+        if (center !== null) {
+          return { ...(await fetchCenter(center, { fetchSubgraph, fetchDocument })), total: null, center };
         }
         const found = await fetchOverview();
-        return { ...found, total: found.total_nodes, nodeId };
+        return { ...found, total: found.total_nodes, center };
       },
       onSuccess: (loaded: Loaded, { request }: LoadRequest) => {
         if (request === latest) onLoaded(loaded);
