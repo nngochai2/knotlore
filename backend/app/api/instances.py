@@ -18,7 +18,6 @@ is later run against it), and `runner.instances` (ADR-0025) is the store.
 from __future__ import annotations
 
 import asyncio
-import os
 import unicodedata
 import uuid
 from collections import Counter
@@ -30,7 +29,7 @@ from pydantic import BaseModel
 
 from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
-from app.api.uploads import require_app_header
+from app.api.uploads import client_address, require_app_header
 from app.jobs.runner import JobRunner
 from app.jobs.store import (
     DocumentRecord,
@@ -42,7 +41,6 @@ from app.jobs.store import (
     now_iso,
 )
 from app.pipeline.registry import FOLDER_SOURCES
-from app.pipeline.sources.ids import canonical_path
 from app.uploads.store import UploadStore
 
 MISSING_FILE = "The file is missing from the server. Upload it again, or remove it."
@@ -145,13 +143,6 @@ def _document_out(d: DocumentRecord) -> DocumentOut:
     )
 
 
-def _inside(path: str, folder: str) -> bool:
-    """Whether `path` is `folder` or under it, however either is spelt."""
-    resolved = canonical_path(os.path.realpath(path))
-    root = canonical_path(os.path.realpath(folder))
-    return resolved == root or resolved.startswith(root + os.sep)
-
-
 def _to_instance_out(row: InstanceRow, uploads: bool) -> InstanceOut:
     return InstanceOut(
         id=row.id,
@@ -190,7 +181,7 @@ def create_instances_router(
         store = runner.uploads
         if store is None or source_type not in FOLDER_SOURCES:
             return
-        if any(_inside(source_path, str(f)) for f in (store.root, store.staging, store.removed_root)):
+        if store.overlaps(source_path):
             raise HTTPException(422, "That folder holds uploaded files, which belong to their own source.")
 
     def documents_of(instance_id: str) -> list[DocumentOut]:
@@ -343,9 +334,8 @@ def create_instances_router(
             require_app_header(x_knotlore_request)
             if runner.is_busy(instance_id):
                 raise HTTPException(409, "A job is running for this source")
-            address = request.client.host if request.client else "unknown"
             try:
-                await asyncio.to_thread(store.delete_source, instance_id, row.name, address=address)
+                await asyncio.to_thread(store.delete_source, instance_id, row.name, address=client_address(request))
             except OSError as exc:
                 raise HTTPException(500, f"The source's files couldn't be set aside: {exc.strerror}.") from exc
         instances.delete_instance(instance_id)

@@ -36,6 +36,8 @@ class Timing:
     max_wait: float = 60.0
     # The longest an upload may send nothing before it is dropped.
     idle: float = 60.0
+    # The longest an upload may take in all, so slow ones don't hold every place.
+    longest: float = 600.0
     poll: float = 0.25
     purge_every: float = 3600.0
 

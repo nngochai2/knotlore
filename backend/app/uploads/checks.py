@@ -42,6 +42,10 @@ def check_word_file(path: Path, name: str, *, max_unpacked: int, max_xml: int) -
             entries = archive.infolist()
             if len(entries) > _MAX_ENTRIES:
                 raise UploadRefused(f"{name} has too many parts to be a Word document.")
+            # Others inflate a whole input block at once, however little is
+            # asked for, so nothing below would bound them. Word writes these two.
+            if any(entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for entry in entries):
+                raise not_word
             # Cheap, and enough for an honest file.
             if sum(entry.file_size for entry in entries) > max_unpacked:
                 raise too_big("it holds", "KNOTLORE_UPLOAD_MAX_UNPACKED_MB", max_unpacked)

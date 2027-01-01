@@ -20,7 +20,7 @@ import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.jobs.store import connect
+from app.jobs.store import HashStore, connect
 from app.main import create_app
 from app.pipeline.registry import SOURCES
 from app.uploads.service import Timing
@@ -364,7 +364,10 @@ def test_a_mounted_folder_s_documents_can_t_be_changed(server, tmp_path):
     assert server.client.delete(f"/api/instances/{source}").status_code == 204
 
 
-@pytest.mark.parametrize("inside", ["uploads", "uploads/{source}", "uploads-removed", "x/../uploads/{source}"])
+# The data folder itself, and what holds it, would be read through to the uploads.
+@pytest.mark.parametrize(
+    "inside", ["uploads", "uploads/{source}", "uploads-removed", "x/../uploads/{source}", "", ".."]
+)
 def test_no_other_source_may_read_the_uploaded_files(server, tmp_path, inside):
     source = server.create()
     (server.data / "x").mkdir()
@@ -593,19 +596,35 @@ def test_files_arriving_during_a_run_get_one_more_run(server):
     assert outcomes(jobs[0])["Third.docx"] == outcomes(jobs[0])["Fourth.docx"] == "updated"
 
 
+def cancel_the_running_job(server: Server, source: str, held: Held) -> None:
+    server.client.post(f"/api/jobs/{server.jobs(source)[0]['id']}/cancel")
+    held.release.set()
+
+
 def test_cancelling_a_run_starts_no_other(server):
+    source, _ = server.with_rules()
+    held = Held(server)
+    server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
+    assert held.started.wait(timeout=5)
+
+    cancel_the_running_job(server, source, held)
+    time.sleep(0.3)
+
+    assert [j["status"] for j in server.jobs(source)] == ["cancelled", "completed"]
+
+
+def test_files_that_arrived_during_a_cancelled_run_are_still_read(server):
     source, _ = server.with_rules()
     held = Held(server)
     server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
     assert held.started.wait(timeout=5)
     server.upload(source, "Third.docx", word_bytes(("BR-003", "Three.")))
 
-    server.client.post(f"/api/jobs/{server.jobs(source)[0]['id']}/cancel")
-    held.release.set()
-    time.sleep(0.3)
+    cancel_the_running_job(server, source, held)
+    jobs = server.settle(source)
 
-    assert [j["status"] for j in server.jobs(source)] == ["cancelled", "completed"]
-    assert server.client.get(f"/api/instances/{source}/uploads").json()["unread"] is False
+    assert [j["status"] for j in jobs] == ["completed", "cancelled", "completed"]
+    assert server.documents(source)["Third.docx"] == "read"
 
 
 # --- failures halfway -----------------------------------------------------------
@@ -725,3 +744,42 @@ async def test_only_so_many_uploads_are_taken_in_at_once(tmp_path):
         resp = await client.put(url, params={"name": "Spec.docx"}, content=while_arriving())
 
     assert (resp.status_code, statuses) == (201, [503])
+
+
+def test_renaming_a_file_s_case_by_hand_removes_nothing(server):
+    source, _ = server.with_rules()
+    folder = server.data / "uploads" / source
+    (folder / "First.docx").rename(folder / "first.docx")
+    server.sink.deletes.clear()
+
+    job = server.run(source)
+
+    assert (job["status"], job["error_code"]) == ("failed", "files_missing")
+    assert server.sink.deletes == []
+
+
+def test_a_document_that_failed_doesn_t_count_as_read_with_other_rules(server):
+    source, _ = server.with_rules()
+    hashes = HashStore(connect(str(server.tmp / "db.sqlite3")))
+    [document] = hashes.documents(source)
+    (server.configs / "rules.yml").write_text(RULES.replace("id_format:", "id_format: x #"), encoding="utf-8")
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["rules_changed"] is True
+
+    hashes.record_failure(source, document.doc_id, document.label, "damaged")
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["rules_changed"] is False
+
+
+async def test_an_upload_that_trickles_in_for_too_long_is_dropped(tmp_path):
+    server = Server(tmp_path, timing=Timing(idle=1.0, longest=0.3))
+
+    async def trickles() -> AsyncIterator[bytes]:
+        for _ in range(20):
+            yield b"P"
+            await asyncio.sleep(0.1)
+
+    async with streaming(server) as (client, url):
+        resp = await client.put(url, params={"name": "Spec.docx"}, content=trickles())
+
+    assert resp.status_code == 408
+    assert leftovers(server) == []

@@ -607,8 +607,10 @@ class HashStore:
         """What the Instance's documents were last read with."""
         with _LOCK:
             rows = self._conn.execute(
-                "SELECT DISTINCT config_fingerprint FROM doc_hashes "
-                "WHERE instance_id = ? AND config_fingerprint IS NOT NULL",
+                "SELECT DISTINCT h.config_fingerprint FROM doc_hashes h "
+                "LEFT JOIN doc_states s ON s.instance_id = h.instance_id AND s.doc_id = h.doc_id "
+                # One that failed keeps the old one, whatever a run does.
+                "WHERE h.instance_id = ? AND h.config_fingerprint IS NOT NULL AND s.error IS NULL",
                 (instance_id,),
             ).fetchall()
         return {row[0] for row in rows}

@@ -19,9 +19,12 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import replace
 from functools import cache, partial
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -205,11 +208,17 @@ class DocxSourceAdapter:
 
     def load(self, doc: SourceDoc) -> LoadedDoc:
         try:
-            docx_document = DocxDocument(doc.path)
+            data = Path(doc.path).read_bytes()
+            # What is read, if the file changed since it was listed (#212).
+            doc = replace(doc, content_hash=hashlib.md5(data).hexdigest())
+            docx_document = DocxDocument(BytesIO(data))
         except Exception as exc:
+            # For the run's details, which name the file: read from memory,
+            # the library can't.
+            cause = type(exc)(f"{exc} ({doc.path})") if isinstance(exc, BadZipFile) else exc
             raise UnreadableDocumentError(
                 "This file couldn't be opened as a Word document. It may be damaged, or not a .docx file."
-            ) from exc
+            ) from cause
 
         blocks: list[Block] = []
         # What each block is as context, if it isn't read.

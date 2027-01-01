@@ -207,6 +207,24 @@ def run_ingest(
 
     conn = connect(args.db) if args.db else None
     store = HashStore(conn) if conn else None
+    # A source whose files were uploaded is checked against their records, as
+    # the server checks it (#212).
+    uploads = UploadStore(conn, os.environ.get("KNOTLORE_DATA_DIR") or "./data") if conn else None
+    uploaded = None
+    if uploads is not None:
+        given = os.path.realpath(args.path)
+        uploaded = next(
+            (i for i in uploads.source_ids() if os.path.realpath(uploads.folder(i)) == given), None
+        )
+        # Before an Instance is made: a second one over uploaded files would
+        # read them unchecked.
+        if uploaded is None and uploads.overlaps(args.path):
+            print(
+                "That folder holds uploaded files. Give one source's own folder, and set "
+                "KNOTLORE_DATA_DIR to the data folder that holds it.",
+                file=sys.stderr,
+            )
+            return 1
     # The same Instance the UI would use for this source and these sinks.
     instance_id = (
         InstanceStore(conn).get_or_create_instance(args.source, args.path, args.sink, now_iso())
@@ -217,18 +235,14 @@ def run_ingest(
     def progress(doc_id: str, fraction: float) -> None:
         print(f"[{fraction:5.0%}] {doc_id}")
 
-    # A source whose files were uploaded is checked against their records, as
-    # the server checks it (#212).
     guard = None
     allow_empty_source = args.allow_empty_source
-    if conn is not None and instance_id is not None:
-        uploads = UploadStore(conn, os.environ.get("KNOTLORE_DATA_DIR") or "./data")
-        if uploads.is_upload_source(instance_id):
-            if os.path.realpath(args.path) != os.path.realpath(uploads.folder(instance_id)):
-                print("Set KNOTLORE_DATA_DIR to the data folder that holds this source's uploads.", file=sys.stderr)
-                return 1
-            guard = functools.partial(uploads.discover, instance_id)
-            allow_empty_source = True
+    if conn is not None and uploads is not None and instance_id is not None and uploads.is_upload_source(instance_id):
+        if instance_id != uploaded:
+            print("Set KNOTLORE_DATA_DIR to the data folder that holds this source's uploads.", file=sys.stderr)
+            return 1
+        guard = functools.partial(uploads.discover, instance_id)
+        allow_empty_source = True
 
     try:
         result = Pipeline().run(

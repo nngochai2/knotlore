@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -32,6 +35,11 @@ from app.uploads.errors import UploadRefused
 from app.uploads.names import name_key, safe_name
 from app.uploads.service import Rules, UploadService
 from app.uploads.store import MB, disk_full
+
+
+def client_address(request: Request) -> str:
+    """For the log. Behind a proxy it may be the proxy's."""
+    return request.client.host if request.client else "unknown"
 
 
 def require_app_header(x_knotlore_request: str | None = Header(default=None)) -> None:
@@ -98,9 +106,6 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             raise HTTPException(422, "This source reads a folder on the server; its files aren't changed here.")
         return instance
 
-    def address(request: Request) -> str:
-        return request.client.host if request.client else "unknown"
-
     @router.get("/uploads/limits", response_model=UploadLimitsOut)
     def upload_limits() -> UploadLimitsOut:
         return UploadLimitsOut(
@@ -125,15 +130,17 @@ def create_uploads_router(service: UploadService) -> APIRouter:
         stream = request.stream().__aiter__()
         before = await asyncio.to_thread(store.total_bytes)
         size = 0
+        deadline = time.monotonic() + service.timing.longest
         try:
             with path.open("xb") as file:
                 while True:
                     try:
-                        chunk = await asyncio.wait_for(anext(stream), service.timing.idle)
+                        left = max(deadline - time.monotonic(), 0)
+                        chunk = await asyncio.wait_for(anext(stream), min(service.timing.idle, left))
                     except StopAsyncIteration:
                         break
                     except TimeoutError:
-                        raise UploadRefused(f"{name} stopped arriving. Try again.", status=408) from None
+                        raise UploadRefused(f"{name} stopped arriving, or took too long. Try again.", status=408) from None
                     size += len(chunk)
                     service.arriving_bytes += len(chunk)
                     if size > limits.max_file:
@@ -146,7 +153,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
                         raise store.full()
                     file.write(chunk)
                 file.flush()
-                os.fsync(file.fileno())
+                await asyncio.to_thread(os.fsync, file.fileno())
         finally:
             service.arriving_bytes -= size
 
@@ -181,7 +188,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
                     check_word_file, staged, safe, max_unpacked=limits.max_unpacked, max_xml=limits.max_xml
                 )
                 file, replaced = await asyncio.to_thread(
-                    store.add, instance_id, staged, safe, replace=replace, address=address(request)
+                    store.add, instance_id, staged, safe, replace=replace, address=client_address(request)
                 )
             finally:
                 service.arriving[instance_id] -= 1
@@ -199,9 +206,9 @@ def create_uploads_router(service: UploadService) -> APIRouter:
         service.schedule(instance_id)
         return UploadedFileOut(file_id=file.id, name=file.name, replaced=replaced, rules=service.rules(instance)[0])
 
-    async def change(instance_id: str, action: str, what: str, **kwargs: object) -> None:
+    async def change(instance_id: str, action: Callable[[], object]) -> None:
         try:
-            await asyncio.to_thread(getattr(store, action), instance_id, what, **kwargs)
+            await asyncio.to_thread(action)
         except UploadRefused as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         except OSError as exc:
@@ -213,7 +220,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
     @router.delete("/instances/{instance_id}/files/{file_id}", status_code=204, dependencies=changing)
     async def remove_file(instance_id: str, file_id: str, request: Request) -> None:
         source(instance_id)
-        await change(instance_id, "remove", file_id, address=address(request))
+        await change(instance_id, partial(store.remove, instance_id, file_id, address=client_address(request)))
 
     @router.get("/instances/{instance_id}/files/removed", response_model=RemovedFilesResponse)
     def removed_files(instance_id: str) -> RemovedFilesResponse:
@@ -238,6 +245,9 @@ def create_uploads_router(service: UploadService) -> APIRouter:
     @router.post("/instances/{instance_id}/files/{file_id}/restore", status_code=204, dependencies=changing)
     async def restore_file(instance_id: str, file_id: str, request: Request, replace: bool = False) -> None:
         source(instance_id)
-        await change(instance_id, "restore", file_id, replace=replace, address=address(request))
+        await change(
+            instance_id,
+            partial(store.restore, instance_id, file_id, replace=replace, address=client_address(request)),
+        )
 
     return router

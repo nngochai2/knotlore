@@ -102,3 +102,19 @@ def test_too_many_parts_are_refused(tmp_path):
             archive.writestr(f"x/{n}", b"")
 
     assert "too many parts" in refused(tmp_path, out.getvalue())
+
+
+# bzip2 and LZMA inflate a whole input block at once, whatever is asked for, so
+# reading in pieces doesn't bound the memory. Word writes neither.
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_compression_that_cannot_be_read_in_pieces_is_refused_unread(tmp_path, monkeypatch, method):
+    out = io.BytesIO(word_bytes())
+    with zipfile.ZipFile(out, "a", method) as archive:
+        archive.writestr("word/media/image1.png", bytes(MB))
+
+    def opened(*args, **kwargs):
+        raise AssertionError("an entry was unpacked")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", opened)
+
+    assert "isn't a Word document" in refused(tmp_path, out.getvalue())

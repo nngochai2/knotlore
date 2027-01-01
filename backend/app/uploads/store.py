@@ -27,6 +27,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.jobs.store import CONNECTION_LOCK
+from app.pipeline.sources.ids import canonical_path
 from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
 from app.pipeline.types import SourceDoc
 from app.uploads.errors import UploadRefused
@@ -234,6 +236,20 @@ class UploadStore:
         )
 
     # --- changes ------------------------------------------------------------
+
+    def overlaps(self, path: str) -> bool:
+        """Whether a folder source at `path` would read uploaded files: it is in
+        one of the folders that hold them, or one of them is in it. However
+        either is spelt."""
+
+        def resolved(folder: str | Path) -> str:
+            return canonical_path(os.path.realpath(folder)).rstrip(os.sep) + os.sep
+
+        given = resolved(path)
+        return any(
+            given.startswith(held) or held.startswith(given)
+            for held in map(resolved, (self.root, self.staging, self.removed_root))
+        )
 
     def create_source(self, instance_id: str) -> Path:
         folder = self.folder(instance_id)
@@ -479,7 +495,10 @@ class UploadStore:
 
     def missing(self, instance_id: str) -> list[UploadedFile]:
         folder = self.folder(instance_id)
-        return [f for f in self.live(instance_id) if not (folder / f.name).is_file()]
+        # By the names listed, not `is_file`, which ignores case on some disks:
+        # a run would then leave the file out, and remove its document.
+        names = {p.name for p in folder.iterdir() if p.is_file()} if folder.is_dir() else set()
+        return [f for f in self.live(instance_id) if unicodedata.normalize("NFC", f.name) not in names]
 
     def _adopt(self, instance_id: str) -> None:
         """Takes in `.docx` files somebody put in the folder by hand, or that

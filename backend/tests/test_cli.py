@@ -9,6 +9,8 @@ from collections.abc import Collection
 import sys
 from pathlib import Path
 
+import pytest
+
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -379,3 +381,20 @@ def test_run_ingest_of_an_upload_source_removes_nothing_when_a_file_is_lost(tmp_
     assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 1
     assert "Spec.docx" in capsys.readouterr().err
     assert sink.deletes == []
+
+
+@pytest.mark.parametrize("path", ["data", "data/uploads"])
+def test_run_ingest_makes_no_second_source_over_uploaded_files(tmp_path, monkeypatch, capsys, path):
+    monkeypatch.setenv("KNOTLORE_DATA_DIR", str(tmp_path / "data"))
+    db = str(tmp_path / "db.sqlite3")
+    UploadStore(connect(db), tmp_path / "data").create_source("one")
+    args = cli.parse_args(
+        ["ingest", "--source", "docx", "--path", str(tmp_path / path), "--config",
+         str(BACKEND_ROOT / "tests" / "fixtures" / "br_requirements.yml"), "--sink", "neo4j", "--db", db]
+    )
+    sink = RecordingSink()
+
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 1
+    assert "uploaded files" in capsys.readouterr().err
+    assert InstanceStore(connect(db)).list_instances() == []
+    assert sink.writes == []

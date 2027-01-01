@@ -250,7 +250,7 @@ class Pipeline:
                     store.set_hash(
                         instance_id,
                         doc.doc_id,
-                        doc.content_hash,
+                        loaded.doc.content_hash,
                         datetime.now(UTC).isoformat(),
                         prompt_version=(
                             version_to_record.prompt_version

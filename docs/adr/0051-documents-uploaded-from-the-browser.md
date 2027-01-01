@@ -9,7 +9,7 @@ Knotlore runs as a shared team server, but documents could only be added on the 
 ## Decision
 
 ### The source
-An **upload source** is a Word Instance whose folder Knotlore makes in its data folder, `uploads/<instance id>/`. That it is one is stored (`upload_sources`), not judged from the path. To the pipeline it is an ordinary Word folder. Folders mounted at `/sources` stay read-only. Temporary files (`uploads-staging/`) and removed ones (`uploads-removed/`) lie outside every source folder. No other source may read inside these three.
+An **upload source** is a Word Instance whose folder Knotlore makes in its data folder, `uploads/<instance id>/`. That it is one is stored (`upload_sources`), not judged from the path. To the pipeline it is an ordinary Word folder. Folders mounted at `/sources` stay read-only. Temporary files (`uploads-staging/`) and removed ones (`uploads-removed/`) lie outside every source folder. No other source may read inside these three, or a folder that holds them.
 
 ### Lost files are not removals
 The records say which files should be there. Before a run, by the server or `cli.py`, they are compared with the folder: if a file is missing the run fails (`files_missing`), names it and removes nothing. Only a person's removal takes a document out of the graph, so a run of an upload source with no files left may empty it (`EmptySourceError`, ADR-0008, is for mounted folders). A `.docx` put directly in the folder by hand, with a safe and unused name, is taken in; anything else there is never read.
@@ -17,7 +17,7 @@ The records say which files should be there. Before a run, by the server or `cli
 Each change is recorded before a file moves, and a starting server finishes what was left half done. The copy to be kept is made before the file in use is replaced or deleted.
 
 ### When runs happen
-A run starts once no upload has arrived for 2 seconds, or 60 seconds after the first unread change, with the rules of the source's last run as saved now. Changes made during a run get one more run after it. A failed run isn't started again until another change or a restart. A source that has never run waits for someone to choose its rules.
+A run starts once no upload has arrived for 2 seconds, or 60 seconds after the first unread change, with the rules of the source's last run as saved now. Changes made during a run get one more run after it. A cancelled run isn't started again either, but what changed while it ran is. A failed run isn't started again until another change or a restart. A source that has never run waits for someone to choose its rules.
 
 ### Names and identity
 A name is normalised to NFC, its extension stored in lower case, and refused, never rewritten, if it isn't safe on Linux and Windows. Names equal but for letter case are one file. Replacing, restoring, or uploading a removed name again keeps the stored spelling, so the document keeps its id (ADR-0044).

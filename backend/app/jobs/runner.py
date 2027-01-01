@@ -210,9 +210,9 @@ class JobRunner:
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())
             if guard is not None and uploads is not None:
-                # Cancelling stops the follow-up too, until the next change.
-                read = uploads.changes(instance_id)[0] if cancel_event.is_set() else self.attempted[instance_id]
-                uploads.mark_read(instance_id, read)
+                # What a cancelled run set out to read counts as read, so it
+                # isn't started again. What changed since gets its own run.
+                uploads.mark_read(instance_id, self.attempted[instance_id])
         except MissingFilesError as exc:
             self.store.fail_job(job_id, str(exc), now_iso(), error_code="files_missing")
         except (SourceNotFoundError, EmptySourceError) as exc:
