@@ -36,6 +36,8 @@ from app.api.jobs import create_jobs_router
 from app.api.plugins import create_plugins_router
 from app.api.correct import create_correct_router
 from app.api.preview import create_preview_router
+from app.pipeline.sources.docx import Parsed
+from app.pipeline.sources.kept import KeptReadings
 from app.api.runtime import create_runtime_router
 from app.api.suggest import create_suggest_router
 from app.api.uploads import create_uploads_router
@@ -113,6 +115,12 @@ def suggest_limits_from_env(env: Mapping[str, str]) -> Limits:
         max_docx=int(_positive(env, "KNOTLORE_SUGGEST_MAX_DOCX", default.max_docx, int)),
         seconds=_positive(env, "KNOTLORE_SUGGEST_SECONDS", default.seconds, float),
     )
+
+
+def preview_cache_bytes_from_env(env: Mapping[str, str]) -> int:
+    """`KNOTLORE_PREVIEW_CACHE_MB` (150): the most memory what previews read
+    from Word documents may take while it is kept for the next one (#222)."""
+    return int(_positive(env, "KNOTLORE_PREVIEW_CACHE_MB", 150, int)) * 1_000_000
 
 
 def upload_limits_from_env(env: Mapping[str, str]) -> UploadLimits:
@@ -246,9 +254,13 @@ def create_app(
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
     app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)
-    app.include_router(create_correct_router(docker=docker), prefix=API_PREFIX)
+    # What previews read from Word documents, kept for the next one (#222).
+    kept: KeptReadings[Parsed] = KeptReadings(preview_cache_bytes_from_env(env))
+    app.include_router(create_correct_router(docker=docker, kept=kept), prefix=API_PREFIX)
     app.include_router(
-        create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker),
+        create_preview_router(
+            configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker, kept=kept
+        ),
         prefix=API_PREFIX,
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)

@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import replace
-from functools import cache, partial
+import sys
+from dataclasses import dataclass, field, replace
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -32,12 +33,13 @@ from docx.table import Table, _Cell
 from docx.text.paragraph import Paragraph
 
 from app.pipeline.extraction.prose_llm import ProseExtractionError, extract_prose_entities
-from app.pipeline.rules.engine import Block, Line, Requirement, RuleEngine, TableRow, written_id
+from app.pipeline.rules.engine import Block, Line, Memo, Requirement, RuleEngine, TableRow, written_id
 from app.pipeline.rules.schema import RuleFile, load_rule_file
 from app.pipeline.rules.unread import BodyTable, find_unread
 from app.pipeline.sources.base import UnreadableDocumentError
 from app.pipeline.sources.files import find_files
 from app.pipeline.sources.ids import document_id
+from app.pipeline.sources.kept import Session
 from app.pipeline.types import ExtractionResult, LoadedDoc, SourceDoc
 
 load_config = load_rule_file
@@ -149,22 +151,87 @@ def _line(paragraph: Paragraph, styles: Styles) -> Line:
     return Line(paragraph.text, None if level == _BODY_TEXT else level)
 
 
-def body_blocks(document: Any) -> list[Line | tuple[str, list[TableRow]]]:
-    """The document's body as the rules see it: its paragraphs, and each table
-    with the nearest heading above it."""
-    found: list[Line | tuple[str, list[TableRow]]] = []
+@dataclass(frozen=True)
+class Paragraphed:
+    line: Line
+    # The paragraph's own text, which a table of contents line hides from the rules.
+    text: str
+
+
+@dataclass(frozen=True)
+class Tabled:
+    # The nearest heading above it.
+    heading: str
+    rows: list[TableRow]
+    # How many leading cells `rows` leaves out, which are empty in every row.
+    left_out: int
+
+    def grid(self) -> list[list[str]]:
+        """Every cell of each row as python-docx lists them, a merged one once
+        for each column it spans."""
+        return [[""] * self.left_out + [row.cells[index] for _, index in row.columns] for row in self.rows]
+
+
+@dataclass(frozen=True)
+class Parsed:
+    """A document's body as it was read, which no rule has touched. Kept
+    between previews, so nothing in it may be changed, or refer to the file's
+    XML, which would keep all of it in memory."""
+
+    body: tuple[Paragraphed | Tabled, ...]
+    # What the rules read from it before, for picking cells (#184).
+    memo: Memo = field(default_factory=Memo, compare=False)
+
+    def blocks(self) -> list[Line | tuple[str, list[TableRow]]]:
+        return [part.line if isinstance(part, Paragraphed) else (part.heading, part.rows) for part in self.body]
+
+
+def parse(document: Any) -> Parsed:
+    found: list[Paragraphed | Tabled] = []
     heading = ""
     styles: Styles = {}
     for child in document.element.body:
         tag = _element_tag(child)
         if tag == "p":
-            line = _line(Paragraph(child, document), styles)
-            found.append(line)
+            paragraph = Paragraph(child, document)
+            line = _line(paragraph, styles)
+            text = paragraph.text
+            # One string where they are the same, which is nearly always.
+            found.append(Paragraphed(line, line.text if text == line.text else text))
             if line.level is not None and line.text.strip():
                 heading = " ".join(line.text.split())
         elif tag == "tbl":
-            found.append((heading, read_rows(Table(child, document))[1]))
-    return found
+            skipped, rows = read_rows(Table(child, document))
+            # The same cell keeps one key, but the key is no longer the cell.
+            keys: dict[object, object] = {}
+            rows = [replace(row, keys=tuple(keys.setdefault(key, object()) for key in row.keys)) for row in rows]
+            found.append(Tabled(heading, rows, skipped))
+    return Parsed(tuple(found))
+
+
+def body_blocks(document: Any) -> list[Line | tuple[str, list[TableRow]]]:
+    """The document's body as the rules see it: its paragraphs, and each table
+    with the nearest heading above it."""
+    return parse(document).blocks()
+
+
+def size_of(parsed: Parsed) -> int:
+    """About how many bytes `parsed` takes."""
+    seen: set[int] = set()
+    waiting: list[object] = [parsed.body]
+    total = 0
+    while waiting:
+        item = waiting.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        total += sys.getsizeof(item)
+        if isinstance(item, (tuple, list)):
+            waiting.extend(item)
+        elif isinstance(item, (Paragraphed, Tabled, Line, TableRow)):
+            total += sys.getsizeof(item.__dict__)
+            waiting.extend(item.__dict__.values())
+    return total
 
 
 class DocxSourceAdapter:
@@ -180,6 +247,9 @@ class DocxSourceAdapter:
     parser_version = 3
     # Part of every id (ADR-0044); the pipeline sets an Instance's own.
     source_key = ""
+    # Set by a preview to keep what it reads for the next one (#222). A run
+    # leaves it unset, and keeps nothing.
+    kept: Session[Parsed] | None = None
 
     def __init__(self, rule_file: RuleFile):
         self.rule_file = rule_file
@@ -206,7 +276,11 @@ class DocxSourceAdapter:
             )
         return docs
 
-    def load(self, doc: SourceDoc) -> LoadedDoc:
+    def parsed(self, doc: SourceDoc) -> tuple[SourceDoc, Parsed]:
+        """The document's body, and `doc` with the hash of what that was read
+        from."""
+        if self.kept is not None and (found := self.kept.get(doc.content_hash)) is not None:
+            return doc, found
         try:
             data = Path(doc.path).read_bytes()
             # What is read, if the file changed since it was listed (#212).
@@ -219,49 +293,34 @@ class DocxSourceAdapter:
             raise UnreadableDocumentError(
                 "This file couldn't be opened as a Word document. It may be damaged, or not a .docx file."
             ) from cause
+        parsed = parse(docx_document)
+        if self.kept is not None:
+            self.kept.put(doc.content_hash, parsed, size_of(parsed))
+        return doc, parsed
+
+    def load(self, doc: SourceDoc) -> LoadedDoc:
+        doc, parsed = self.parsed(doc)
 
         blocks: list[Block] = []
         # What each block is as context, if it isn't read.
         as_context: list[str] = []
-        tables: list[tuple[int, Table]] = []
+        tables: list[tuple[int, Tabled]] = []
         body_tables: list[BodyTable] = []
-        paragraphs: dict[int, Paragraph] = {}
-        lines: dict[int, Line] = {}
-        styles: Styles = {}
 
-        def line_at(at: int) -> Line:
-            if at not in lines:
-                lines[at] = _line(paragraphs[at], styles)
-            return lines[at]
-
-        def heading_above(table_at: int) -> str:
-            """The nearest heading with a text, to say where a table is."""
-            for at in range(table_at - 1, -1, -1):
-                if at in paragraphs and line_at(at).level is not None and line_at(at).text.strip():
-                    return line_at(at).text.strip()
-            return ""
-
-        for child in docx_document.element.body:
-            tag = _element_tag(child)
-
-            if tag == "p":
-                paragraph = Paragraph(child, docx_document)
+        for part in parsed.body:
+            if isinstance(part, Paragraphed):
                 context = self.rule_file.context.include_paragraphs
-                as_context.append(paragraph.text.strip() if context else "")
-                paragraphs[len(blocks)] = paragraph
-                blocks.append(line_at(len(blocks)) if self.rule_file.layouts else Line(""))
-
-            elif tag == "tbl":
-                table = Table(child, docx_document)
-                table_rows = read_rows(table)[1]
+                as_context.append(part.text.strip() if context else "")
+                blocks.append(part.line if self.rule_file.layouts else Line(""))
+            else:
                 rows_text: list[str] = []
                 if self.rule_file.context.include_non_br_tables:
-                    rows_text = ["  ".join(filter(None, row.cells)) for row in table_rows if any(row.cells)]
-                tables.append((len(blocks), table))
-                above = cache(partial(heading_above, len(blocks)))
-                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, table_rows))
+                    rows_text = ["  ".join(filter(None, row.cells)) for row in part.rows if any(row.cells)]
+                tables.append((len(blocks), part))
+                above = partial(str, part.heading)
+                body_tables.append(BodyTable(len(blocks), len(body_tables) + 1, above, part.rows))
                 as_context.append("\n".join(rows_text))
-                blocks.append(table_rows)
+                blocks.append(part.rows)
 
         reading = self._engine.read(blocks)
 
@@ -273,7 +332,7 @@ class DocxSourceAdapter:
             columns: list[str] = []
             for at, table in tables:
                 if at not in reading.used:
-                    columns.extend(self._columns_with_unread_ids(table, read))
+                    columns.extend(self._columns_with_unread_ids(table.grid(), read))
             if columns:
                 remarks.append(
                     f"IDs in {', '.join(dict.fromkeys(columns))} weren't read: "
@@ -292,10 +351,9 @@ class DocxSourceAdapter:
             },
         )
 
-    def _columns_with_unread_ids(self, table: Table, read: set[str]) -> list[str]:
+    def _columns_with_unread_ids(self, rows: list[list[str]], read: set[str]) -> list[str]:
         """What to call each column holding IDs not read elsewhere, in a table
         whose first column has none, so nothing in it was read."""
-        rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
         found: list[str] = []
         for column in range(1, max((len(row) for row in rows), default=0)):
             matches = (self._engine.id_match(row[column]) for row in rows if len(row) > column)
