@@ -245,10 +245,14 @@ def create_app(
     app.include_router(create_uploads_router(uploads), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
-    app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)
-    app.include_router(create_correct_router(docker=docker), prefix=API_PREFIX)
     app.include_router(
-        create_preview_router(configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker),
+        create_suggest_router(suggest_limits, docker=docker, hide=upload_store.hide_paths), prefix=API_PREFIX
+    )
+    app.include_router(create_correct_router(docker=docker, hide=upload_store.hide_paths), prefix=API_PREFIX)
+    app.include_router(
+        create_preview_router(
+            configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker, hide=upload_store.hide_paths
+        ),
         prefix=API_PREFIX,
     )
     app.include_router(create_plugins_router(catalog, supervisor, credentials, prober), prefix=API_PREFIX)

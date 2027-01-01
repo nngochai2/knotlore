@@ -40,7 +40,11 @@ export function RemovedFiles({ instanceId, runs }: { instanceId: string; runs: s
 
   const restore = useMutation({
     mutationFn: ({ file, replace }: { file: RemovedFile; replace: boolean }) => restoreFile(instanceId, file.file_id, replace),
-    onSuccess: (_, { file }) => toast({ title: `Restored ${file.name}` }),
+    onSuccess: (_, { file }) => {
+      toast({ title: `Restored ${file.name}` });
+      // Its row goes, and the focus with it.
+      document.getElementById("document-search")?.focus();
+    },
     onError: (error) => toast({ variant: "destructive", title: "Couldn't restore", description: apiErrorMessage(error) }),
     onSettled: () => {
       for (const key of ["uploadState", "documents", "removedFiles", "instance"]) {

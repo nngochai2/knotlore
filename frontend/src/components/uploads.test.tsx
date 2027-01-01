@@ -35,6 +35,11 @@ describe("before an upload", () => {
       .toContain('href="/ingest?instance_id=s"');
   });
 
+  it("doesn't say that a run will start while one is going", () => {
+    expect(notes({ unread: true })).toContain("waiting to be read");
+    expect(text(<UploadNotes state={state({ unread: true })} instanceId="s" running />)).not.toContain("waiting");
+  });
+
   it("warns that changed rules reach the older documents", () => {
     expect(notes({ rules_changed: true })).toContain("may lose requirements");
     expect(notes({})).not.toContain("requirements");
@@ -55,6 +60,7 @@ describe("a batch", () => {
     const shown = text(
       <UploadReport
         onClose={() => {}}
+        onRetry={() => {}}
         items={[
           item(1, "a.docx", {}),
           item(2, "notes.pdf", { state: "refused", message: "Not a .docx file." }),
@@ -64,6 +70,7 @@ describe("a batch", () => {
     );
 
     expect(shown).toContain("1 of 2 saved on the server.");
+    expect(shown).toContain("Failed: broken.docx couldn't be read.");
     expect(shown.indexOf("Failed: broken.docx")).toBeLessThan(shown.indexOf("Not sent: notes.pdf"));
     expect(shown).not.toContain("a.docx");
   });

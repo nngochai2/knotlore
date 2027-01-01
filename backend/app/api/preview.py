@@ -237,7 +237,7 @@ def _folder_error(code: str, message: str) -> HTTPException:
 
 
 def discover_folder(
-    adapter: Any, source_path: str, docker: DockerRuntime | None
+    adapter: Any, source_path: str, docker: DockerRuntime | None, hide: Callable[[str], str] = str
 ) -> tuple[dict[str, SourceDoc], list[str]]:
     """The folder's documents by the name a preview gives them, and the names in
     order; a folder a run couldn't read raises what a run says about it."""
@@ -246,12 +246,13 @@ def discover_folder(
         found = adapter.discover(source_path)
     except SourceNotFoundError as exc:
         hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
-        raise _folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
+        raise _folder_error("source_not_found", hide(str(exc).removesuffix(NOTHING_REMOVED)) + hint) from exc
     except SourceUnavailableError as exc:
-        raise _folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
+        raise _folder_error("source_unavailable", hide(str(exc).removesuffix(NOTHING_REMOVED))) from exc
     if not found:
         hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
-        raise _folder_error("empty_source", f"Found no documents in '{source_path}' that this config reads.{hint}")
+        message = hide(f"Found no documents in '{source_path}' that this config reads.")
+        raise _folder_error("empty_source", message + hint)
 
     if getattr(adapter, "names_documents_by_label", False):
         by_name = {doc.label: doc for doc in found}
@@ -418,6 +419,7 @@ def create_preview_router(
     sources: dict[str, tuple[type, Callable[[str], Any]]] = SOURCES,
     config_from_dict: dict[str, Callable[[dict[str, Any]], Any]] = CONFIG_FROM_DICT,
     docker: DockerRuntime | None = None,
+    hide: Callable[[str], str] = str,
 ) -> APIRouter:
     """`sources`/`config_from_dict` default to the real registries but are
     injectable, the same seam `create_jobs_router`'s `JobRunner` leaves at
@@ -467,7 +469,7 @@ def create_preview_router(
                 f"{detail.source_type!r} configs preview against the sample project only; "
                 "a source_path preview needs a folder source",
             )
-        by_name, documents = discover_folder(adapter, source_path, docker)
+        by_name, documents = discover_folder(adapter, source_path, docker, hide)
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:

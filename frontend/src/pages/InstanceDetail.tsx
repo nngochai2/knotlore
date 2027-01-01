@@ -156,7 +156,8 @@ export function InstanceDetail() {
         <div>
           <h1 className="mb-1 text-lg font-semibold text-[var(--ink)]">{instance.name}</h1>
           <div className="text-xs text-[var(--ink-muted)]">
-            {sourceLabel(instance.source_type)}{" "}
+            {sourceLabel(instance.source_type)}
+            {instance.uploads ? " · " : " "}
             <span className={cn(!instance.uploads && "font-mono")}>{sourcePlace(instance).path}</span>
             {sourcePlace(instance).sample && " (sample data)"} ·{" "}
             {sinkLabel(instance.sinks)} ·{" "}

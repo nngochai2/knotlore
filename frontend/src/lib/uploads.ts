@@ -23,7 +23,43 @@ export type Clash = { file: File; existing: string };
 
 export type UploadState = "queued" | "arriving" | "checking" | "saved" | "failed" | "refused" | "skipped";
 
-export type UploadItem = { id: number; name: string; size: number; sent: number; state: UploadState; message?: string };
+export type UploadItem = {
+  id: number;
+  name: string;
+  size: number;
+  sent: number;
+  state: UploadState;
+  message?: string;
+  /** It failed on the way, not for what it is. */
+  retryable?: boolean;
+};
+
+/** A dropped connection, a stalled body or a server in trouble. */
+function worthRetrying(error: unknown): boolean {
+  return error instanceof UploadError && (error.status === 0 || error.status === 408 || error.status >= 500);
+}
+
+/** `run` now, then at most once every `ms`, the last call never lost. */
+export function throttled(run: () => void, ms: number): () => void {
+  let waiting = false;
+  let again = false;
+  const call = () => {
+    if (waiting) {
+      again = true;
+      return;
+    }
+    waiting = true;
+    run();
+    setTimeout(() => {
+      waiting = false;
+      if (again) {
+        again = false;
+        call();
+      }
+    }, ms);
+  };
+  return call;
+}
 
 /** Two names the server would take for one file. */
 export function nameKey(name: string): string {
@@ -38,11 +74,14 @@ export function sizeText(bytes: number): string {
 
 /** What to send, what to ask about and what to refuse, before anything is sent.
  * The server checks it all again. */
-export function sortPicked(files: File[], limits: UploadLimits, existing: string[]) {
+export function sortPicked(files: File[], limits: UploadLimits, existing: string[], folders: string[] = []) {
   const send: File[] = [];
   const clashing: Clash[] = [];
   const refused: Refused[] = [];
   if (files.length > limits.max_files) return { send, clashing, refused, tooMany: files.length };
+  for (const name of folders) {
+    refused.push({ name, size: 0, reason: "Folders can't be dropped. Open it and pick the files inside." });
+  }
   const inUse = new Map(existing.map((name) => [nameKey(name), name]));
   const picked = new Set<string>();
   for (const file of files) {
@@ -74,6 +113,7 @@ export function summary(items: UploadItem[]) {
     total: sending.length,
     saved: count("saved"),
     failed: count("failed"),
+    retryable: sending.filter((i) => i.retryable).length,
     arriving: count("arriving"),
     checking: count("checking"),
     finished: sending.every((i) => i.state === "saved" || i.state === "failed"),
@@ -94,6 +134,8 @@ export function createUploads(
   const batches = new Map<string, UploadItem[]>();
   const queue: { instanceId: string; id: number; file: File; replace: boolean }[] = [];
   const listeners = new Set<() => void>();
+  /** What a retryable failure was sending, by item. */
+  const failed = new Map<number, (typeof queue)[number]>();
   const empty: UploadItem[] = [];
   let running = 0;
   let nextId = 0;
@@ -108,7 +150,8 @@ export function createUploads(
     changed();
   }
 
-  async function sendOne({ instanceId, id, file, replace }: (typeof queue)[number]) {
+  async function sendOne(job: (typeof queue)[number]) {
+    const { instanceId, id, file, replace } = job;
     update(instanceId, id, { state: "arriving", sent: 0 });
     for (let tries = 1; ; tries++) {
       try {
@@ -125,7 +168,10 @@ export function createUploads(
           update(instanceId, id, { state: "arriving", sent: 0 });
           continue;
         }
-        update(instanceId, id, { state: "failed", message: error instanceof Error ? error.message : String(error) });
+        const retryable = worthRetrying(error);
+        if (retryable) failed.set(id, job);
+        const message = error instanceof Error ? error.message : String(error);
+        update(instanceId, id, { state: "failed", message, retryable });
         return;
       }
     }
@@ -169,8 +215,19 @@ export function createUploads(
       changed();
       pump();
     },
+    retry(instanceId: string) {
+      for (const item of items(instanceId)) {
+        const job = item.retryable ? failed.get(item.id) : undefined;
+        if (!job) continue;
+        failed.delete(item.id);
+        queue.push(job);
+        update(instanceId, item.id, { state: "queued", sent: 0, message: undefined, retryable: false });
+      }
+      pump();
+    },
     /** Puts a finished batch's report away. */
     clear(instanceId: string) {
+      for (const item of items(instanceId)) failed.delete(item.id);
       batches.delete(instanceId);
       changed();
     },

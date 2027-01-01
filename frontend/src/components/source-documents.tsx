@@ -104,6 +104,7 @@ function Row({
         {onRemove && (
           <button
             type="button"
+            data-remove
             className="cursor-pointer text-[var(--fail)] underline"
             aria-label={`Remove ${name}`}
             onClick={onRemove}
@@ -155,8 +156,21 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
 
   const confirm = useConfirm();
   const client = useQueryClient();
+  // The button that had the focus goes with its row: the one that takes its
+  // place gets it, or else the search box.
+  const leaving = React.useRef<{ id: string; at: number } | null>(null);
+  React.useEffect(() => {
+    const gone = leaving.current;
+    if (!gone || list.data?.documents.some((d) => d.doc_id === gone.id)) return;
+    leaving.current = null;
+    const buttons = document.querySelectorAll<HTMLElement>("[data-remove]");
+    (buttons[Math.min(gone.at, buttons.length - 1)] ?? document.getElementById("document-search"))?.focus();
+  }, [list.data]);
   const remove = useMutation({
     mutationFn: (document: SourceDocument) => removeFile(instance.id, document.file_id!),
+    onSuccess: (_, removed) => {
+      leaving.current = { id: removed.doc_id, at: documents.findIndex((d) => d.doc_id === removed.doc_id) };
+    },
     onError: (error) => toast({ variant: "destructive", title: "Couldn't remove", description: apiErrorMessage(error) }),
     onSettled: () => {
       for (const name of ["uploadState", "documents", "removedFiles", "instance"]) {
@@ -168,7 +182,7 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
     const go = await confirm({
       title: `Remove ${document.label}?`,
       description:
-        "Its requirements leave the graph with the next run. One with a link added by hand stays, with that link marked as orphaned. The file is kept for 30 days and can be restored.",
+        "Its requirements leave the graph with the next run. One with a link added by hand stays, and its link is marked. The file is kept for 30 days and can be restored.",
       confirmLabel: "Remove",
     });
     if (go) remove.mutate(document);
@@ -204,6 +218,7 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input
           type="search"
+          id="document-search"
           aria-label="Search documents by name"
           placeholder="Search by name"
           className="w-full sm:w-72"

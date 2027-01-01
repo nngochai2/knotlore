@@ -125,7 +125,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             rules=service.rules(instance)[0],
             rules_changed=service.rules_changed(instance),
             unread=service.unread(instance_id),
-            names=[f.name for f in store.live(instance_id)],
+            names=[f.name for f in store.present(instance_id)],
             log=[UploadLogOut(time=e.time, action=e.action, name=e.name) for e in store.log(instance_id)],
         )
 
@@ -179,7 +179,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
         instance = source(instance_id)
         try:
             safe = safe_name(name)
-            current = await asyncio.to_thread(store.clash, instance_id, safe)
+            current = await asyncio.to_thread(store.in_use, instance_id, safe)
             if current is not None and not replace:
                 raise UploadRefused(f"{current.name} is already in this source.", status=409)
             if sum(service.arriving.values()) >= limits.max_in_flight:
@@ -238,6 +238,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
     def removed_files(instance_id: str) -> RemovedFilesResponse:
         source(instance_id)
         live = {name_key(f.name) for f in store.live(instance_id)}
+        present = {name_key(f.name) for f in store.present(instance_id)}
         recorded = {d.label for d in runner.hashes.documents(instance_id) if d.last_read_at is not None}
         return RemovedFilesResponse(
             files=[
@@ -248,7 +249,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
                     removed_at=f.removed_at or "",
                     expires_at=store.expires_at(f.removed_at or ""),
                     still_in_graph=name_key(f.name) not in live and f.name in recorded,
-                    name_in_use=name_key(f.name) in live,
+                    name_in_use=name_key(f.name) in present,
                 )
                 for f in store.removed(instance_id)
             ]

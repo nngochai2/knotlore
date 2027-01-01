@@ -887,3 +887,61 @@ def test_folders_are_flushed_before_a_change_is_recorded(server, monkeypatch):
 
     assert events.index("uploads-removed") < events.index(source) < events.index("recorded")
     assert "uploads-staging" in events[: events.index("recorded")]
+
+
+def test_a_missing_file_can_simply_be_uploaded_again(server):
+    source, _ = server.with_rules()
+    (server.data / "uploads" / source / "First.docx").unlink()
+    assert server.run(source)["status"] == "failed"
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["names"] == []
+    before = len(server.jobs(source))
+    server.upload(source, "first.docx")
+    deadline = time.monotonic() + 10
+    while len(server.jobs(source)) == before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    jobs = server.settle(source)
+
+    assert jobs[0]["status"] == "completed"
+    assert server.documents(source) == {"First.docx": "read"}
+    assert server.removed(source) == []
+
+
+def test_a_removed_file_goes_back_over_a_missing_one_without_asking(server):
+    source, first = server.with_rules()
+    server.upload(source, "First.docx", word_bytes(("BR-002", "Two.")), replace=True)
+    (server.data / "uploads" / source / "First.docx").unlink()
+
+    [removed] = server.removed(source)
+    assert removed["name_in_use"] is False
+    assert server.restore(source, first).status_code == 204
+
+
+def test_no_answer_about_uploaded_files_says_where_they_are(server, monkeypatch):
+    source, _ = server.with_rules()
+    folder = server.data / "uploads" / source
+    read_bytes = Path.read_bytes
+
+    def refused(path: Path) -> bytes:
+        if path.parent.name == source:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refused)
+    job = server.run(source)
+
+    assert job["status"] == "failed"
+    assert source not in job["error"] and "First.docx" in job["error"], job["error"]
+
+
+def test_an_empty_upload_source_is_named_not_located(server):
+    source = server.create()
+    folder = str(server.data / "uploads" / source)
+
+    for resp in (
+        server.client.post("/api/configs/suggest", json={"source_type": "docx", "source_path": folder}),
+        server.client.post("/api/configs/rules/preview", data={"source_path": folder}),
+    ):
+        assert resp.status_code == 422
+        assert "this source's uploaded files" in resp.json()["detail"]["message"]
+        assert source not in resp.text

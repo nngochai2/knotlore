@@ -5,7 +5,36 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function UploadDropZone({ onFiles, hint }: { onFiles: (files: File[]) => void; hint: string }) {
+/** What was dropped, with the folders apart: a browser lists one as a file. */
+function dropped(data: DataTransfer): { files: File[]; folders: string[] } {
+  const folders = [...data.items]
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter((entry) => entry?.isDirectory)
+    .map((entry) => entry!.name);
+  return { files: [...data.files].filter((file) => !folders.includes(file.name)), folders };
+}
+
+export function UploadDropZone({
+  onFiles,
+  hint,
+}: {
+  onFiles: (files: File[], folders: string[]) => void;
+  hint: string;
+}) {
+  // A file dropped beside the box would otherwise be opened by the browser.
+  React.useEffect(() => {
+    const ignore = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", ignore);
+    window.addEventListener("drop", ignore);
+    return () => {
+      window.removeEventListener("dragover", ignore);
+      window.removeEventListener("drop", ignore);
+    };
+  }, []);
   const input = React.useRef<HTMLInputElement>(null);
   const [over, setOver] = React.useState(false);
   return (
@@ -21,7 +50,8 @@ export function UploadDropZone({ onFiles, hint }: { onFiles: (files: File[]) => 
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
-        onFiles([...event.dataTransfer.files]);
+        const { files, folders } = dropped(event.dataTransfer);
+        onFiles(files, folders);
       }}
       className={cn(
         "flex flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center",
@@ -39,7 +69,7 @@ export function UploadDropZone({ onFiles, hint }: { onFiles: (files: File[]) => 
         accept=".docx"
         hidden
         onChange={(event) => {
-          onFiles([...(event.target.files ?? [])]);
+          onFiles([...(event.target.files ?? [])], []);
           // So picking the same files again is a change.
           event.target.value = "";
         }}

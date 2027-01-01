@@ -10,14 +10,23 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { UploadDropZone } from "@/components/upload-drop-zone";
 import { UploadReport } from "@/components/upload-report";
-import { sizeText, sortPicked, summary, type Clash, type Refused } from "@/lib/uploads";
+import { sizeText, sortPicked, summary, throttled, type Clash, type Refused } from "@/lib/uploads";
 
 type Pending = { send: File[]; clashing: Clash[]; refused: Refused[] };
 
 const NOTE = "rounded-md p-2.5 text-sm";
 
 /** What the next upload will lead to. */
-export function UploadNotes({ state, instanceId }: { state: UploadState; instanceId: string }) {
+export function UploadNotes({
+  state,
+  instanceId,
+  running = false,
+}: {
+  state: UploadState;
+  instanceId: string;
+  /** The page says so itself while a run is going. */
+  running?: boolean;
+}) {
   const choose = (
     <Link to={`/ingest?instance_id=${instanceId}`} className="underline">
       Choose the rules and run it
@@ -44,7 +53,7 @@ export function UploadNotes({ state, instanceId }: { state: UploadState; instanc
           documents again too, and they may lose requirements.
         </p>
       )}
-      {state.unread && (
+      {state.unread && !running && (
         <p role="status" className={`${NOTE} bg-[var(--surface-2)] text-[var(--ink-muted)]`}>
           Saved changes are waiting to be read. A run starts by itself; the list below updates as it does.
         </p>
@@ -65,12 +74,13 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [tooMany, setTooMany] = React.useState(0);
 
-  const refresh = React.useCallback(() => {
+  // Once in a while, not for every one of 200 files.
+  const refresh = React.useMemo(() => throttled(() => {
     for (const key of ["uploadState", "documents", "removedFiles"]) {
       void client.invalidateQueries({ queryKey: [key, instance.id] });
     }
     void client.invalidateQueries({ queryKey: ["instance", instance.id] });
-  }, [client, instance.id]);
+  }, 1500), [client, instance.id]);
 
   // Each saved file, and each look while a run is awaited: the page hears of
   // the run this way well before its own slow refresh.
@@ -92,11 +102,11 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
     );
   }
 
-  async function picked(files: File[]) {
-    if (files.length === 0 || !limits.data) return;
+  async function picked(files: File[], folders: string[]) {
+    if (files.length + folders.length === 0 || !limits.data) return;
     // As the source is now, not as it was when the page opened.
     const { data } = await state.refetch();
-    const sorted = sortPicked(files, limits.data, data?.names ?? []);
+    const sorted = sortPicked(files, limits.data, data?.names ?? [], folders);
     setTooMany(sorted.tooMany);
     if (sorted.clashing.length > 0) setPending(sorted);
     else if (!sorted.tooMany) send(sorted.send, [], sorted.refused, []);
@@ -117,11 +127,17 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
   const count = pending?.clashing.length ?? 0;
   return (
     <div className="mb-4 flex flex-col gap-2.5">
-      {state.data && <UploadNotes state={state.data} instanceId={instance.id} />}
+      {state.data && (
+        <UploadNotes
+          state={state.data}
+          instanceId={instance.id}
+          running={instance.last_status === "pending" || instance.last_status === "running"}
+        />
+      )}
       {state.isError && <p className="text-sm text-[var(--fail)]">Couldn't check this source. Reload the page.</p>}
       {limits.data && (
         <UploadDropZone
-          onFiles={(files) => void picked(files)}
+          onFiles={(files, folders) => void picked(files, folders)}
           hint={`Up to ${limits.data.max_files} files at once, ${sizeText(limits.data.max_file_bytes)} each. Anyone who can open Knotlore can add, replace and remove them.`}
         />
       )}
@@ -130,7 +146,11 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
           You picked {tooMany} files. Pick at most {limits.data?.max_files} at a time; none were sent.
         </p>
       )}
-      <UploadReport items={items} onClose={() => uploads.clear(instance.id)} />
+      <UploadReport
+        items={items}
+        onClose={() => uploads.clear(instance.id)}
+        onRetry={() => uploads.retry(instance.id)}
+      />
 
       <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <DialogContent>
@@ -148,7 +168,7 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
               Cancel
             </Button>
             <Button variant="outline" onClick={() => answer(false)}>
-              {pending?.send.length ? "Skip these, upload the rest" : "Skip these"}
+              {`Skip ${count === 1 ? "it" : "these"}${pending?.send.length ? ", upload the rest" : ""}`}
             </Button>
             <Button onClick={() => answer(true)}>{count === 1 ? "Replace it" : `Replace all ${count}`}</Button>
           </DialogFooter>

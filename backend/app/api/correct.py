@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import re
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -216,7 +216,7 @@ def _changes_out(found: Changes) -> ChangesOut:
     )
 
 
-def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
+def create_correct_router(docker: DockerRuntime | None = None, hide: Callable[[str], str] = str) -> APIRouter:
     router = APIRouter(prefix="/configs", tags=["configs"])
     # Parsed documents by file, size and time written: parsing is most of the
     # time a change takes to show, and picks come one after another.
@@ -247,7 +247,7 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
 
     def documents_of(source_path: str, data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
         adapter = SOURCES["docx"][0](CONFIG_FROM_DICT["docx"](data))
-        by_name, names = discover_folder(adapter, source_path, docker)
+        by_name, names = discover_folder(adapter, source_path, docker, hide)
         return {name: by_name[name].path for name in names}, names
 
     def one(paths: dict[str, str], name: str) -> Document:

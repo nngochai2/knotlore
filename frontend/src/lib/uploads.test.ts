@@ -1,7 +1,7 @@
 /** Sending a batch of Word files (#212). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { createUploads, sortPicked, summary, UploadError, type Sender } from "@/lib/uploads";
+import { createUploads, sortPicked, summary, throttled, UploadError, type Sender } from "@/lib/uploads";
 
 const limits = { max_file_bytes: 100, max_files: 5 };
 const file = (name: string, size = 10) => ({ name, size }) as File;
@@ -130,5 +130,53 @@ describe("a batch", () => {
       ["x.pdf", "refused"],
       ["old.docx", "skipped"],
     ]);
+  });
+});
+
+it("says that a dropped folder can't be, rather than that it is no .docx", () => {
+  const sorted = sortPicked([file("a.docx")], limits, [], ["Specs"]);
+
+  expect(sorted.refused).toEqual([
+    { name: "Specs", size: 0, reason: "Folders can't be dropped. Open it and pick the files inside." },
+  ]);
+});
+
+describe("trying again", () => {
+  it("sends again what failed on the way, not what the server refused for what it is", async () => {
+    const { calls, send } = held();
+    const uploads = createUploads(send, { atOnce: 9, wait: async () => {} });
+    const statuses = [0, 408, 500, 507, 422, 413, 409];
+    uploads.add("s", statuses.map((status) => ({ file: file(`${status}.docx`), replace: status === 500 })));
+    statuses.forEach((status, i) => calls[i].fail(status));
+    await settle();
+
+    expect(summary(uploads.items("s")).retryable).toBe(4);
+    uploads.retry("s");
+
+    expect(calls.slice(7).map((c) => [c.name, c.replace])).toEqual([
+      ["0.docx", false],
+      ["408.docx", false],
+      ["500.docx", true],
+      ["507.docx", false],
+    ]);
+    expect(summary(uploads.items("s"))).toMatchObject({ retryable: 0, failed: 3, finished: false });
+  });
+});
+
+describe("refreshing while many files are saved", () => {
+  it("happens once in a while, and once more after the last", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const refresh = throttled(run, 1500);
+
+    for (let i = 0; i < 200; i++) refresh();
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1500);
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(5000);
+    expect(run).toHaveBeenCalledTimes(2);
+    refresh();
+    expect(run).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
   });
 });
