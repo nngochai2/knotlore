@@ -14,6 +14,9 @@ Per-user bearer tokens for MCP endpoints were considered and judged out of scope
 - The README states plainly: **no authentication — run only on a trusted network.**
 - Local single-user mode (everything on localhost) is the quickstart path.
 
+## Amendment (2027-01-01, #212)
+The web UI can now change stored files: anyone who reaches it can upload, replace and remove Word documents. See [ADR-0051](0051-documents-uploaded-from-the-browser.md).
+
 ## Consequences
 - The design-partner deployment needs one setting changed to keep working as it does today.
 - Revisit (per-user tokens, then OAuth) when the first user needs it on a network that isn't trusted, or when write-capable plugins need per-user attribution beyond each user's own tracker PAT.

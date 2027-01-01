@@ -67,6 +67,9 @@ What a document was last read with, apart from its own content: the source's par
 ## Instance
 A named, saved recipe of **source type + source path + sink(s)** — not the rule config, which stays mutable across its history — that owns a history of job runs against it. A folder source's path can be changed when its folder moves, keeping that history (#125) and its ids: an Obsidian or docx Instance stores a **source key** that is part of them (ADR-0044). The unit shown on the Instances page. Content hashes are recorded per instance, so a run only skips or removes its own documents. Purely a catalog/bookkeeping concept layered over the one shared Neo4j (and future shared Chroma): deleting an instance removes its bookkeeping (including its content hashes) only, never the graph/vector data its runs wrote (no cascade delete — that data is untagged and just sits there, similar to how orphaned content already works). Not to be confused with spec §2's unrelated use of "instance" to mean the shared Neo4j/Ollama deployment itself ("a single shared instance"). For Azure DevOps Server, the source path is `https://<server>/<collection>/<project>` (or `fixture:<dir>` for recorded fixtures); the area-path/WIQL filter lives in the source config, not the Instance (ADR-0037). See ADR-0025, ADR-0026.
 
+## Upload source
+A Word [[instance]] whose files people upload from the browser into a folder Knotlore makes in its data folder, unlike a source reading a folder on the server. Removed and replaced files are kept 30 days. A file missing from the folder is never taken for a removal. See ADR-0051.
+
 ## Source (UI name for an Instance)
 The UI calls an [[instance]] a **Source**: the Sources page, "Add source", "Delete this source?". **Instance** stays the term in code, the API, URLs (`/instances`), stored data and these documents. Where a screen means the kind of thing read (Obsidian, Word, Azure DevOps), it says **Type**, so the two aren't confused. See ADR-0047.
 

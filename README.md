@@ -45,7 +45,17 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 | `KNOTLORE_SOURCES` | `./sources` | The host folder the backend sees, read-only, at `/sources`. Enter folders under it as `/sources/<name>`. |
 | `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
 
-**Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume.
+**Uploaded documents.** A source can also hold Word files uploaded over the network instead of read from a folder. They are kept in the data volume (`/data/uploads/<source id>/`), removed and replaced ones for 30 days (`/data/uploads-removed/`), and the folder of a deleted source for as long (`/data/uploads-removed/sources/<source id>/`, which `docker compose cp` can copy out). Until the page for it lands, such a source is made and filled through the API:
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/instances -H "X-Knotlore-Request: curl" -H "Content-Type: application/json" \
+  -d '{"source_type": "docx", "sinks": ["neo4j"], "uploads": true, "name": "Specs"}'
+curl -T Spec.docx -H "X-Knotlore-Request: curl" "http://127.0.0.1:8000/api/instances/<source id>/files?name=Spec.docx"
+```
+
+Run it once from the UI to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
+
+**Reset** to a fresh sample: `docker compose down -v`, which deletes the graph and Knotlore's data volume, uploaded documents included.
 
 **Back up and restore**, and splitting ids that folders share: see [Back up, restore and split-ids in Docker](docs/backup-and-split-ids.md).
 

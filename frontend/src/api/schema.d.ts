@@ -443,6 +443,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instances/{instance_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload File */
+        put: operations["upload_file_api_instances__instance_id__files_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/files/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Removed Files */
+        get: operations["removed_files_api_instances__instance_id__files_removed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove File */
+        delete: operations["remove_file_api_instances__instance_id__files__file_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/files/{file_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore File */
+        post: operations["restore_file_api_instances__instance_id__files__file_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upload State */
+        get: operations["upload_state_api_instances__instance_id__uploads_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -591,6 +676,23 @@ export interface paths {
         };
         /** Runtime */
         get: operations["runtime_api_runtime_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upload Limits */
+        get: operations["upload_limits_api_uploads_limits_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -769,9 +871,11 @@ export interface components {
             /** Sinks */
             sinks: string[];
             /** Source Path */
-            source_path: string;
+            source_path?: string | null;
             /** Source Type */
             source_type: string;
+            /** Uploads */
+            uploads?: boolean | null;
         };
         /** CreateInstanceResponse */
         CreateInstanceResponse: {
@@ -917,15 +1021,14 @@ export interface components {
             doc_id: string;
             /** Error */
             error: string | null;
+            /** File Id */
+            file_id: string | null;
             /** Label */
             label: string | null;
             /** Last Read At */
             last_read_at: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "read" | "warning" | "failed";
+            /** State */
+            state: ("read" | "warning" | "failed") | "waiting";
             /** Warning */
             warning: string | null;
         };
@@ -1145,6 +1248,8 @@ export interface components {
             source_type: string;
             /** Updated At */
             updated_at: string;
+            /** Uploads */
+            uploads: boolean;
         };
         /** JobListResponse */
         JobListResponse: {
@@ -1168,7 +1273,7 @@ export interface components {
             /** Error */
             error: string | null;
             /** Error Code */
-            error_code: ("source_not_found" | "empty_source") | null;
+            error_code: ("source_not_found" | "empty_source" | "files_missing") | null;
             /** Id */
             id: string;
             /** Instance Id */
@@ -1495,6 +1600,31 @@ export interface components {
             created: boolean;
             relationship: components["schemas"]["GraphRelationshipOut"];
         };
+        /** RemovedFileOut */
+        RemovedFileOut: {
+            /** Expires At */
+            expires_at: string;
+            /** File Id */
+            file_id: string;
+            /** Name */
+            name: string;
+            /** Name In Use */
+            name_in_use: boolean;
+            /** Removed At */
+            removed_at: string;
+            /** Still In Graph */
+            still_in_graph: boolean;
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "removed" | "replaced";
+        };
+        /** RemovedFilesResponse */
+        RemovedFilesResponse: {
+            /** Files */
+            files: components["schemas"]["RemovedFileOut"][];
+        };
         /** RetypeRelationshipRequest */
         RetypeRelationshipRequest: {
             /**
@@ -1696,6 +1826,54 @@ export interface components {
             name?: string | null;
             /** Source Path */
             source_path?: string | null;
+        };
+        /** UploadLimitsOut */
+        UploadLimitsOut: {
+            /** Keep Days */
+            keep_days: number;
+            /** Max File Bytes */
+            max_file_bytes: number;
+            /** Max Files */
+            max_files: number;
+            /** Max Total Bytes */
+            max_total_bytes: number;
+        };
+        /** UploadLogOut */
+        UploadLogOut: {
+            /** Action */
+            action: string;
+            /** Name */
+            name: string;
+            /** Time */
+            time: string;
+        };
+        /** UploadStateOut */
+        UploadStateOut: {
+            /** Log */
+            log: components["schemas"]["UploadLogOut"][];
+            /**
+             * Rules
+             * @enum {string}
+             */
+            rules: "none" | "missing" | "ok";
+            /** Rules Changed */
+            rules_changed: boolean;
+            /** Unread */
+            unread: boolean;
+        };
+        /** UploadedFileOut */
+        UploadedFileOut: {
+            /** File Id */
+            file_id: string;
+            /** Name */
+            name: string;
+            /** Replaced */
+            replaced: boolean;
+            /**
+             * Rules
+             * @enum {string}
+             */
+            rules: "none" | "missing" | "ok";
         };
         /** ValidationError */
         ValidationError: {
@@ -2475,7 +2653,9 @@ export interface operations {
     create_instance_api_instances_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-knotlore-request"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2539,7 +2719,9 @@ export interface operations {
     delete_instance_api_instances__instance_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-knotlore-request"?: string | null;
+            };
             path: {
                 instance_id: string;
             };
@@ -2623,6 +2805,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_file_api_instances__instance_id__files_put: {
+        parameters: {
+            query: {
+                name: string;
+                replace?: boolean;
+            };
+            header?: {
+                "x-knotlore-request"?: string | null;
+            };
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedFileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    removed_files_api_instances__instance_id__files_removed_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedFilesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_file_api_instances__instance_id__files__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-knotlore-request"?: string | null;
+            };
+            path: {
+                instance_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_file_api_instances__instance_id__files__file_id__restore_post: {
+        parameters: {
+            query?: {
+                replace?: boolean;
+            };
+            header?: {
+                "x-knotlore-request"?: string | null;
+            };
+            path: {
+                instance_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_state_api_instances__instance_id__uploads_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadStateOut"];
                 };
             };
             /** @description Validation Error */
@@ -2990,6 +3340,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RuntimeOut"];
+                };
+            };
+        };
+    };
+    upload_limits_api_uploads_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadLimitsOut"];
                 };
             };
         };

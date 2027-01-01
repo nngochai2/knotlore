@@ -17,6 +17,8 @@ import cli
 from fakes_jobs import WarningSource, doc
 from app.jobs.store import HashStore, InstanceStore, connect
 from app.llm import ollama_client
+from app.uploads.store import UploadStore
+from word_files import word_bytes
 from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
 
 
@@ -351,3 +353,29 @@ def test_run_ingest_prints_the_run_warnings_and_succeeds(tmp_path, capsys):
 
     assert code == 0
     assert "  WARNING History was cut." in capsys.readouterr().out
+
+
+def test_run_ingest_of_an_upload_source_removes_nothing_when_a_file_is_lost(tmp_path, monkeypatch, capsys):
+    """#212: the records say what should be in the folder."""
+    monkeypatch.setenv("KNOTLORE_DATA_DIR", str(tmp_path / "data"))
+    db = str(tmp_path / "db.sqlite3")
+    conn = connect(db)
+    uploads = UploadStore(conn, tmp_path / "data")
+    folder = uploads.create_source("one")
+    InstanceStore(conn).create_instance("one", "One", "docx", str(folder), ["neo4j"], "2026-01-01")
+    staged = uploads.new_staging_path()
+    staged.write_bytes(word_bytes())
+    uploads.add("one", staged, "Spec.docx", replace=False, address="x")
+    args = cli.parse_args(
+        ["ingest", "--source", "docx", "--path", str(folder), "--config",
+         str(BACKEND_ROOT / "tests" / "fixtures" / "br_requirements.yml"), "--sink", "neo4j", "--db", db]
+    )
+    sink = RecordingSink()
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 0
+    sink.deletes.clear()
+
+    (folder / "Spec.docx").unlink()
+
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 1
+    assert "Spec.docx" in capsys.readouterr().err
+    assert sink.deletes == []

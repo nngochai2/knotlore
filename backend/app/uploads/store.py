@@ -1,0 +1,535 @@
+"""The uploaded files of upload sources, and the only code that moves them
+(#212, ADR-0051).
+
+Under the data folder:
+
+    uploads/<instance id>/<name>.docx    the files a run reads
+    uploads-staging/                     uploads not finished
+    uploads-removed/<file id>.docx       removed and replaced files, for a while
+    uploads-removed/sources/<id>/        the folder of a deleted source
+
+A change is recorded as begun (`upload_ops`) before any file moves, so one a
+stopped server left half done can be finished. Nothing else turns a file that
+isn't there into a removal: it is reported as missing, and a run removes
+nothing until the file is back or somebody removes it.
+
+Every method may block on the disk, and on a run listing the folder: call them
+from a worker thread.
+"""
+
+from __future__ import annotations
+
+import errno
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+from app.jobs.store import CONNECTION_LOCK
+from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
+from app.pipeline.types import SourceDoc
+from app.uploads.errors import UploadRefused
+from app.uploads.names import name_key, safe_name
+
+Clock = Callable[[], datetime]
+Action = Literal["uploaded", "replaced", "removed", "restored", "deleted source"]
+
+MB = 1024 * 1024
+
+
+class MissingFilesError(SourceUnavailableError):
+    """Files the records say were uploaded aren't in the folder."""
+
+
+@dataclass(frozen=True)
+class UploadLimits:
+    max_file: int = 25 * MB
+    # Files in one go, which only the page can tell: each is its own request.
+    max_files: int = 200
+    # Every source's files, the removed ones still kept among them.
+    max_total: int = 2000 * MB
+    max_unpacked: int = 200 * MB
+    max_xml: int = 50 * MB
+    max_in_flight: int = 8
+    keep_days: int = 30
+    log_days: int = 90
+
+
+@dataclass(frozen=True)
+class UploadedFile:
+    id: str
+    instance_id: str
+    name: str
+    size: int
+    md5: str
+    uploaded_at: str
+    removed_at: str | None = None
+    removed_why: str | None = None
+
+
+@dataclass(frozen=True)
+class LogEntry:
+    time: str
+    action: str
+    name: str
+
+
+_COLUMNS = "id, instance_id, name, size, md5, uploaded_at, removed_at, removed_why"
+
+
+def _md5(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "md5").hexdigest()
+
+
+def _replace(source: Path, target: Path) -> None:
+    """`os.replace`, waiting a moment where Windows refuses because a run has
+    the file open."""
+    for attempt in range(20):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.1)
+
+
+def _keep(path: Path, kept: Path) -> None:
+    """A second copy of `path` at `kept`, whole or not at all."""
+    try:
+        os.link(path, kept)
+    except OSError:
+        # A file system without hard links.
+        partial = kept.with_suffix(".part")
+        try:
+            shutil.copyfile(path, partial)
+            os.replace(partial, kept)
+        finally:
+            partial.unlink(missing_ok=True)
+
+
+class UploadStore:
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        data_dir: str | Path,
+        limits: UploadLimits = UploadLimits(),
+        clock: Clock = lambda: datetime.now(UTC),
+    ) -> None:
+        self._conn = conn
+        self.data_dir = Path(data_dir).resolve()
+        self.limits = limits
+        self.now = clock
+        self.root = self.data_dir / "uploads"
+        self.staging = self.data_dir / "uploads-staging"
+        self.removed_root = self.data_dir / "uploads-removed"
+        # Held while files move and while a run lists them. One for every
+        # source: the total size limit is across them all.
+        self._lock = threading.RLock()
+
+    # --- rows ---------------------------------------------------------------
+
+    def _rows(self, sql: str, params: tuple[object, ...] = ()) -> list[Any]:
+        with CONNECTION_LOCK:
+            return self._conn.execute(sql, params).fetchall()
+
+    def _write(self, sql: str, params: tuple[object, ...] = ()) -> None:
+        with CONNECTION_LOCK, self._conn:
+            self._conn.execute(sql, params)
+
+    def _files(self, where: str, params: tuple[object, ...]) -> list[UploadedFile]:
+        return [UploadedFile(*row) for row in self._rows(f"SELECT {_COLUMNS} FROM upload_files {where}", params)]
+
+    def folder(self, instance_id: str) -> Path:
+        return self.root / instance_id
+
+    def _kept(self, file_id: str) -> Path:
+        return self.removed_root / f"{file_id}.docx"
+
+    def is_upload_source(self, instance_id: str) -> bool:
+        return bool(self._rows("SELECT 1 FROM upload_sources WHERE instance_id = ?", (instance_id,)))
+
+    def source_ids(self) -> list[str]:
+        return [row[0] for row in self._rows("SELECT instance_id FROM upload_sources")]
+
+    def live(self, instance_id: str) -> list[UploadedFile]:
+        return self._files("WHERE instance_id = ? AND removed_at IS NULL ORDER BY name", (instance_id,))
+
+    def removed(self, instance_id: str) -> list[UploadedFile]:
+        """Those that can still be restored, the latest first."""
+        return self._files(
+            "WHERE instance_id = ? AND removed_at > ? ORDER BY removed_at DESC, name",
+            (instance_id, self._expired_before()),
+        )
+
+    def expires_at(self, removed_at: str) -> str:
+        return (datetime.fromisoformat(removed_at) + timedelta(days=self.limits.keep_days)).isoformat()
+
+    def _expired_before(self) -> str:
+        return (self.now() - timedelta(days=self.limits.keep_days)).isoformat()
+
+    def clash(self, instance_id: str, name: str) -> UploadedFile | None:
+        """The file a file called `name` would replace."""
+        found = self._files(
+            "WHERE instance_id = ? AND name_key = ? AND removed_at IS NULL", (instance_id, name_key(name))
+        )
+        return found[0] if found else None
+
+    def total_bytes(self) -> int:
+        row = self._rows(
+            "SELECT COALESCE((SELECT SUM(size) FROM upload_files), 0) "
+            "+ COALESCE((SELECT SUM(size) FROM upload_deleted), 0)"
+        )
+        return int(row[0][0])
+
+    def full(self) -> UploadRefused:
+        return UploadRefused(
+            f"The server keeps at most {self.limits.max_total // MB} MB of uploaded files, removed ones "
+            f"included for {self.limits.keep_days} days, and that is reached. "
+            "Whoever runs the server can raise KNOTLORE_UPLOAD_MAX_TOTAL_MB.",
+            status=413,
+        )
+
+    def log(self, instance_id: str, limit: int = 50) -> list[LogEntry]:
+        """What happened and when. The addresses are for whoever runs the server."""
+        return [
+            LogEntry(*row)
+            for row in self._rows(
+                "SELECT time, action, name FROM upload_log WHERE instance_id = ? ORDER BY rowid DESC LIMIT ?",
+                (instance_id, limit),
+            )
+        ]
+
+    def _log(self, action: Action, instance_id: str, name: str, address: str) -> None:
+        self._conn.execute(
+            "INSERT INTO upload_log (time, action, instance_id, name, address) VALUES (?, ?, ?, ?, ?)",
+            (self.now().isoformat(), action, instance_id, name, address),
+        )
+
+    # --- what a run has still to read -------------------------------------
+
+    def _changed(self, instance_id: str) -> None:
+        """In the caller's transaction."""
+        self._conn.execute("UPDATE upload_sources SET changes = changes + 1 WHERE instance_id = ?", (instance_id,))
+
+    def changes(self, instance_id: str) -> tuple[int, int]:
+        """(changes so far, how many of them a run has read)."""
+        row = self._rows("SELECT changes, changes_read FROM upload_sources WHERE instance_id = ?", (instance_id,))
+        return (row[0][0], row[0][1]) if row else (0, 0)
+
+    def mark_read(self, instance_id: str, changes: int) -> None:
+        self._write(
+            "UPDATE upload_sources SET changes_read = MAX(changes_read, ?) WHERE instance_id = ?",
+            (changes, instance_id),
+        )
+
+    # --- changes ------------------------------------------------------------
+
+    def create_source(self, instance_id: str) -> Path:
+        folder = self.folder(instance_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self._write("INSERT INTO upload_sources (instance_id) VALUES (?)", (instance_id,))
+        return folder
+
+    def forget_source(self, instance_id: str) -> None:
+        """A source that couldn't be created after all."""
+        self._write("DELETE FROM upload_sources WHERE instance_id = ?", (instance_id,))
+        shutil.rmtree(self.folder(instance_id), ignore_errors=True)
+
+    def new_staging_path(self) -> Path:
+        self.staging.mkdir(parents=True, exist_ok=True)
+        return self.staging / uuid.uuid4().hex
+
+    def add(
+        self, instance_id: str, staged: Path, sent_name: str, *, replace: bool, address: str
+    ) -> tuple[UploadedFile, bool]:
+        """Moves a checked upload into the source. Returns the file, and whether
+        it took another's place."""
+        name = safe_name(sent_name)
+        size, md5 = staged.stat().st_size, _md5(staged)
+        with self._lock:
+            self._require_source(instance_id)
+            self.finish_operations()
+            current = self.clash(instance_id, name)
+            if current is not None and not replace:
+                raise UploadRefused(f"{current.name} is already in this source.", status=409)
+            if self.total_bytes() + size > self.limits.max_total:
+                raise self.full()
+            # The stored spelling stays, so it is the same document (ADR-0044):
+            # of the file in use, else of the last one removed.
+            before = current or next(
+                (f for f in self.removed(instance_id) if name_key(f.name) == name_key(name)), None
+            )
+            new = UploadedFile(
+                uuid.uuid4().hex, instance_id, before.name if before else name, size, md5, self.now().isoformat()
+            )
+            self._run(
+                {
+                    "instance_id": instance_id,
+                    "out": current.id if current else None,
+                    "out_name": current.name if current else None,
+                    "incoming": str(staged),
+                    "name": new.name,
+                    "row": [new.id, size, md5, new.uploaded_at],
+                    "action": "replaced" if current else "uploaded",
+                    "address": address,
+                }
+            )
+        return new, current is not None
+
+    def remove(self, instance_id: str, file_id: str, *, address: str) -> UploadedFile:
+        with self._lock:
+            self._require_source(instance_id)
+            self.finish_operations()
+            found = self._files("WHERE instance_id = ? AND id = ? AND removed_at IS NULL", (instance_id, file_id))
+            if not found:
+                raise UploadRefused("That file isn't in this source any more.", status=404)
+            file = found[0]
+            self._run(
+                {
+                    "instance_id": instance_id,
+                    "out": file.id,
+                    "out_name": file.name,
+                    "incoming": None,
+                    "name": file.name,
+                    "row": None,
+                    "action": "removed",
+                    "address": address,
+                }
+            )
+        return file
+
+    def restore(self, instance_id: str, file_id: str, *, replace: bool, address: str) -> UploadedFile:
+        with self._lock:
+            self._require_source(instance_id)
+            self.finish_operations()
+            file = next((f for f in self.removed(instance_id) if f.id == file_id), None)
+            if file is None or not self._kept(file_id).is_file():
+                raise UploadRefused("That file can't be restored any more.", status=404)
+            current = self.clash(instance_id, file.name)
+            if current is not None and not replace:
+                raise UploadRefused(f"{current.name} is already in this source.", status=409)
+            self._run(
+                {
+                    "instance_id": instance_id,
+                    "out": current.id if current else None,
+                    "out_name": current.name if current else None,
+                    "incoming": str(self._kept(file_id)),
+                    "name": file.name,
+                    "row": [file.id, file.size, file.md5, file.uploaded_at],
+                    "action": "restored",
+                    "address": address,
+                }
+            )
+        return file
+
+    def delete_source(self, instance_id: str, source_name: str, *, address: str) -> None:
+        """Sets the source's folder aside, names and all, for whoever runs the
+        server. The caller deletes the Instance."""
+        with self._lock:
+            self.finish_operations()
+            size = sum(f.size for f in self.live(instance_id))
+            with CONNECTION_LOCK, self._conn:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO upload_deleted (instance_id, name, size, deleted_at) VALUES (?, ?, ?, ?)",
+                    (instance_id, source_name, size, self.now().isoformat()),
+                )
+                self._log("deleted source", instance_id, source_name, address)
+            try:
+                self._set_aside(instance_id)
+            except OSError:
+                self._write("DELETE FROM upload_deleted WHERE instance_id = ?", (instance_id,))
+                raise
+
+    def _set_aside(self, instance_id: str) -> None:
+        folder = self.folder(instance_id)
+        if folder.is_dir():
+            target = self.removed_root / "sources" / instance_id
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _replace(folder, target)
+        with CONNECTION_LOCK, self._conn:
+            self._conn.execute("DELETE FROM upload_files WHERE instance_id = ? AND removed_at IS NULL", (instance_id,))
+            self._conn.execute("DELETE FROM upload_sources WHERE instance_id = ?", (instance_id,))
+
+    def _require_source(self, instance_id: str) -> None:
+        if not self.is_upload_source(instance_id):
+            raise UploadRefused("This source takes no uploaded files.", status=404)
+
+    # --- one change, safe to repeat ----------------------------------------
+
+    def _run(self, plan: dict[str, Any]) -> None:
+        with CONNECTION_LOCK, self._conn:
+            op = self._conn.execute("INSERT INTO upload_ops (plan) VALUES (?)", (json.dumps(plan),)).lastrowid
+        kept_here = False
+        try:
+            if plan["out"] is not None:
+                kept_here = self._keep_old(plan)
+            self._move(plan)
+        except OSError:
+            # The live file is untouched, so the change didn't happen.
+            if kept_here:
+                self._kept(plan["out"]).unlink(missing_ok=True)
+            self._write("DELETE FROM upload_ops WHERE id = ?", (op,))
+            raise
+        self._record(op, plan)
+
+    def _keep_old(self, plan: dict[str, Any]) -> bool:
+        """The file being retired gets its copy in the store before anything
+        else happens to it. Returns whether one was made now."""
+        kept = self._kept(plan["out"])
+        current = self.folder(plan["instance_id"]) / plan["out_name"]
+        if kept.exists() or not current.is_file():
+            return False
+        self.removed_root.mkdir(parents=True, exist_ok=True)
+        _keep(current, kept)
+        return True
+
+    def _move(self, plan: dict[str, Any]) -> None:
+        folder = self.folder(plan["instance_id"])
+        if plan["incoming"] is None:
+            (folder / plan["out_name"]).unlink(missing_ok=True)
+            return
+        incoming = Path(plan["incoming"])
+        if incoming.exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            _replace(incoming, folder / plan["name"])
+        if plan["out_name"] not in (None, plan["name"]):
+            (folder / plan["out_name"]).unlink(missing_ok=True)
+
+    def _record(self, op: int | None, plan: dict[str, Any]) -> None:
+        instance_id, name = plan["instance_id"], plan["name"]
+        with CONNECTION_LOCK, self._conn:
+            if plan["out"] is not None:
+                if self._kept(plan["out"]).is_file():
+                    self._conn.execute(
+                        "UPDATE upload_files SET removed_at = ?, removed_why = ? WHERE id = ?",
+                        (
+                            self.now().isoformat(),
+                            "removed" if plan["row"] is None else "replaced",
+                            plan["out"],
+                        ),
+                    )
+                else:
+                    # It was missing, so there is nothing to keep.
+                    self._conn.execute("DELETE FROM upload_files WHERE id = ?", (plan["out"],))
+            if plan["row"] is not None:
+                file_id, size, md5, uploaded_at = plan["row"]
+                self._conn.execute(
+                    "INSERT INTO upload_files (id, instance_id, name, name_key, size, md5, uploaded_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (id) DO UPDATE SET removed_at = NULL, removed_why = NULL",
+                    (file_id, instance_id, name, name_key(name), size, md5, uploaded_at),
+                )
+                # What failed before was another reading of another file.
+                self._conn.execute(
+                    "UPDATE doc_states SET error = NULL WHERE instance_id = ? AND label = ?", (instance_id, name)
+                )
+            self._changed(instance_id)
+            self._log(plan["action"], instance_id, name, plan["address"])
+            self._conn.execute("DELETE FROM upload_ops WHERE id = ?", (op,))
+
+    def finish_operations(self) -> None:
+        """Finishes the changes recorded as begun and not as done."""
+        with self._lock:
+            for op, raw in self._rows("SELECT id, plan FROM upload_ops ORDER BY id"):
+                plan = json.loads(raw)
+                if plan["out"] is not None:
+                    self._keep_old(plan)
+                self._move(plan)
+                self._record(op, plan)
+
+    # --- startup and time ---------------------------------------------------
+
+    def recover(self) -> None:
+        """For a server that is starting: finishes what was begun and drops
+        unfinished uploads. A missing file stays missing."""
+        with self._lock:
+            self.finish_operations()
+            for (instance_id,) in self._rows("SELECT instance_id FROM upload_deleted"):
+                if self.is_upload_source(instance_id):
+                    self._set_aside(instance_id)
+            if self.staging.is_dir():
+                for path in self.staging.iterdir():
+                    path.unlink(missing_ok=True)
+
+    def purge(self) -> None:
+        """Deletes for good what has been kept long enough."""
+        expired = self._expired_before()
+        with self._lock:
+            for file in self._files("WHERE removed_at <= ?", (expired,)):
+                self._kept(file.id).unlink(missing_ok=True)
+                self._write("DELETE FROM upload_files WHERE id = ?", (file.id,))
+            for (instance_id,) in self._rows("SELECT instance_id FROM upload_deleted WHERE deleted_at <= ?", (expired,)):
+                shutil.rmtree(self.removed_root / "sources" / instance_id, ignore_errors=True)
+                self._write("DELETE FROM upload_deleted WHERE instance_id = ?", (instance_id,))
+            log_expired = (self.now() - timedelta(days=self.limits.log_days)).isoformat()
+            self._write("DELETE FROM upload_log WHERE time <= ?", (log_expired,))
+
+    # --- what a run sees ----------------------------------------------------
+
+    def missing(self, instance_id: str) -> list[UploadedFile]:
+        folder = self.folder(instance_id)
+        return [f for f in self.live(instance_id) if not (folder / f.name).is_file()]
+
+    def _adopt(self, instance_id: str) -> None:
+        """Takes in `.docx` files somebody put in the folder by hand, or that
+        are newer than a restored database: those directly in it, with a safe
+        name no file has."""
+        folder = self.folder(instance_id)
+        for path in sorted(folder.iterdir()):
+            try:
+                if path.is_symlink() or not path.is_file() or safe_name(path.name) != path.name:
+                    continue
+            except UploadRefused:
+                continue
+            if self.clash(instance_id, path.name) is not None:
+                continue
+            with CONNECTION_LOCK, self._conn:
+                self._conn.execute(
+                    "INSERT INTO upload_files (id, instance_id, name, name_key, size, md5, uploaded_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        uuid.uuid4().hex,
+                        instance_id,
+                        path.name,
+                        name_key(path.name),
+                        path.stat().st_size,
+                        _md5(path),
+                        self.now().isoformat(),
+                    ),
+                )
+
+    def discover(self, instance_id: str, discover: Callable[[], list[SourceDoc]]) -> list[SourceDoc]:
+        """A run's listing of an upload source: only its recorded files, with
+        none moving meanwhile, and nothing at all if one is missing."""
+        with self._lock:
+            self.finish_operations()
+            if not self.folder(instance_id).is_dir():
+                raise SourceNotFoundError(
+                    "This source's uploaded files aren't in the server's data folder. Nothing was removed."
+                )
+            self._adopt(instance_id)
+            missing = self.missing(instance_id)
+            if missing:
+                names = ", ".join(f.name for f in missing[:10])
+                more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+                raise MissingFilesError(
+                    f"Uploaded files are missing from the server: {names}{more}. Nothing was removed. "
+                    "Upload them again, or remove them from this source."
+                )
+            names_in_use = {f.name for f in self.live(instance_id)}
+            return [doc for doc in discover() if doc.label in names_in_use]
+
+
+def disk_full(exc: OSError) -> bool:
+    return exc.errno in (errno.ENOSPC, errno.EDQUOT)

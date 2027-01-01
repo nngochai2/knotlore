@@ -68,6 +68,51 @@ CREATE TABLE IF NOT EXISTS instances (
     UNIQUE (source_type, source_path, sinks)
 );
 
+-- The Instances whose files are uploaded (#212, app/uploads/store.py), and how
+-- far runs have read their changes.
+CREATE TABLE IF NOT EXISTS upload_sources (
+    instance_id TEXT PRIMARY KEY,
+    changes INTEGER NOT NULL DEFAULT 0,
+    changes_read INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS upload_files (
+    id TEXT PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    md5 TEXT NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    -- Set while the file is kept to be restored.
+    removed_at TEXT,
+    removed_why TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS upload_files_in_use
+    ON upload_files (instance_id, name_key) WHERE removed_at IS NULL;
+
+-- Changes to uploaded files begun and not finished.
+CREATE TABLE IF NOT EXISTS upload_ops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS upload_deleted (
+    instance_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    deleted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS upload_log (
+    time TEXT NOT NULL,
+    action TEXT NOT NULL,
+    instance_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL
+);
+
 -- A `split-ids` that hasn't finished, so it can be repeated (ADR-0044).
 CREATE TABLE IF NOT EXISTS id_splits (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -557,6 +602,16 @@ class HashStore:
                 "UPDATE doc_hashes SET config_fingerprint = NULL WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             )
+
+    def config_fingerprints(self, instance_id: str) -> set[str]:
+        """What the Instance's documents were last read with."""
+        with _LOCK:
+            rows = self._conn.execute(
+                "SELECT DISTINCT config_fingerprint FROM doc_hashes "
+                "WHERE instance_id = ? AND config_fingerprint IS NOT NULL",
+                (instance_id,),
+            ).fetchall()
+        return {row[0] for row in rows}
 
     def delete_hash(self, instance_id: str, doc_id: str) -> None:
         with _LOCK, self._conn:
@@ -1240,8 +1295,9 @@ class SourceKeyStore:
 
 JobStatusValue = Literal["pending", "running", "completed", "failed", "cancelled"]
 # Why a failed job failed, where the UI offers a way on (#139): the source
-# folder doesn't exist, or it has no documents where the Instance has some.
-JobErrorCode = Literal["source_not_found", "empty_source"]
+# folder doesn't exist, it has no documents where the Instance has some, or
+# uploaded files are gone from it (#212).
+JobErrorCode = Literal["source_not_found", "empty_source", "files_missing"]
 
 
 @dataclass(frozen=True)
@@ -1449,7 +1505,7 @@ class JobStore:
         assert error is None or isinstance(error, str)
         assert isinstance(created_at, str)
         assert isinstance(updated_at, str)
-        assert error_code is None or error_code in ("source_not_found", "empty_source")
+        assert error_code is None or error_code in ("source_not_found", "empty_source", "files_missing")
         return JobRow(
             id=job_id,
             instance_id=instance_id,

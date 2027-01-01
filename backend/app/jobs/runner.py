@@ -20,6 +20,7 @@ Neo4j.
 from __future__ import annotations
 
 import asyncio
+import functools
 import sqlite3
 import threading
 import uuid
@@ -41,6 +42,7 @@ from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.sources.base import EmptySourceError, SourceAdapter, SourceNotFoundError
 from app.pipeline.types import ExtractionVersion
 from app.runtime import DockerRuntime
+from app.uploads.store import MissingFilesError, UploadStore
 
 
 class JobRunner:
@@ -51,11 +53,16 @@ class JobRunner:
         sinks: dict[str, Callable[[], SinkAdapter]] = SINKS,
         extraction_version: dict[str, Callable[[Any], ExtractionVersion | None]] = EXTRACTION_VERSION,
         docker: DockerRuntime | None = None,
+        uploads: UploadStore | None = None,
     ) -> None:
         """`docker` is set when the backend runs in Docker, so a job whose
         folder is missing or empty can say what the container sees (#139)."""
         self.store = JobStore(conn)
         self.docker = docker
+        self.uploads = uploads
+        # How many of an upload source's changes a run has set out to read, so
+        # a failed one isn't started again by itself (#212).
+        self.attempted: dict[str, int] = {}
         # Same conn as `self.store`, exposed here so callers (the Jobs API,
         # tests) that already hold a `JobRunner` don't need a second wiring
         # path to reach the instance catalog (ADR-0025).
@@ -175,6 +182,15 @@ class JobRunner:
             def progress(doc_id: str, fraction: float) -> None:
                 self.store.record_progress(job_id, fraction, now_iso())
 
+            guard = None
+            uploads = self.uploads
+            if uploads is not None and uploads.is_upload_source(instance_id):
+                guard = functools.partial(uploads.discover, instance_id)
+                self.attempted[instance_id] = uploads.changes(instance_id)[0]
+                # Only this app empties the folder, and the guard has refused
+                # one with a file missing (#212).
+                allow_empty_source = True
+
             result = await asyncio.to_thread(
                 Pipeline().run,
                 source=source,
@@ -189,14 +205,23 @@ class JobRunner:
                 instance_id=instance_id,
                 keys=self._keys,
                 allow_empty_source=allow_empty_source,
+                discover_guard=guard,
             )
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())
+            if guard is not None and uploads is not None:
+                # Cancelling stops the follow-up too, until the next change.
+                read = uploads.changes(instance_id)[0] if cancel_event.is_set() else self.attempted[instance_id]
+                uploads.mark_read(instance_id, read)
+        except MissingFilesError as exc:
+            self.store.fail_job(job_id, str(exc), now_iso(), error_code="files_missing")
         except (SourceNotFoundError, EmptySourceError) as exc:
             # A way on for the UI: Change folder, or confirm the folder is empty.
             code: JobErrorCode = "source_not_found" if isinstance(exc, SourceNotFoundError) else "empty_source"
             message = str(exc)
-            if self.docker is not None:
+            if self.docker is not None and not (
+                self.uploads is not None and self.uploads.is_upload_source(instance_id)
+            ):
                 hint = (
                     self.docker.missing_folder_hint()
                     if code == "source_not_found"

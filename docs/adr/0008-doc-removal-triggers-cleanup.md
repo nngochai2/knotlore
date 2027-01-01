@@ -35,3 +35,6 @@ A run that discovers **no** documents where its Instance has some recorded fails
 - **Only all-or-nothing.** A run that finds some documents removes the missing ones as before; there is no threshold.
 - An Instance with nothing recorded runs against an empty folder as usual.
 - The failed job carries `error_code: empty_source` (or `source_not_found` for a missing folder), so the UI can offer the way on without parsing the message.
+
+## Amendment (2027-01-01, #212)
+An upload source is emptied only through Knotlore, so its runs may remove every document. Instead, a run fails when a recorded file is missing from its folder. See [ADR-0051](0051-documents-uploaded-from-the-browser.md).

@@ -22,6 +22,7 @@ import os
 import threading
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -37,6 +38,7 @@ from app.api.correct import create_correct_router
 from app.api.preview import create_preview_router
 from app.api.runtime import create_runtime_router
 from app.api.suggest import create_suggest_router
+from app.api.uploads import create_uploads_router
 from app.configs.store import ConfigsStore
 from app.db.graph_schema import upgrade_at_startup
 from app.db.graph_store import GraphStore, Neo4jGraphStore
@@ -52,6 +54,8 @@ from app.pipeline.registry import SINKS, SOURCES
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.suggest.types import Limits
 from app.runtime import docker_runtime
+from app.uploads.service import Timing, UploadService
+from app.uploads.store import MB, UploadLimits, UploadStore
 from app.sample import DEFAULT_SAMPLE_ROOT
 from app.sample import seed_sample as seed_sample_project
 
@@ -111,6 +115,29 @@ def suggest_limits_from_env(env: Mapping[str, str]) -> Limits:
     )
 
 
+def upload_limits_from_env(env: Mapping[str, str]) -> UploadLimits:
+    """The limits on uploaded files (#212): `KNOTLORE_UPLOAD_MAX_FILE_MB` (25),
+    `KNOTLORE_UPLOAD_MAX_FILES` per upload (200), `KNOTLORE_UPLOAD_MAX_TOTAL_MB`
+    (2000), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB`
+    (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30)
+    and `KNOTLORE_UPLOAD_LOG_DAYS` (90)."""
+    default = UploadLimits()
+
+    def whole(name: str, value: int) -> int:
+        return int(_positive(env, f"KNOTLORE_UPLOAD_{name}", value, int))
+
+    return UploadLimits(
+        max_file=whole("MAX_FILE_MB", default.max_file // MB) * MB,
+        max_files=whole("MAX_FILES", default.max_files),
+        max_total=whole("MAX_TOTAL_MB", default.max_total // MB) * MB,
+        max_unpacked=whole("MAX_UNPACKED_MB", default.max_unpacked // MB) * MB,
+        max_xml=whole("MAX_XML_MB", default.max_xml // MB) * MB,
+        max_in_flight=whole("MAX_IN_FLIGHT", default.max_in_flight),
+        keep_days=whole("KEEP_DAYS", default.keep_days),
+        log_days=whole("LOG_DAYS", default.log_days),
+    )
+
+
 # How long shutdown waits for the startup graph upgrade.
 UPGRADE_SHUTDOWN_SECONDS = 30
 
@@ -130,6 +157,8 @@ def create_app(
     seed_sample: bool | None = None,
     sample_dir: str | None = None,
     graph_store: GraphStore | None = None,
+    upload_timing: Timing = Timing(),
+    upload_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """`sources`/`sinks` default to the real registries but are injectable —
     the same seam `cli.run_ingest` and `JobRunner` leave at their defaults —
@@ -153,8 +182,13 @@ def create_app(
     sample_root = Path(sample_dir or env.get("KNOTLORE_SAMPLE_DIR") or DEFAULT_SAMPLE_ROOT)
     conn = connect(db_path)
     docker = docker_runtime(env)
-    runner = JobRunner(conn, sources=sources, sinks=sinks, docker=docker)
+    data_root = Path(data_dir or env.get("KNOTLORE_DATA_DIR") or "./data")
+    upload_store = UploadStore(conn, data_root, upload_limits_from_env(env))
+    if upload_clock is not None:
+        upload_store.now = upload_clock
+    runner = JobRunner(conn, sources=sources, sinks=sinks, docker=docker, uploads=upload_store)
     configs_store = ConfigsStore(configs_dir)
+    uploads = UploadService(upload_store, runner, configs_store, upload_timing)
 
     manifests, manifest_errors = discover_manifests(
         plugin_dirs_from_env(env) if plugin_dirs is None else plugin_dirs
@@ -163,7 +197,7 @@ def create_app(
         logger.warning("plugin manifest rejected: %s", error)
     plugin_store = PluginStore(conn)
     catalog = PluginCatalog(manifests, manifest_errors, plugin_store, env)
-    credentials = CredentialStore(Path(data_dir or env.get("KNOTLORE_DATA_DIR") or "./data") / "plugins")
+    credentials = CredentialStore(data_root / "plugins")
     prober = prober or Prober()
     supervisor = Supervisor(
         launcher=launcher or SubprocessLauncher(),
@@ -185,12 +219,14 @@ def create_app(
         if graph_store is None:
             upgrade = threading.Thread(target=upgrade_at_startup, daemon=True)
             upgrade.start()
+        await uploads.start()
         supervisor.autostart(catalog.managed_manifests())
         if seed_sample:
             await seed_sample_project(runner, configs_store, sample_root)
         try:
             yield
         finally:
+            uploads.stop()
             supervisor.shutdown()
             # So the driver isn't closed under it. One that outlasts the wait
             # is left: the next start or run carries on.
@@ -206,6 +242,7 @@ def create_app(
     app.include_router(create_runtime_router(docker), prefix=API_PREFIX)
     app.include_router(create_jobs_router(runner, configs_store), prefix=API_PREFIX)
     app.include_router(create_instances_router(runner), prefix=API_PREFIX)
+    app.include_router(create_uploads_router(uploads), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
     app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)

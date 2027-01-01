@@ -48,6 +48,10 @@ ProgressCallback = Callable[[str, float], None]
 Tombstones = Callable[[], set[tuple[str, str, str]]]
 
 
+# Runs a source's listing, and may refuse or narrow it.
+DiscoverGuard = Callable[[Callable[[], list[SourceDoc]]], list[SourceDoc]]
+
+
 def _without_tombstoned(
     result: ExtractionResult, tombstoned: set[tuple[str, str, str]]
 ) -> ExtractionResult:
@@ -85,6 +89,7 @@ class Pipeline:
         instance_id: str | None = None,
         keys: SourceKeyStore | None = None,
         allow_empty_source: bool = False,
+        discover_guard: DiscoverGuard | None = None,
     ) -> JobResult:
         """`instance_id` names the Instance whose hash rows this run reads and
         writes, and is required with a `store`: only that Instance's own
@@ -138,7 +143,12 @@ class Pipeline:
             getattr(source, "parser_version", 0),
             getattr(source, "unfingerprinted_settings", ()),
         )
-        docs = source.discover(source_path)
+        # An upload source's listing is checked against its records (#212).
+        docs = (
+            source.discover(source_path)
+            if discover_guard is None
+            else discover_guard(lambda: source.discover(source_path))
+        )
         relinks = getattr(source, "links_resolve_against_other_documents", False)
         # Skipped documents, with the position of their status in the result.
         unchanged: list[tuple[SourceDoc, int]] = []

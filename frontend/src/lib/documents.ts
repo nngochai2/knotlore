@@ -19,6 +19,7 @@ export const DOCUMENT_STATES = {
   read: { text: "Read", style: "bg-[var(--ok-soft)] text-[var(--ok)]" },
   warning: { text: "Warning", style: "bg-[var(--warn-soft)] text-[var(--warn)]" },
   failed: { text: "Failed", style: "bg-[var(--fail-soft)] text-[var(--fail)]" },
+  waiting: { text: "Waiting", style: "bg-[var(--surface-2)] text-[var(--ink-muted)]" },
 } as const;
 
 /** What to say above the list about the latest run, which the states below may

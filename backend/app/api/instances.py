@@ -5,7 +5,8 @@ source+sink recipes, never a partition of the graph itself.
     GET    /instances          -> list, most-recently-run first
     GET    /instances/{id}     -> source_type, source_path, sinks, latest job summary
     PATCH  /instances/{id}     {name?, source_path?} -> rename, or follow a moved folder
-    DELETE /instances/{id}     -> catalog-only; underlying graph/vector data untouched
+    DELETE /instances/{id}     -> catalog-only; underlying graph/vector data untouched.
+                                  An upload source's files are kept for a while (#212)
     GET    /instances/{id}/documents ?q=&state=&limit=&offset= -> {documents, total, counts}
 
 `create_instances_router` takes a `JobRunner`, the same seam
@@ -16,19 +17,23 @@ is later run against it), and `runner.instances` (ADR-0025) is the store.
 
 from __future__ import annotations
 
+import asyncio
+import os
 import unicodedata
 import uuid
 from collections import Counter
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
+from app.api.uploads import require_app_header
 from app.jobs.runner import JobRunner
 from app.jobs.store import (
+    DocumentRecord,
     DocumentState,
     DuplicateInstanceError,
     InstanceRow,
@@ -37,13 +42,20 @@ from app.jobs.store import (
     now_iso,
 )
 from app.pipeline.registry import FOLDER_SOURCES
+from app.pipeline.sources.ids import canonical_path
+from app.uploads.store import UploadStore
+
+MISSING_FILE = "The file is missing from the server. Upload it again, or remove it."
 
 
 class CreateInstanceRequest(BaseModel):
     name: str | None = None
     source_type: str
-    source_path: str
+    # Left out for an upload source, whose folder the server makes.
+    source_path: str | None = None
     sinks: list[str]
+    # Its files are uploaded from the browser (#212). Word documents only.
+    uploads: bool | None = None
 
 
 class CreateInstanceResponse(ResponseModel):
@@ -69,6 +81,8 @@ class InstanceOut(ResponseModel):
     last_status: JobStatusValue | None
     last_run_at: str | None
     last_config_id: str | None
+    # Its files are uploaded, and changed here; `source_path` is the server's.
+    uploads: bool
     # Null when there is no job, or the last job has no result yet.
     last_job_outcomes: OutcomeCountsOut | None
 
@@ -78,14 +92,18 @@ class InstanceListResponse(ResponseModel):
 
 
 class DocumentOut(ResponseModel):
+    # `file:<file_id>` for an uploaded file no run has read.
     doc_id: str
     # The path within the source. None for a row from before it was recorded.
     label: str | None
-    state: DocumentState
+    # `waiting`: an uploaded file no run has read as it is now.
+    state: DocumentState | Literal["waiting"]
     warning: str | None
     error: str | None
     # When its content was last extracted, not when a run last saw it.
     last_read_at: str | None
+    # Of an upload source: what remove takes.
+    file_id: str | None = None
 
 
 class DocumentCountsOut(ResponseModel):
@@ -116,7 +134,25 @@ class UpdateInstanceRequest(BaseModel):
     source_path: str | None = None
 
 
-def _to_instance_out(row: InstanceRow) -> InstanceOut:
+def _document_out(d: DocumentRecord) -> DocumentOut:
+    return DocumentOut(
+        doc_id=d.doc_id,
+        label=d.label,
+        state=d.state,
+        warning=d.warning,
+        error=d.error,
+        last_read_at=d.last_read_at,
+    )
+
+
+def _inside(path: str, folder: str) -> bool:
+    """Whether `path` is `folder` or under it, however either is spelt."""
+    resolved = canonical_path(os.path.realpath(path))
+    root = canonical_path(os.path.realpath(folder))
+    return resolved == root or resolved.startswith(root + os.sep)
+
+
+def _to_instance_out(row: InstanceRow, uploads: bool) -> InstanceOut:
     return InstanceOut(
         id=row.id,
         name=row.name,
@@ -129,6 +165,7 @@ def _to_instance_out(row: InstanceRow) -> InstanceOut:
         last_status=row.last_status,
         last_run_at=row.last_run_at,
         last_config_id=row.last_config_id,
+        uploads=uploads,
         last_job_outcomes=(
             None if row.last_job_outcomes is None else OutcomeCountsOut(**asdict(row.last_job_outcomes))
         ),
@@ -139,22 +176,89 @@ def create_instances_router(
     runner: JobRunner,
 ) -> APIRouter:
     instances = runner.instances
+
+    def uploading(instance_id: str) -> UploadStore | None:
+        """The upload store, if this is an upload source."""
+        store = runner.uploads
+        return store if store is not None and store.is_upload_source(instance_id) else None
+
+    def out(row: InstanceRow) -> InstanceOut:
+        return _to_instance_out(row, uploading(row.id) is not None)
+
+    def refuse_upload_folders(source_type: str, source_path: str) -> None:
+        """A second source over uploaded files could change them unasked."""
+        store = runner.uploads
+        if store is None or source_type not in FOLDER_SOURCES:
+            return
+        if any(_inside(source_path, str(f)) for f in (store.root, store.staging, store.removed_root)):
+            raise HTTPException(422, "That folder holds uploaded files, which belong to their own source.")
+
+    def documents_of(instance_id: str) -> list[DocumentOut]:
+        records = runner.hashes.documents(instance_id)
+        store = uploading(instance_id)
+        if store is None:
+            return [_document_out(d) for d in records]
+        # The files are what there is; a run says what became of each.
+        by_label = {d.label: d for d in records}
+        gone = {f.id for f in store.missing(instance_id)}
+        listed = []
+        for file in store.live(instance_id):
+            record = by_label.get(file.name)
+            document = (
+                _document_out(record)
+                if record is not None
+                else DocumentOut(
+                    doc_id=f"file:{file.id}",
+                    label=file.name,
+                    state="waiting",
+                    warning=None,
+                    error=None,
+                    last_read_at=None,
+                )
+            )
+            document.file_id = file.id
+            if file.id in gone:
+                document.state, document.error = "failed", MISSING_FILE
+            elif document.state != "failed" and (
+                record is None or runner.hashes.get_hash(instance_id, record.doc_id) != file.md5
+            ):
+                document.state = "waiting"
+            listed.append(document)
+        return listed
     router = APIRouter(prefix="/instances", tags=["instances"])
 
     @router.post("", response_model=CreateInstanceResponse, status_code=201)
-    async def create_instance(payload: CreateInstanceRequest) -> CreateInstanceResponse:
+    async def create_instance(
+        payload: CreateInstanceRequest, x_knotlore_request: str | None = Header(default=None)
+    ) -> CreateInstanceResponse:
         validate_source_and_sinks(runner.sources, runner.sinks, payload.source_type, payload.sinks)
+        instance_id = uuid.uuid4().hex
+        source_path = payload.source_path
+        name = (payload.name or "").strip()
+        if payload.uploads:
+            require_app_header(x_knotlore_request)
+            if runner.uploads is None or payload.source_type != "docx":
+                raise HTTPException(422, "Only Word documents can be uploaded")
+            if source_path is not None:
+                raise HTTPException(422, "An upload source has no source_path to give")
+            source_path = str(runner.uploads.create_source(instance_id))
+            name = name or "Uploaded documents"
+        elif source_path is None:
+            raise HTTPException(422, "Give a source_path")
+        else:
+            refuse_upload_folders(payload.source_type, source_path)
 
         # A blank/whitespace-only name is treated the same as an omitted
         # one — nothing downstream (the Instances page, a rename prompt)
         # wants to display an instance with an empty label.
-        name = (payload.name or "").strip() or auto_instance_name(payload.source_type, payload.source_path)
-        instance_id = uuid.uuid4().hex
+        name = name or auto_instance_name(payload.source_type, source_path)
         try:
             instances.create_instance(
-                instance_id, name, payload.source_type, payload.source_path, payload.sinks, now_iso()
+                instance_id, name, payload.source_type, source_path, payload.sinks, now_iso()
             )
         except DuplicateInstanceError as exc:
+            if payload.uploads and runner.uploads is not None:
+                runner.uploads.forget_source(instance_id)
             # An object detail, like the Configs API's 422 `{errors}`, so the
             # Ingest page can link to the instance that already exists (#75).
             raise HTTPException(
@@ -164,14 +268,14 @@ def create_instances_router(
 
     @router.get("", response_model=InstanceListResponse)
     async def list_instances() -> InstanceListResponse:
-        return InstanceListResponse(instances=[_to_instance_out(row) for row in instances.list_instances()])
+        return InstanceListResponse(instances=[out(row) for row in instances.list_instances()])
 
     @router.get("/{instance_id}", response_model=InstanceOut)
     async def get_instance(instance_id: str) -> InstanceOut:
         row = instances.get_instance(instance_id)
         if row is None:
             raise HTTPException(404, "Source not found")
-        return _to_instance_out(row)
+        return out(row)
 
     @router.get("/{instance_id}/documents", response_model=DocumentListResponse)
     def list_documents(
@@ -183,7 +287,7 @@ def create_instances_router(
     ) -> DocumentListResponse:
         if not instances.exists(instance_id):
             raise HTTPException(404, "Source not found")
-        documents = runner.hashes.documents(instance_id)
+        documents = documents_of(instance_id)
         states = Counter(d.state for d in documents)
         wanted = _searchable(q.strip())
         matches = [
@@ -193,17 +297,7 @@ def create_instances_router(
         ]
         matches.sort(key=lambda d: (d.label is None, _searchable(d.label or d.doc_id), d.doc_id))
         return DocumentListResponse(
-            documents=[
-                DocumentOut(
-                    doc_id=d.doc_id,
-                    label=d.label,
-                    state=d.state,
-                    warning=d.warning,
-                    error=d.error,
-                    last_read_at=d.last_read_at,
-                )
-                for d in matches[offset : offset + limit]
-            ],
+            documents=matches[offset : offset + limit],
             total=len(matches),
             counts=DocumentCountsOut(all=len(documents), warning=states["warning"], failed=states["failed"]),
         )
@@ -217,10 +311,13 @@ def create_instances_router(
             raise HTTPException(422, "Give a name, a source_path or both")
         source_path = payload.source_path
         if source_path is not None and source_path != current.source_path:
+            if uploading(instance_id) is not None:
+                raise HTTPException(422, "This source's files are uploaded, so it has no folder to change")
             if current.source_type not in FOLDER_SOURCES:
                 raise HTTPException(422, f"The path of a {current.source_type!r} source can't be changed")
             if not source_path.strip():
                 raise HTTPException(422, "source_path can't be blank")
+            refuse_upload_folders(current.source_type, source_path)
             # No await from here to the write, so no job can start in between.
             if runner.is_busy(instance_id):
                 raise HTTPException(409, "A job is running for this source")
@@ -232,12 +329,25 @@ def create_instances_router(
             ) from exc
         row = instances.get_instance(instance_id)
         assert row is not None  # can't vanish between the write and this read
-        return _to_instance_out(row)
+        return out(row)
 
     @router.delete("/{instance_id}", status_code=204)
-    async def delete_instance(instance_id: str) -> None:
-        if instances.get_instance(instance_id) is None:
+    async def delete_instance(
+        instance_id: str, request: Request, x_knotlore_request: str | None = Header(default=None)
+    ) -> None:
+        row = instances.get_instance(instance_id)
+        if row is None:
             raise HTTPException(404, "Source not found")
+        store = uploading(instance_id)
+        if store is not None:
+            require_app_header(x_knotlore_request)
+            if runner.is_busy(instance_id):
+                raise HTTPException(409, "A job is running for this source")
+            address = request.client.host if request.client else "unknown"
+            try:
+                await asyncio.to_thread(store.delete_source, instance_id, row.name, address=address)
+            except OSError as exc:
+                raise HTTPException(500, f"The source's files couldn't be set aside: {exc.strerror}.") from exc
         instances.delete_instance(instance_id)
 
     return router
