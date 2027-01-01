@@ -45,15 +45,14 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 | `KNOTLORE_SOURCES` | `./sources` | The host folder the backend sees, read-only, at `/sources`. Enter folders under it as `/sources/<name>`. |
 | `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
 
-**Uploaded documents.** A source can also hold Word files uploaded over the network instead of read from a folder. They are kept in the data volume (`/data/uploads/<source id>/`), removed and replaced ones for 30 days (`/data/uploads-removed/`), and the folder of a deleted source for as long (`/data/uploads-removed/sources/<source id>/`, which `docker compose cp` can copy out). Anyone who can reach Knotlore can add, replace, remove and restore them, and delete the source. A deleted source's earlier removed and replaced files stay in `/data/uploads-removed/` under ids, not names, for the rest of their 30 days. Until the page for it lands, such a source is made and filled through the API:
+**Uploaded documents.** A source can also hold Word files uploaded over the network instead of read from a folder. They are kept in the data volume (`/data/uploads/<source id>/`), removed and replaced ones for 30 days (`/data/uploads-removed/`), and the folder of a deleted source for as long (`/data/uploads-removed/sources/<source id>/`, which `docker compose cp` can copy out). Anyone who can reach Knotlore can add, replace, remove and restore them, and delete the source. A deleted source's earlier removed and replaced files stay in `/data/uploads-removed/` under ids, not names, for the rest of their 30 days. All of that is done on the source's page. Making such a source from **Add source** comes with [#213](https://github.com/nngochai2/knotlore/issues/213); until then it is made through the API:
 
 ```sh
 curl -X POST http://127.0.0.1:8000/api/instances -H "X-Knotlore-Request: curl" -H "Content-Type: application/json" \
   -d '{"source_type": "docx", "sinks": ["neo4j"], "uploads": true, "name": "Specs"}'
-curl -T Spec.docx -H "X-Knotlore-Request: curl" "http://127.0.0.1:8000/api/instances/<source id>/files?name=Spec.docx"
 ```
 
-Run it once from the UI to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
+Upload its first files, then run it once to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
 
 **Previews** of a Word folder keep what they read for the next one, up to `KNOTLORE_PREVIEW_CACHE_MB` (150) of document text and tables; the process can grow by about twice that. A changed file is read again, and runs keep nothing.
 

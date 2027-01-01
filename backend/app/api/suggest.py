@@ -15,6 +15,7 @@ whose detail is `{error_code, message}`.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -89,7 +90,9 @@ class SuggestOut(ResponseModel):
     found: int
 
 
-def create_suggest_router(limits: Limits = Limits(), docker: DockerRuntime | None = None) -> APIRouter:
+def create_suggest_router(
+    limits: Limits = Limits(), docker: DockerRuntime | None = None, hide: Callable[[str], str] = str
+) -> APIRouter:
     router = APIRouter(prefix="/configs", tags=["configs"])
 
     def folder_error(code: str, message: str) -> HTTPException:
@@ -100,15 +103,15 @@ def create_suggest_router(limits: Limits = Limits(), docker: DockerRuntime | Non
             result = suggest_config(payload.source_type, payload.source_path, limits)
         except SourceNotFoundError as exc:
             hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
-            raise folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
+            raise folder_error("source_not_found", hide(str(exc).removesuffix(NOTHING_REMOVED)) + hint) from exc
         except SourceUnavailableError as exc:
-            raise folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
+            raise folder_error("source_unavailable", hide(str(exc).removesuffix(NOTHING_REMOVED))) from exc
         except EmptyFolderError as exc:
             hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
-            raise folder_error(
-                "empty_source",
-                f"Found no {_DOCUMENTS[payload.source_type]} in '{payload.source_path}' to suggest rules from.{hint}",
-            ) from exc
+            kind = _DOCUMENTS[payload.source_type]
+            message = f"Found no {kind} in '{payload.source_path}' to suggest rules from."
+            shown = hide(message) if hide(message) != message else message + hint
+            raise folder_error("empty_source", shown) from exc
         schema = schema_for(payload.source_type)
         assert schema is not None
         return SuggestOut(**as_dict(result), json_schema=schema)

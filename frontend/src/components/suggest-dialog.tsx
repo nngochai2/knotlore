@@ -30,7 +30,7 @@ export function SuggestDialog({
 }: {
   /** A source's type and folder (#215): filled in and not to be changed, as
    * what is suggested is offered to that source. */
-  initial?: { sourceType: string; path: string };
+  initial?: { sourceType: string; path: string; uploaded?: { name: string } };
   takenIds: string[];
   onClose: () => void;
   onSuggested: (draft: SuggestedDraft) => void;
@@ -45,7 +45,7 @@ export function SuggestDialog({
     onSuccess: (result) =>
       onSuggested(
         suggestedDraft(result, {
-          instanceName: instanceNameFor({ name: "", sourceType, sourcePath: path }),
+          instanceName: initial?.uploaded?.name ?? instanceNameFor({ name: "", sourceType, sourcePath: path }),
           takenIds,
           sourcePath: path,
         }),
@@ -85,18 +85,23 @@ export function SuggestDialog({
               ))}
             </SelectContent>
           </Select>
-          <div>
-            <Input
-              autoFocus
-              readOnly={initial !== undefined}
-              aria-label="Folder path"
-              className="font-mono"
-              placeholder={sourcePathPlaceholder(sourceType, docker)}
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-            />
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">{sourcePathHint(sourceType, docker)}</p>
-          </div>
+          {initial?.uploaded ? (
+            // The folder's path is the server's business (#212).
+            <p className="text-sm text-[var(--ink-muted)]">This source's uploaded files.</p>
+          ) : (
+            <div>
+              <Input
+                autoFocus
+                readOnly={initial !== undefined}
+                aria-label="Folder path"
+                className="font-mono"
+                placeholder={sourcePathPlaceholder(sourceType, docker)}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">{sourcePathHint(sourceType, docker)}</p>
+            </div>
+          )}
           {problem && (
             <p role="alert" className="rounded-md bg-[var(--fail-soft)] p-2.5 text-sm text-[var(--fail)]">
               {problem}

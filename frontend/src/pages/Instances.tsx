@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { listInstances } from "@/api/instances";
 import { listConfigs } from "@/api/configs";
-import { configTitle, displaySourcePath, sinkLabel, sourceLabel } from "@/lib/registry";
+import { configTitle, sinkLabel, sourceLabel, sourcePlace } from "@/lib/registry";
 import { StatusBadge } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
 import { useRestoredScroll } from "@/hooks/use-page-state";
@@ -53,7 +53,7 @@ export function Instances() {
           </div>
         )}
         {instances.map((instance) => {
-          const source = displaySourcePath(instance.source_path);
+          const source = sourcePlace(instance);
           return (
             <Link
               key={instance.id}

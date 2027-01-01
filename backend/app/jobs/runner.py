@@ -24,6 +24,7 @@ import functools
 import sqlite3
 import threading
 import uuid
+from dataclasses import replace
 from typing import Any, Callable
 
 from app.jobs.store import (
@@ -153,6 +154,10 @@ class JobRunner:
         event.set()
         return True
 
+    def _said(self, message: str) -> str:
+        """A failure as it may be shown on any machine (#212)."""
+        return message if self.uploads is None else self.uploads.hide_paths(message)
+
     async def _run(
         self,
         job_id: str,
@@ -207,6 +212,15 @@ class JobRunner:
                 allow_empty_source=allow_empty_source,
                 discover_guard=guard,
             )
+            if guard is not None and uploads is not None:
+                result.doc_statuses[:] = [
+                    replace(
+                        s,
+                        error=None if s.error is None else uploads.hide_paths(s.error),
+                        warning=None if s.warning is None else uploads.hide_paths(s.warning),
+                    )
+                    for s in result.doc_statuses
+                ]
             status: JobStatusValue = "cancelled" if cancel_event.is_set() else "completed"
             self.store.complete_job(job_id, status, result, now_iso())
             if guard is not None and uploads is not None:
@@ -214,7 +228,7 @@ class JobRunner:
                 # isn't started again. What changed since gets its own run.
                 uploads.mark_read(instance_id, self.attempted[instance_id])
         except MissingFilesError as exc:
-            self.store.fail_job(job_id, str(exc), now_iso(), error_code="files_missing")
+            self.store.fail_job(job_id, self._said(str(exc)), now_iso(), error_code="files_missing")
         except (SourceNotFoundError, EmptySourceError) as exc:
             # A way on for the UI: Change folder, or confirm the folder is empty.
             code: JobErrorCode = "source_not_found" if isinstance(exc, SourceNotFoundError) else "empty_source"
@@ -228,13 +242,13 @@ class JobRunner:
                     else self.docker.empty_folder_hint()
                 )
                 message = f"{message} {hint}"
-            self.store.fail_job(job_id, message, now_iso(), error_code=code)
+            self.store.fail_job(job_id, self._said(message), now_iso(), error_code=code)
         except Exception as exc:
             # Anything raised outside Pipeline.run's own per-doc try/except
             # (unknown source_type/sink, an unreadable config file, ...) —
             # surfaced as the job's terminal error rather than crashing the
             # background task silently.
-            self.store.fail_job(job_id, str(exc), now_iso())
+            self.store.fail_job(job_id, self._said(str(exc)), now_iso())
         finally:
             self._cancel_events.pop(job_id, None)
             self._live.pop(job_id, None)

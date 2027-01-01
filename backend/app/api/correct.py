@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -214,7 +214,9 @@ def _changes_out(found: Changes) -> ChangesOut:
 
 
 def create_correct_router(
-    docker: DockerRuntime | None = None, kept: KeptReadings[Parsed] | None = None
+    docker: DockerRuntime | None = None,
+    hide: Callable[[str], str] = str,
+    kept: KeptReadings[Parsed] | None = None,
 ) -> APIRouter:
     """`kept` is what the previews keep too: parsing is most of the time a
     change takes to show, and picks come one after another."""
@@ -239,7 +241,7 @@ def create_correct_router(
         adapter = DocxSourceAdapter(CONFIG_FROM_DICT["docx"](data))
         if kept is not None:
             adapter.kept = kept.session()
-        by_name, names = discover_folder(adapter, source_path, docker)
+        by_name, names = discover_folder(adapter, source_path, docker, hide)
         return adapter, by_name, names
 
     def one(adapter: DocxSourceAdapter, by_name: dict[str, SourceDoc], name: str) -> Document:

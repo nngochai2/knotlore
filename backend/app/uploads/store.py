@@ -23,6 +23,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import threading
@@ -199,6 +200,27 @@ class UploadStore:
         )
         return found[0] if found else None
 
+    def in_use(self, instance_id: str, name: str) -> UploadedFile | None:
+        """The file a file called `name` would replace. One that is missing from
+        the folder is nothing to keep or ask about."""
+        found = self.clash(instance_id, name)
+        return found if found and found.id not in {f.id for f in self.missing(instance_id)} else None
+
+    def present(self, instance_id: str) -> list[UploadedFile]:
+        gone = {f.id for f in self.missing(instance_id)}
+        return [f for f in self.live(instance_id) if f.id not in gone]
+
+    def hide_paths(self, text: str) -> str:
+        """`text` with an upload source's folder said as what it holds: messages
+        are read on other machines (#212)."""
+        # Also as Python prints a Windows path inside a quoted string.
+        for root in (str(self.root), str(self.root).replace("\\", "\\\\")):
+            folder = re.escape(root) + r"(?:\\+|/)[0-9a-f]{32}"
+            # A file in it is named by what follows.
+            text = re.sub(folder + r"(?:\\+|/)", "", text)
+            text = re.sub(f"'{folder}'|{folder}", "this source's uploaded files", text)
+        return text
+
     def total_bytes(self) -> int:
         row = self._rows(
             "SELECT COALESCE((SELECT SUM(size) FROM upload_files), 0) "
@@ -289,7 +311,7 @@ class UploadStore:
             self._require_source(instance_id)
             self.finish_operations()
             current = self.clash(instance_id, name)
-            if current is not None and not replace:
+            if current is not None and not replace and self.in_use(instance_id, name) is not None:
                 raise UploadRefused(f"{current.name} is already in this source.", status=409)
             if self.total_bytes() + size > self.limits.max_total:
                 raise self.full()
@@ -345,8 +367,8 @@ class UploadStore:
             if file is None or not self._kept(file_id).is_file():
                 raise UploadRefused("That file can't be restored any more.", status=404)
             current = self.clash(instance_id, file.name)
-            if current is not None and not replace:
-                raise UploadRefused(f"{current.name} is already in this source.", status=409)
+            if not replace and self.in_use(instance_id, file.name) is not None:
+                raise UploadRefused(f"{file.name} is already in this source.", status=409)
             self._run(
                 {
                     "instance_id": instance_id,

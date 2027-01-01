@@ -239,7 +239,7 @@ def _folder_error(code: str, message: str) -> HTTPException:
 
 
 def discover_folder(
-    adapter: Any, source_path: str, docker: DockerRuntime | None
+    adapter: Any, source_path: str, docker: DockerRuntime | None, hide: Callable[[str], str] = str
 ) -> tuple[dict[str, SourceDoc], list[str]]:
     """The folder's documents by the name a preview gives them, and the names in
     order; a folder a run couldn't read raises what a run says about it."""
@@ -248,12 +248,15 @@ def discover_folder(
         found = adapter.discover(source_path)
     except SourceNotFoundError as exc:
         hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
-        raise _folder_error("source_not_found", str(exc).removesuffix(NOTHING_REMOVED) + hint) from exc
+        message = str(exc).removesuffix(NOTHING_REMOVED)
+        raise _folder_error("source_not_found", hide(message) if hide(message) != message else message + hint) from exc
     except SourceUnavailableError as exc:
-        raise _folder_error("source_unavailable", str(exc).removesuffix(NOTHING_REMOVED)) from exc
+        raise _folder_error("source_unavailable", hide(str(exc).removesuffix(NOTHING_REMOVED))) from exc
     if not found:
         hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
-        raise _folder_error("empty_source", f"Found no documents in '{source_path}' that this config reads.{hint}")
+        message = f"Found no documents in '{source_path}' that this config reads."
+        # Advice about mounts is no use for uploaded files.
+        raise _folder_error("empty_source", hide(message) if hide(message) != message else message + hint)
 
     if getattr(adapter, "names_documents_by_label", False):
         by_name = {doc.label: doc for doc in found}
@@ -423,6 +426,7 @@ def create_preview_router(
     sources: dict[str, tuple[type, Callable[[str], Any]]] = SOURCES,
     config_from_dict: dict[str, Callable[[dict[str, Any]], Any]] = CONFIG_FROM_DICT,
     docker: DockerRuntime | None = None,
+    hide: Callable[[str], str] = str,
     kept: KeptReadings[Parsed] | None = None,
 ) -> APIRouter:
     """`sources`/`config_from_dict` default to the real registries but are
@@ -477,21 +481,24 @@ def create_preview_router(
         listed: list[SourceDoc] | None = None
         if isinstance(adapter, DocxSourceAdapter) and kept is not None:
             adapter.kept = kept.session()
-        by_name, documents = discover_folder(adapter, source_path, docker)
+        by_name, documents = discover_folder(adapter, source_path, docker, hide)
         if isinstance(adapter, DocxSourceAdapter):
             listed = list(by_name.values())
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:
-            raise HTTPException(404, f"Document {chosen!r} not found in '{source_path}'")
+            raise HTTPException(404, hide(f"Document {chosen!r} not found in '{source_path}'"))
 
         names: dict[str, str] = {}
         counts: Counter[str] = Counter()
         to_check: list[DocumentToCheckOut] = []
         every: dict[str, ExtractionResult] = {}
-        result = _run_dryrun_for_doc(
-            adapter, source_path, config, target.doc_id, names, counts, to_check, every, listed
-        )
+        try:
+            result = _run_dryrun_for_doc(
+                adapter, source_path, config, target.doc_id, names, counts, to_check, every, listed
+            )
+        except HTTPException as exc:
+            raise HTTPException(exc.status_code, hide(str(exc.detail))) from exc
         labels = {doc.doc_id: name for name, doc in by_name.items()}
         layouts = [layout.id for layout in getattr(config, "layouts", ())]
         missed, other_form = missed_lists(every, labels)

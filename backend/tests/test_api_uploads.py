@@ -180,6 +180,13 @@ def test_uploads_are_read_straight_away_and_together(server):
     assert server.documents(source) == {"First.docx": "read", "Second.docx": "read", "Third.docx": "read"}
 
 
+def test_the_names_in_use_are_listed(server):
+    source, _ = server.with_rules()
+    server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["names"] == ["First.docx", "Second.docx"]
+
+
 def test_a_name_in_use_is_replaced_only_when_asked(server):
     source, _ = server.with_rules()
     before = server.documents(source)
@@ -880,3 +887,107 @@ def test_folders_are_flushed_before_a_change_is_recorded(server, monkeypatch):
 
     assert events.index("uploads-removed") < events.index(source) < events.index("recorded")
     assert "uploads-staging" in events[: events.index("recorded")]
+
+
+def test_a_missing_file_can_simply_be_uploaded_again(server):
+    source, _ = server.with_rules()
+    (server.data / "uploads" / source / "First.docx").unlink()
+    assert server.run(source)["status"] == "failed"
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["names"] == []
+    before = len(server.jobs(source))
+    server.upload(source, "first.docx")
+    deadline = time.monotonic() + 10
+    while len(server.jobs(source)) == before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    jobs = server.settle(source)
+
+    assert jobs[0]["status"] == "completed"
+    assert server.documents(source) == {"First.docx": "read"}
+    assert server.removed(source) == []
+
+
+def test_a_removed_file_goes_back_over_a_missing_one_without_asking(server):
+    source, first = server.with_rules()
+    server.upload(source, "First.docx", word_bytes(("BR-002", "Two.")), replace=True)
+    (server.data / "uploads" / source / "First.docx").unlink()
+
+    [removed] = server.removed(source)
+    assert removed["name_in_use"] is False
+    assert server.restore(source, first).status_code == 204
+
+
+def test_no_answer_about_uploaded_files_says_where_they_are(server, monkeypatch):
+    source, _ = server.with_rules()
+    folder = server.data / "uploads" / source
+    read_bytes = Path.read_bytes
+
+    def refused(path: Path) -> bytes:
+        if path.parent.name == source:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", refused)
+    job = server.run(source)
+
+    assert job["status"] == "failed"
+    assert source not in job["error"] and "First.docx" in job["error"], job["error"]
+
+
+def test_an_empty_upload_source_is_named_not_located(server):
+    source = server.create()
+    folder = str(server.data / "uploads" / source)
+
+    for resp in (
+        server.client.post("/api/configs/suggest", json={"source_type": "docx", "source_path": folder}),
+        server.client.post("/api/configs/rules/preview", data={"source_path": folder}),
+    ):
+        assert resp.status_code == 422
+        assert "this source's uploaded files" in resp.json()["detail"]["message"]
+        assert source not in resp.text
+
+
+def test_the_page_is_not_told_a_run_will_start_after_one_failed(server):
+    source, _ = server.with_rules()
+    (server.data / "uploads" / source / "First.docx").unlink()
+    server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
+    server.settle(source)
+    time.sleep(0.2)
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["unread"] is False
+
+
+def test_preview_errors_name_no_server_path_nor_advise_about_mounts(tmp_path):
+    server = Server(
+        tmp_path, env={"KNOTLORE_IN_CONTAINER": "1", "KNOTLORE_SOURCES_DIR": "/sources", "KNOTLORE_SOURCES_HOST": "/h/o"}
+    )
+    with server.running():
+        source = server.create()
+        folder = str(server.data / "uploads" / source)
+        empty = [
+            server.client.post("/api/configs/suggest", json={"source_type": "docx", "source_path": folder}),
+            server.client.post("/api/configs/rules/preview", data={"source_path": folder}),
+        ]
+        server.upload(source, "First.docx")
+        gone = server.client.post("/api/configs/rules/preview", data={"source_path": folder, "document": "No.docx"})
+
+        for resp in empty:
+            assert "/h/o" not in resp.text and "Docker" not in resp.text, resp.text
+        assert gone.status_code == 404
+        assert source not in gone.text, gone.text
+
+
+def test_a_replaced_file_shows_its_new_text_in_the_next_preview(server):
+    """A preview keeps what it read (#222), by what the file holds."""
+    source = server.create()
+    folder = str(server.data / "uploads" / source)
+    server.upload(source, "First.docx", word_bytes(("BR001", "Old text.")))
+
+    def texts() -> list[str]:
+        resp = server.client.post("/api/configs/rules/preview", data={"source_path": folder})
+        assert resp.status_code == 200, resp.text
+        return [entity["properties"]["body"] for entity in resp.json()["entities"]]
+
+    assert texts() == ["Old text."]
+    server.upload(source, "First.docx", word_bytes(("BR001", "New text.")), replace=True)
+    assert texts() == ["New text."]

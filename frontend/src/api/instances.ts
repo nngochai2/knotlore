@@ -1,5 +1,6 @@
 /** Instances API (spec §8, ADR-0025/0026). */
 import { api, errorDetail, unwrap, type Schemas } from "@/api/http";
+import { APP_HEADER } from "@/api/uploads";
 
 export type Instance = Schemas["InstanceOut"];
 export type CreateInstanceRequest = Schemas["CreateInstanceRequest"];
@@ -50,5 +51,6 @@ export function changeSourcePath(instanceId: string, sourcePath: string) {
 }
 
 export function deleteInstance(instanceId: string) {
-  return unwrap(api.DELETE("/api/instances/{instance_id}", byId(instanceId)));
+  // The header is what lets an upload source's files be moved (#212).
+  return unwrap(api.DELETE("/api/instances/{instance_id}", { ...byId(instanceId), headers: APP_HEADER }));
 }

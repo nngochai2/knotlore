@@ -5,7 +5,7 @@ import { ApiError } from "@/api/http";
 import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
 import { listJobs, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
-import { configTitle, displaySourcePath, sinkLabel, sourceLabel } from "@/lib/registry";
+import { configTitle, sinkLabel, sourceLabel, sourcePlace } from "@/lib/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,12 +24,13 @@ import { useRestoredScroll } from "@/hooks/use-page-state";
 
 const JOB_HISTORY_LIMIT = 50;
 
-function jobDetail(job: Job): string {
+function jobDetail(job: Job, uploads: boolean): string {
   if (job.status === "failed") return job.error ?? "Failed";
   if (job.status === "pending" || job.status === "running") return "In progress";
   if (job.status === "cancelled") return "Cancelled";
   const counts = new Map<string, number>();
   for (const doc of job.doc_statuses) counts.set(doc.outcome, (counts.get(doc.outcome) ?? 0) + 1);
+  if (counts.size === 0 && uploads) return "No documents: the source has no uploaded files.";
   if (counts.size === 0) return `No documents found. ${noDocumentsHint(job.source_type)}`;
   return [...counts.entries()].map(([outcome, n]) => `${n} ${outcome}`).join(", ");
 }
@@ -100,8 +101,9 @@ export function InstanceDetail() {
   const handleDelete = async () => {
     const confirmed = await confirm({
       title: "Delete this source?",
-      description:
-        "This removes the source and its job history only — graph/vector data already written by its runs is left exactly as-is.",
+      description: instance?.uploads
+        ? "This removes the source and its job history. Its requirements stay in the graph. Its uploaded files are kept on the server for 30 days, but can't be restored from this page."
+        : "This removes the source and its job history only — graph/vector data already written by its runs is left exactly as-is.",
       confirmLabel: "Delete source",
     });
     if (confirmed) deleteMutation.mutate();
@@ -154,8 +156,10 @@ export function InstanceDetail() {
         <div>
           <h1 className="mb-1 text-lg font-semibold text-[var(--ink)]">{instance.name}</h1>
           <div className="text-xs text-[var(--ink-muted)]">
-            {sourceLabel(instance.source_type)} <span className="font-mono">{displaySourcePath(instance.source_path).path}</span>
-            {displaySourcePath(instance.source_path).sample && " (sample data)"} ·{" "}
+            {sourceLabel(instance.source_type)}
+            {instance.uploads ? " · " : " "}
+            <span className={cn(!instance.uploads && "font-mono")}>{sourcePlace(instance).path}</span>
+            {sourcePlace(instance).sample && " (sample data)"} ·{" "}
             {sinkLabel(instance.sinks)} ·{" "}
             <span className="font-mono">{configTitle(configsQuery.data?.configs ?? [], instance.last_config_id)}</span>
           </div>
@@ -178,7 +182,7 @@ export function InstanceDetail() {
               Review rules
             </Button>
           )}
-          {hasFolderPath(instance.source_type) && (
+          {hasFolderPath(instance.source_type) && !instance.uploads && (
             <Button variant="outline" onClick={() => setFolderOpen(true)}>
               Change folder
             </Button>
@@ -241,7 +245,7 @@ export function InstanceDetail() {
                   <StatusBadge status={job.status} outcomes={outcomeCounts(job.doc_statuses)} />
                 </td>
                 <td className="py-1.5 text-[var(--ink-muted)]">
-                  {jobDetail(job)}
+                  {jobDetail(job, instance.uploads)}
                   <RunWarnings warnings={job.warnings} className="mt-1" />
                 </td>
               </tr>
@@ -274,7 +278,7 @@ export function InstanceDetail() {
         />
       )}
 
-      {folderOpen && hasFolderPath(instance.source_type) && (
+      {folderOpen && hasFolderPath(instance.source_type) && !instance.uploads && (
         <ChangeFolderDialog
           instance={instance}
           onClose={() => {

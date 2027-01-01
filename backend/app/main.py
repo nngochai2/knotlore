@@ -253,13 +253,22 @@ def create_app(
     app.include_router(create_uploads_router(uploads), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
-    app.include_router(create_suggest_router(suggest_limits, docker=docker), prefix=API_PREFIX)
+    app.include_router(
+        create_suggest_router(suggest_limits, docker=docker, hide=upload_store.hide_paths), prefix=API_PREFIX
+    )
     # What previews read from Word documents, kept for the next one (#222).
     kept: KeptReadings[Parsed] = KeptReadings(preview_cache_bytes_from_env(env))
-    app.include_router(create_correct_router(docker=docker, kept=kept), prefix=API_PREFIX)
+    app.include_router(
+        create_correct_router(docker=docker, hide=upload_store.hide_paths, kept=kept), prefix=API_PREFIX
+    )
     app.include_router(
         create_preview_router(
-            configs_store, fixtures_dir=fixtures_dir, sources=sources, docker=docker, kept=kept
+            configs_store,
+            fixtures_dir=fixtures_dir,
+            sources=sources,
+            docker=docker,
+            hide=upload_store.hide_paths,
+            kept=kept,
         ),
         prefix=API_PREFIX,
     )
