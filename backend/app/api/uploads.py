@@ -91,6 +91,8 @@ class UploadStateOut(ResponseModel):
     rules_changed: bool
     # There are changes no run has read.
     unread: bool
+    # The files in the source, so the page can ask about a clash before sending.
+    names: list[str]
     log: list[UploadLogOut]
 
 
@@ -123,6 +125,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             rules=service.rules(instance)[0],
             rules_changed=service.rules_changed(instance),
             unread=service.unread(instance_id),
+            names=[f.name for f in store.live(instance_id)],
             log=[UploadLogOut(time=e.time, action=e.action, name=e.name) for e in store.log(instance_id)],
         )
 

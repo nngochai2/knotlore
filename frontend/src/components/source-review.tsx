@@ -136,7 +136,11 @@ export function SourceReview({
     return (
       <SuggestDialog
         takenIds={(configsQuery.data?.configs ?? []).map((c) => c.id)}
-        initial={{ sourceType: instance.source_type, path: instance.source_path }}
+        initial={{
+          sourceType: instance.source_type,
+          path: instance.source_path,
+          uploaded: instance.uploads ? { name: instance.name } : undefined,
+        }}
         onClose={onClose}
         onSuggested={(draft) => {
           startGuided(draft.detail.id, true);
@@ -230,7 +234,8 @@ export function SourceReview({
           if (outcome === "deleted") setDeleted(true);
           return outcome === "save";
         },
-        errorAction: (close) => (
+        errorAction: (close) =>
+          instance.uploads ? null : (
           <button type="button" className="ml-2 cursor-pointer underline" onClick={() => close(onChangeFolder)}>
             Change folder
           </button>

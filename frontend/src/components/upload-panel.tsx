@@ -1,0 +1,159 @@
+/** Adding files to an upload source (#212): what to know first, the drop zone,
+ * one question about names already in use, and the batch's progress. */
+import * as React from "react";
+import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { getUploadLimits, getUploadState, uploads, type UploadState } from "@/api/uploads";
+import type { Instance } from "@/api/instances";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { UploadDropZone } from "@/components/upload-drop-zone";
+import { UploadReport } from "@/components/upload-report";
+import { sizeText, sortPicked, summary, type Clash, type Refused } from "@/lib/uploads";
+
+type Pending = { send: File[]; clashing: Clash[]; refused: Refused[] };
+
+const NOTE = "rounded-md p-2.5 text-sm";
+
+/** What the next upload will lead to. */
+export function UploadNotes({ state, instanceId }: { state: UploadState; instanceId: string }) {
+  const choose = (
+    <Link to={`/ingest?instance_id=${instanceId}`} className="underline">
+      Choose the rules and run it
+    </Link>
+  );
+  if (state.rules === "none")
+    return (
+      <p className={`${NOTE} bg-[var(--warn-soft)] text-[var(--warn)]`}>
+        Uploaded files are stored, but nothing reads them until someone chooses this source's rules. {choose}
+        {" once; later uploads are then read straight away."}
+      </p>
+    );
+  if (state.rules === "missing")
+    return (
+      <p className={`${NOTE} bg-[var(--warn-soft)] text-[var(--warn)]`}>
+        The rules of the last run are gone, so uploaded files are stored but not read. {choose}.
+      </p>
+    );
+  return (
+    <>
+      {state.rules_changed && (
+        <p className={`${NOTE} bg-[var(--warn-soft)] text-[var(--warn)]`}>
+          The rules, or the way Word files are read, have changed since the last run. Uploading reads the older
+          documents again too, and they may lose requirements.
+        </p>
+      )}
+      {state.unread && (
+        <p role="status" className={`${NOTE} bg-[var(--surface-2)] text-[var(--ink-muted)]`}>
+          Saved changes are waiting to be read. A run starts by itself; the list below updates as it does.
+        </p>
+      )}
+    </>
+  );
+}
+
+export function UploadPanel({ instance, runs }: { instance: Instance; runs: string }) {
+  const client = useQueryClient();
+  const items = React.useSyncExternalStore(uploads.subscribe, () => uploads.items(instance.id), () => uploads.items(instance.id));
+  const limits = useQuery({ queryKey: ["uploadLimits"], queryFn: getUploadLimits, staleTime: Infinity });
+  const state = useQuery({
+    queryKey: ["uploadState", instance.id, runs],
+    queryFn: () => getUploadState(instance.id),
+    refetchInterval: (query) => (query.state.data?.unread && query.state.data.rules === "ok" ? 2000 : false),
+  });
+  const [pending, setPending] = React.useState<Pending | null>(null);
+  const [tooMany, setTooMany] = React.useState(0);
+
+  const refresh = React.useCallback(() => {
+    for (const key of ["uploadState", "documents", "removedFiles"]) {
+      void client.invalidateQueries({ queryKey: [key, instance.id] });
+    }
+    void client.invalidateQueries({ queryKey: ["instance", instance.id] });
+  }, [client, instance.id]);
+
+  // Each saved file, and each look while a run is awaited: the page hears of
+  // the run this way well before its own slow refresh.
+  const saved = summary(items).saved;
+  React.useEffect(() => {
+    if (saved > 0) refresh();
+  }, [saved, refresh]);
+  const unread = state.data?.unread;
+  React.useEffect(() => {
+    if (unread) void client.invalidateQueries({ queryKey: ["instance", instance.id] });
+  }, [unread, state.dataUpdatedAt, client, instance.id]);
+
+  function send(files: File[], replace: File[], refused: Refused[], skipped: string[]) {
+    uploads.add(
+      instance.id,
+      [...files.map((file) => ({ file, replace: false })), ...replace.map((file) => ({ file, replace: true }))],
+      refused,
+      skipped,
+    );
+  }
+
+  async function picked(files: File[]) {
+    if (files.length === 0 || !limits.data) return;
+    // As the source is now, not as it was when the page opened.
+    const { data } = await state.refetch();
+    const sorted = sortPicked(files, limits.data, data?.names ?? []);
+    setTooMany(sorted.tooMany);
+    if (sorted.clashing.length > 0) setPending(sorted);
+    else if (!sorted.tooMany) send(sorted.send, [], sorted.refused, []);
+  }
+
+  const answer = (replace: boolean) => {
+    if (!pending) return;
+    const clashing = pending.clashing;
+    send(
+      pending.send,
+      replace ? clashing.map((c) => c.file) : [],
+      pending.refused,
+      replace ? [] : clashing.map((c) => c.file.name),
+    );
+    setPending(null);
+  };
+
+  const count = pending?.clashing.length ?? 0;
+  return (
+    <div className="mb-4 flex flex-col gap-2.5">
+      {state.data && <UploadNotes state={state.data} instanceId={instance.id} />}
+      {state.isError && <p className="text-sm text-[var(--fail)]">Couldn't check this source. Reload the page.</p>}
+      {limits.data && (
+        <UploadDropZone
+          onFiles={(files) => void picked(files)}
+          hint={`Up to ${limits.data.max_files} files at once, ${sizeText(limits.data.max_file_bytes)} each. Anyone who can open Knotlore can add, replace and remove them.`}
+        />
+      )}
+      {tooMany > 0 && (
+        <p role="alert" className={`${NOTE} bg-[var(--fail-soft)] text-[var(--fail)]`}>
+          You picked {tooMany} files. Pick at most {limits.data?.max_files} at a time; none were sent.
+        </p>
+      )}
+      <UploadReport items={items} onClose={() => uploads.clear(instance.id)} />
+
+      <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{count === 1 ? "A file has this name already" : `${count} files have these names already`}</DialogTitle>
+            <DialogDescription>
+              Replacing keeps the current {count === 1 ? "version" : "versions"} for 30 days, under Removed files.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-56 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+            {pending?.clashing.map((clash) => <li key={clash.existing}>{clash.existing}</li>)}
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button variant="outline" onClick={() => answer(false)}>
+              {pending?.send.length ? "Skip these, upload the rest" : "Skip these"}
+            </Button>
+            <Button onClick={() => answer(true)}>{count === 1 ? "Replace it" : `Replace all ${count}`}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

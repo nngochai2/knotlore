@@ -3238,6 +3238,13 @@
             "title": "Log",
             "type": "array"
           },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
           "rules": {
             "enum": [
               "none",
@@ -3260,6 +3267,7 @@
           "rules",
           "rules_changed",
           "unread",
+          "names",
           "log"
         ],
         "title": "UploadStateOut",

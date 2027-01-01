@@ -1851,6 +1851,8 @@ export interface components {
         UploadStateOut: {
             /** Log */
             log: components["schemas"]["UploadLogOut"][];
+            /** Names */
+            names: string[];
             /**
              * Rules
              * @enum {string}

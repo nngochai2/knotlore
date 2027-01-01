@@ -108,7 +108,9 @@ export type FolderError = { code: "source_not_found" | "empty_source" | "source_
 export function folderPreviewError(error: unknown): FolderError | null {
   const detail = errorDetail(error, 422) as { error_code?: unknown; message?: unknown } | null | undefined;
   if (typeof detail?.error_code !== "string" || typeof detail.message !== "string") return null;
-  return { code: detail.error_code as FolderError["code"], message: detail.message };
+  // An upload source's folder is named for what it holds, not where (#212).
+  const message = detail.message.replace(/'[^']*[\\/]uploads[\\/][0-9a-f]{32}'/g, "this source's uploaded files");
+  return { code: detail.error_code as FolderError["code"], message };
 }
 
 export type SchemaError = { path: string; message: string };

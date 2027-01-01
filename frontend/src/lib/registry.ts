@@ -93,3 +93,9 @@ export function configTitle(configs: { id: string; title: string }[], configId: 
   if (!configId) return "No runs yet";
   return configs.find((c) => c.id === configId)?.title ?? configId;
 }
+
+/** Where a source's documents are, as pages show it. An upload source's folder
+ * is the server's business (#212). */
+export function sourcePlace(source: { source_path: string; uploads?: boolean }): { path: string; sample: boolean } {
+  return source.uploads ? { path: "Uploaded files", sample: false } : displaySourcePath(source.source_path);
+}

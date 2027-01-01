@@ -2,12 +2,18 @@
  * and filtered on the server, with what each has in the graph. */
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getDocumentNodes } from "@/api/graph";
 import { DOCUMENT_PAGE, listDocuments, type DocumentFilter, type Instance, type SourceDocument } from "@/api/instances";
 import type { Schemas } from "@/api/http";
 import { listJobs } from "@/api/jobs";
+import { removeFile } from "@/api/uploads";
+import { apiErrorMessage } from "@/api/http";
+import { useConfirm } from "@/components/confirm-dialog";
+import { RemovedFiles } from "@/components/removed-files";
+import { UploadPanel } from "@/components/upload-panel";
+import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -38,7 +44,18 @@ function Message({ text, failed }: { text: string; failed: boolean }) {
   );
 }
 
-function Row({ document, sourceType, inGraph }: { document: SourceDocument; sourceType: string; inGraph?: InGraph }) {
+function Row({
+  document,
+  sourceType,
+  inGraph,
+  onRemove,
+}: {
+  document: SourceDocument;
+  sourceType: string;
+  inGraph?: InGraph;
+  /** For an uploaded file: a mounted folder's can't be removed here. */
+  onRemove?: () => void;
+}) {
   const { folder, name } = documentName(document.label, document.doc_id);
   const state = DOCUMENT_STATES[document.state];
   const notes = sourceType === "obsidian";
@@ -73,7 +90,7 @@ function Row({ document, sourceType, inGraph }: { document: SourceDocument; sour
         <span className="lg:hidden">Last read: </span>
         {document.last_read_at ? new Date(document.last_read_at).toLocaleString() : "Never"}
       </div>
-      <div className="text-xs lg:text-right">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1 text-xs lg:flex-col lg:items-end">
         {inGraph && inGraph.nodes > 0 && (
           <Link
             to="/graph"
@@ -83,6 +100,16 @@ function Row({ document, sourceType, inGraph }: { document: SourceDocument; sour
           >
             Open in graph
           </Link>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            className="cursor-pointer text-[var(--fail)] underline"
+            aria-label={`Remove ${name}`}
+            onClick={onRemove}
+          >
+            Remove
+          </button>
         )}
       </div>
     </li>
@@ -126,6 +153,27 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
     if (total !== undefined && offset > 0 && offset >= total) setOffset(0);
   }, [total, offset, setOffset]);
 
+  const confirm = useConfirm();
+  const client = useQueryClient();
+  const remove = useMutation({
+    mutationFn: (document: SourceDocument) => removeFile(instance.id, document.file_id!),
+    onError: (error) => toast({ variant: "destructive", title: "Couldn't remove", description: apiErrorMessage(error) }),
+    onSettled: () => {
+      for (const name of ["uploadState", "documents", "removedFiles", "instance"]) {
+        void client.invalidateQueries({ queryKey: [name, instance.id] });
+      }
+    },
+  });
+  async function askToRemove(document: SourceDocument) {
+    const go = await confirm({
+      title: `Remove ${document.label}?`,
+      description:
+        "Its requirements leave the graph with the next run. One with a link added by hand stays, with that link marked as orphaned. The file is kept for 30 days and can be restored.",
+      confirmLabel: "Remove",
+    });
+    if (go) remove.mutate(document);
+  }
+
   const counts = list.data?.counts;
   const filters: [DocumentFilter, string][] = [
     ["all", counts ? `All (${counts.all})` : "All"],
@@ -150,6 +198,8 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
           </Link>
         </p>
       )}
+
+      {instance.uploads && <UploadPanel instance={instance} runs={runs} />}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input
@@ -190,7 +240,9 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
       {list.data && documents.length === 0 && (
         <p className="text-sm text-[var(--ink-faint)]">
           {list.data.counts.all === 0
-            ? "No documents yet. They're listed once a run has read them."
+            ? instance.uploads
+              ? "No files yet. Add some above."
+              : "No documents yet. They're listed once a run has read them."
             : "No documents match."}
         </p>
       )}
@@ -210,6 +262,7 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
                 document={document}
                 sourceType={instance.source_type}
                 inGraph={inGraph.get(document.doc_id)}
+                onRemove={document.file_id ? () => void askToRemove(document) : undefined}
               />
             ))}
           </ul>
@@ -234,6 +287,8 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
           </Button>
         </div>
       )}
+
+      {instance.uploads && <RemovedFiles instanceId={instance.id} runs={runs} />}
     </div>
   );
 }

@@ -180,6 +180,13 @@ def test_uploads_are_read_straight_away_and_together(server):
     assert server.documents(source) == {"First.docx": "read", "Second.docx": "read", "Third.docx": "read"}
 
 
+def test_the_names_in_use_are_listed(server):
+    source, _ = server.with_rules()
+    server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["names"] == ["First.docx", "Second.docx"]
+
+
 def test_a_name_in_use_is_replaced_only_when_asked(server):
     source, _ = server.with_rules()
     before = server.documents(source)

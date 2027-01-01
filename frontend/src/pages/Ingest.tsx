@@ -332,6 +332,8 @@ export function Ingest() {
     if (confirmed) cancelMutation.mutate();
   };
 
+  // Its folder is the server's, not the user's to see or change (#212).
+  const uploadSource = isExisting && !!selectedInstance?.uploads;
   const instanceChipLabel = isExisting ? selectedInstance?.name ?? "…" : "New source";
 
   return (
@@ -453,6 +455,11 @@ export function Ingest() {
                     />
                   </div>
                 )}
+                {uploadSource ? (
+                  <p className="max-w-md text-sm text-[var(--ink-muted)]">
+                    This source reads the files uploaded to it.
+                  </p>
+                ) : (
                 <div className="max-w-md">
                   <Label htmlFor="source-path">Path</Label>
                   <Input
@@ -467,6 +474,7 @@ export function Ingest() {
                     {sourcePathHint(draft.sourceType, docker)}
                   </p>
                 </div>
+                )}
                 <div>
                   <h3 className="mb-2 text-sm font-medium text-[var(--ink)]">Config</h3>
                   <ConfigStep
@@ -498,7 +506,7 @@ export function Ingest() {
                   ["Source", instanceChipLabel],
                   ["Type", sourceLabel(draft.sourceType)],
                   ["Destination", sinkLabel(draft.sinks)],
-                  ["Path", draft.sourcePath.trim() || "—"],
+                  ["Path", uploadSource ? "Uploaded files" : draft.sourcePath.trim() || "—"],
                   ["Config", configTitle(availableConfigs, configId)],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 border-b border-[var(--border)] py-2 text-sm">
@@ -621,7 +629,7 @@ export function Ingest() {
           {job.status === "failed" && job.error && (
             <div role="alert" className="mt-3 rounded-md bg-[var(--fail-soft)] p-2 text-sm text-[var(--fail)]">
               <p>{job.error}</p>
-              {failedJobWayOn(job) === "change_folder" && (
+              {failedJobWayOn(job) === "change_folder" && !uploadSource && (
                 <Link to={`/instances/${job.instance_id}?tab=runs&change_folder=1`} className="mt-1.5 inline-block underline">
                   Change folder
                 </Link>
