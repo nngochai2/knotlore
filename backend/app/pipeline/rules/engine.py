@@ -25,6 +25,7 @@ from functools import lru_cache
 from typing import Any
 from dataclasses import dataclass, field, replace
 
+from app.pipeline.rules.prefilter import may_start
 from app.pipeline.rules.schema import (
     CardLayout,
     HeadingLayout,
@@ -221,6 +222,9 @@ def leading_id(id_re: re.Pattern[str], text: str, cut: bool = False) -> re.Match
     """The longest match from the start of `text` that ends where a space or
     punctuation mark does, or with the text (ADR-0049). It doesn't end before a
     dot or hyphen and a digit, unless `cut` says it may."""
+    # Most lines start with no ID, which this tells without trying each end.
+    if not may_start(id_re, text):
+        return None
     for end in range(len(text), 0, -1):
         if end < len(text) and not (text[end].isspace() or unicodedata.category(text[end]).startswith("P")):
             continue

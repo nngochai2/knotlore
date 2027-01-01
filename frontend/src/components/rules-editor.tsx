@@ -97,7 +97,13 @@ export type RulesEditorProps = {
   /** Keeps Save off, while something it should say first isn't known. */
   saveBlocked?: boolean;
   /** Asked on Save, with the rules to write; false leaves everything as it is. */
-  beforeSave?: (data: ConfigData, counted: Counted, abandoned: () => boolean) => Promise<boolean>;
+  beforeSave?: (
+    data: ConfigData,
+    counted: Counted,
+    abandoned: () => boolean,
+    // Says when the save is waiting for the rules to be counted.
+    counting: (on: boolean) => void,
+  ) => Promise<boolean>;
   /** Counts the times the user asked to leave: a save still being checked
    * then is dropped. A panel adds to it before closing. */
   leaveRef?: { current: number };
@@ -322,11 +328,12 @@ export function RulesEditor({
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
 
+  const [countingSave, setCountingSave] = useState(false);
   const saveMutation = useMutation({
     mutationFn: async () => {
       const asked = leaves.current;
       const abandoned = () => !mounted.current || leaves.current !== asked;
-      if (beforeSave && !(await beforeSave(draft, counted, abandoned))) return null;
+      if (beforeSave && !(await beforeSave(draft, counted, abandoned, setCountingSave))) return null;
       if (abandoned()) return null;
       // Edited while the save was being checked: that isn't what was asked.
       if (!sameConfig(latestDraft.current, draft)) return null;
@@ -515,7 +522,7 @@ export function RulesEditor({
             }
             onClick={() => saveMutation.mutate()}
           >
-            {saveMutation.isPending ? "Saving…" : saveLabel}
+            {countingSave ? "Counting…" : saveMutation.isPending ? "Saving…" : saveLabel}
           </Button>
         </div>
         {notice && <div className="basis-full">{notice({ ...counted, draft, uncounted })}</div>}

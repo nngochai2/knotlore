@@ -207,7 +207,7 @@ export function SourceReview({
         stateScope: scope,
         hint: <Hint status={instance.last_status} />,
         saveBlocked: shared === null,
-        beforeSave: async (data, counted, abandoned) => {
+        beforeSave: async (data, counted, abandoned, counting) => {
           // Never over the question about leaving, or after it.
           const ask = async (question: { title: string; description: string }) =>
             !abandoned() &&
@@ -220,6 +220,7 @@ export function SourceReview({
             { saved: totalOf(counted.saved), now: counted.current ? totalOf(counted.preview) : null },
             { saved: () => count(detail.data), now: () => count(data) },
             ask,
+            counting,
           );
           if (!go) return false;
           const outcome = await guardSave(

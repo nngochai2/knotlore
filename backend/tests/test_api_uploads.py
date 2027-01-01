@@ -975,3 +975,19 @@ def test_preview_errors_name_no_server_path_nor_advise_about_mounts(tmp_path):
             assert "/h/o" not in resp.text and "Docker" not in resp.text, resp.text
         assert gone.status_code == 404
         assert source not in gone.text, gone.text
+
+
+def test_a_replaced_file_shows_its_new_text_in_the_next_preview(server):
+    """A preview keeps what it read (#222), by what the file holds."""
+    source = server.create()
+    folder = str(server.data / "uploads" / source)
+    server.upload(source, "First.docx", word_bytes(("BR001", "Old text.")))
+
+    def texts() -> list[str]:
+        resp = server.client.post("/api/configs/rules/preview", data={"source_path": folder})
+        assert resp.status_code == 200, resp.text
+        return [entity["properties"]["body"] for entity in resp.json()["entities"]]
+
+    assert texts() == ["Old text."]
+    server.upload(source, "First.docx", word_bytes(("BR001", "New text.")), replace=True)
+    assert texts() == ["New text."]

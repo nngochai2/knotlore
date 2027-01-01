@@ -65,6 +65,8 @@ services:
       KNOTLORE_UPLOAD_MAX_IN_FLIGHT: ${KNOTLORE_UPLOAD_MAX_IN_FLIGHT:-}
       KNOTLORE_UPLOAD_KEEP_DAYS: ${KNOTLORE_UPLOAD_KEEP_DAYS:-}
       KNOTLORE_UPLOAD_LOG_DAYS: ${KNOTLORE_UPLOAD_LOG_DAYS:-}
+      # Memory for what previews keep of Word documents (#222, README). Empty means the default.
+      KNOTLORE_PREVIEW_CACHE_MB: ${KNOTLORE_PREVIEW_CACHE_MB:-}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
       # Where the UI and error messages say to put folders (app/runtime.py).

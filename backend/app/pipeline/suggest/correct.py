@@ -55,7 +55,8 @@ class Document:
 
     def read(self, engine: RuleEngine) -> tuple[Requirement, ...]:
         blocks: list[Block] = [b if isinstance(b, Line) else b[1] for b in self.blocks]
-        self.memo.trim()
+        # A few readings of it, so that what is kept between requests stays small (#222).
+        self.memo.trim(100 + 4 * len(self.blocks))
         return engine.read(blocks, self.memo).requirements
 
 
