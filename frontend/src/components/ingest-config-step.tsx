@@ -53,6 +53,8 @@ export function ConfigStep({
   onSuggested,
   instanceName,
   chosenStyle,
+  uploaded = false,
+  neverRan = false,
 }: {
   sourceType: string;
   sourcePath: string;
@@ -69,6 +71,11 @@ export function ConfigStep({
   /** What a config made from the default rules is named after. */
   instanceName: string;
   chosenStyle: string;
+  /** The folder holds uploaded files, and is spoken of as those (#213). */
+  uploaded?: boolean;
+  /** An upload source that never ran: its own files are the thing to suggest
+   * from, before any rules other documents were read with. */
+  neverRan?: boolean;
 }) {
   const queryClient = useQueryClient();
   const cards = configCards(configs, sourceType, instances);
@@ -98,7 +105,12 @@ export function ConfigStep({
   const suggest = useMutation({
     mutationFn: () => suggestConfig(sourceType, path),
     onSuccess: (result) => {
-      const draft = suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path });
+      const draft = suggestedDraft(result, {
+        instanceName,
+        takenIds: configs.map((c) => c.id),
+        sourcePath: path,
+        uploaded,
+      });
       startGuided(draft.detail.id, true);
       onSuggested(draft);
     },
@@ -113,7 +125,7 @@ export function ConfigStep({
 
   if (!ready) {
     return (
-      <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the configs for this source.</p>
+      <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the rules for this source.</p>
     );
   }
   if (configsLoading) return <p className="text-sm text-[var(--ink-faint)]">Loading configs…</p>;
@@ -121,27 +133,42 @@ export function ConfigStep({
   if (cards.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-[var(--border)] p-4">
-        <p className="text-sm text-[var(--ink)]">There are no configs for this source yet.</p>
+        <p className="text-sm text-[var(--ink)]">There are no rules for this source yet.</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           {suggestable
-            ? "Knotlore can read a sample of your folder and suggest rules, with what each one is based on. You review them before anything is saved."
+            ? `Knotlore can read a sample of your ${uploaded ? "files" : "folder"} and suggest rules, with what each one is based on. You review them before anything is saved.`
             : "Start from the default rules, then fit them to your folder in the editor that opens."}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {suggestable && (
             <Button size="sm" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-              {suggest.isPending ? "Reading your folder…" : "Suggest rules from my folder"}
+              {suggest.isPending
+                ? `Reading your ${uploaded ? "files" : "folder"}…`
+                : `Suggest rules from ${uploaded ? "these files" : "my folder"}`}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant={suggestable ? "outline" : "default"}
+          {!uploaded && (
+            <Button
+              size="sm"
+              variant={suggestable ? "outline" : "default"}
+              disabled={defaultRules.isPending}
+              onClick={() => defaultRules.mutate()}
+            >
+              {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
+            </Button>
+          )}
+        </div>
+        {uploaded && (
+          // Default rules often read little of one's own documents.
+          <button
+            type="button"
+            className="mt-2 cursor-pointer text-xs text-[var(--ink-muted)] underline"
             disabled={defaultRules.isPending}
             onClick={() => defaultRules.mutate()}
           >
-            {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
-          </Button>
-        </div>
+            {defaultRules.isPending ? "Creating…" : "or start from the default rules"}
+          </button>
+        )}
       </div>
     );
   }
@@ -150,13 +177,21 @@ export function ConfigStep({
   return (
     <div className="space-y-4">
       {suggestable && (
-        <div className="flex justify-end">
-          <Button size="sm" variant="outline" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-            {suggest.isPending ? "Reading your folder…" : "Suggest from this folder"}
+        <div className={cn("flex", neverRan ? "justify-start" : "justify-end")}>
+          <Button
+            size="sm"
+            variant={neverRan ? "default" : "outline"}
+            disabled={suggest.isPending}
+            onClick={() => suggest.mutate()}
+          >
+            {suggest.isPending
+              ? `Reading your ${uploaded ? "files" : "folder"}…`
+              : `Suggest from ${uploaded ? "these files" : "this folder"}`}
           </Button>
         </div>
       )}
-      <div role="group" aria-label="Config" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
+      {neverRan && <p className="text-xs text-[var(--ink-muted)]">Or use rules made for other sources:</p>}
+      <div role="group" aria-label="Rules" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
         {cards.map((card) => {
           const chosen = card.id === configId;
           return (
@@ -189,7 +224,7 @@ export function ConfigStep({
             </Button>
           </div>
           {hasFolderPath(sourceType) ? (
-            <FolderPreview configId={selected.id} sourcePath={sourcePath} />
+            <FolderPreview configId={selected.id} sourcePath={sourcePath} uploaded={uploaded} />
           ) : (
             <p className="text-xs text-[var(--ink-muted)]">
               A preview against your project isn&apos;t available here. Edit rules previews them against the sample
@@ -205,7 +240,7 @@ export function ConfigStep({
 /** What the selected config extracts from the user's folder: counts by
  * entity type across it, and a few nodes from one document. A dry run on the
  * server: nothing is written (#152). */
-function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath: string }) {
+function FolderPreview({ configId, sourcePath, uploaded }: { configId: string; sourcePath: string; uploaded: boolean }) {
   const path = useDebouncedValue(sourcePath.trim(), PATH_SETTLE_MS);
   const [picked, setPicked] = usePageState<PickedDocument>("ingest.previewDocument", null);
   const document = previewDocumentFor(picked, path);
@@ -228,7 +263,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
   // Still typing: what's shown would be for a folder the field no longer names.
   const settling = sourcePath.trim() !== path;
   if (path === "" || settling || (query.isPending && query.fetchStatus !== "idle")) {
-    return <p className="text-xs text-[var(--ink-faint)]">Previewing your folder…</p>;
+    return <p className="text-xs text-[var(--ink-faint)]">Previewing your {uploaded ? "files" : "folder"}…</p>;
   }
   if (query.isError) {
     const folder = folderPreviewError(query.error);
@@ -247,7 +282,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
     <div className={cn("space-y-3", query.isFetching && "opacity-60")} aria-busy={query.isFetching}>
       <div>
         <p className="text-xs text-[var(--ink-muted)]">
-          Across {plural(summary.documentCount, "document")} in your folder
+          Across {plural(summary.documentCount, "document")} {uploaded ? "you uploaded" : "in your folder"}
           {summary.counts.length === 0 && ", this config extracts nothing"}:
         </p>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
@@ -256,7 +291,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
               key={type}
               className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink)]"
             >
-              {count} {entityTypeName(type)}
+              {plural(count, entityTypeName(type).toLowerCase())}
             </li>
           ))}
         </ul>

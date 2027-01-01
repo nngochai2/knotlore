@@ -16,7 +16,7 @@ export function getInstance(instanceId: string) {
 }
 
 export type SourceDocument = Schemas["DocumentOut"];
-export type DocumentFilter = "all" | "problems";
+export type DocumentFilter = "all" | "problems" | "unread";
 
 export const DOCUMENT_PAGE = 50;
 
@@ -30,7 +30,8 @@ export function listDocuments(instanceId: string, query: { q: string; state: Doc
 }
 
 export function createInstance(payload: CreateInstanceRequest) {
-  return unwrap(api.POST("/api/instances", { body: payload }));
+  // The header is what lets an upload source be made (#212).
+  return unwrap(api.POST("/api/instances", { body: payload, headers: APP_HEADER }));
 }
 
 /** The id of the instance that already owns this source and sinks, from a
@@ -39,6 +40,13 @@ export function createInstance(payload: CreateInstanceRequest) {
 export function duplicateInstanceId(error: unknown): string | null {
   const id = (errorDetail(error, 409) as { existing_instance_id?: unknown } | null | undefined)?.existing_instance_id;
   return typeof id === "string" ? id : null;
+}
+
+/** What the server says became of a removed source (#213), or null for any
+ * other error, such as an address that never was a source. */
+export function goneMessage(error: unknown): string | null {
+  const detail = errorDetail(error, 404) as { gone?: unknown; message?: unknown } | string | null | undefined;
+  return typeof detail === "object" && detail?.gone === true ? String(detail.message) : null;
 }
 
 export function renameInstance(instanceId: string, name: string) {

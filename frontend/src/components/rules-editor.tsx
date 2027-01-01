@@ -346,7 +346,7 @@ export function RulesEditor({
       queryClient.setQueryData(["configs", saved.id], detail);
       queryClient.invalidateQueries({ queryKey: ["configs", saved.id, "credentials"] });
       queryClient.invalidateQueries({ queryKey: ["configs"], exact: true });
-      toast({ title: "Saved", description: `${detail.title} was written to disk.` });
+      toast({ title: "Saved" });
       onSaved?.(detail);
     },
     onError: (error) => toast({ variant: "destructive", title: "Save failed", description: configErrorMessage(error) }),

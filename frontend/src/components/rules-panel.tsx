@@ -107,7 +107,7 @@ export function RulesPanel({
             {reviewOf
               ? reviewOf.hint
               : suggested
-              ? `Read from your folder. Nothing is saved until you click ${saveWords ?? "Save"}.`
+              ? `Read from your ${suggested?.uploaded ? "files" : "folder"}. Nothing is saved until you click ${saveWords ?? "Save"}.`
               : "Save to use them in this run. Your wizard stays as you left it."}
           </span>
           <Button
@@ -144,6 +144,7 @@ export function RulesPanel({
                   ? ({ draft, setDraft, preview, current, error, retry, saved, editRules }) => (
                       <DraftReview
                         sourcePath={reviewOf?.sourcePath ?? suggested!.sourcePath}
+                        uploaded={suggested?.uploaded}
                         schema={detail.json_schema}
                         drafted={detail.data}
                         draft={draft}

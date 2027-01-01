@@ -1,4 +1,4 @@
-/** Which step of the Ingest wizard (Source, Destination, Path & config,
+/** Which step of the Ingest wizard (Source, Destination, Path & rules,
  * Review & run) a visit opens on (#77). */
 import type { Instance } from "@/api/instances";
 

@@ -57,10 +57,12 @@ export function DraftReview({
   error,
   onRetry,
   sourcePath,
+  uploaded = false,
   saved,
 }: {
   /** The folder being reviewed, which picks are read from. */
   sourcePath: string;
+  uploaded?: boolean;
   schema: JsonSchema;
   /** The draft as suggested, or the rules as saved. */
   drafted: ConfigData;
@@ -164,8 +166,8 @@ export function DraftReview({
           {folder
             ? `${totalWith(total, savedTotal, edited && current)} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
             : error
-              ? "Your folder couldn't be read"
-              : "Reading your folder…"}
+              ? `Your ${uploaded ? "files" : "folder"} couldn't be read`
+              : `Reading your ${uploaded ? "files" : "folder"}…`}
           {folder && !current && !error && (
             <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">Updating counts…</span>
           )}
@@ -205,7 +207,7 @@ export function DraftReview({
         )}
         {error && (
           <p role="alert" className="m-0 mt-1 text-xs text-[var(--fail)]">
-            Couldn&apos;t preview your folder: {error}{" "}
+            Couldn&apos;t preview your {uploaded ? "files" : "folder"}: {error}{" "}
             <button type="button" className="cursor-pointer underline" onClick={onRetry}>
               Retry
             </button>

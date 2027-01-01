@@ -18,7 +18,7 @@ describe("runAgainStep, once the instance has loaded", () => {
     expect(runAgainStep({ last_config_id: "sample-vault" })).toBe(4);
   });
 
-  it("goes to Path & config when there's no config yet, the one thing left to choose", () => {
+  it("goes to Path & rules when there's no config yet, the one thing left to choose", () => {
     expect(runAgainStep({ last_config_id: null })).toBe(3);
   });
 

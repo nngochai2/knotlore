@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@/api/http";
+import { ApiError, apiErrorMessage } from "@/api/http";
 import { createInstance, duplicateInstanceId, listInstances, type Instance } from "@/api/instances";
 import { cancelJob, createJob, jobQueryOptions, type DocOutcome, type Job } from "@/api/jobs";
 import { listConfigs, type ConfigDetail } from "@/api/configs";
@@ -14,9 +14,11 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { ConfigStep } from "@/components/ingest-config-step";
 import { RulesPanel } from "@/components/rules-panel";
 import { RunWarnings } from "@/components/run-warnings";
+import { GoneNotice, UploadStep } from "@/components/upload-step";
+import { useAddSource } from "@/hooks/use-add-source";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { defaultSinks, openingStep, runAgainStep } from "@/lib/ingest-wizard";
 import { completedSummary, docLabel, failedJobWayOn, noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { hasFolderPath } from "@/lib/folder-change";
@@ -36,7 +38,7 @@ import {
 /** The query parameters a link opens the wizard with. */
 const LINK_PARAMS = ["instance_id", "source_type", "source_path", "sinks"];
 
-const STEPS = ["Type", "Destination", "Path & config", "Review & run"] as const;
+const STEPS = ["Type", "Destination", "Path & rules", "Review & run"] as const;
 const NEW_INSTANCE = "__new__";
 
 /** A picked choice's accent fill, on a button or a summary alike. */
@@ -101,6 +103,11 @@ export function Ingest() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
+  // A finished Add source is started afresh the next time it is opened, so a
+  // second set of documents isn't added to the first (#213).
+  const finishedOn = pageState.get<string>("ingest.finishedOn");
+  if (finishedOn !== undefined && finishedOn !== location.key) pageState.claim("ingest", location.key);
+
   // The wizard and the job being watched are page state (#141, ADR-0045):
   // moving to another tab and back restores them. A link that opens the
   // wizard with parameters ("Run again") is a new start, so it drops what
@@ -126,6 +133,8 @@ export function Ingest() {
   }));
   const [configId, setConfigId] = usePageState("ingest.configId", "");
   const [jobId, setJobId] = usePageState<string | null>("ingest.jobId", null);
+  // The first run of the source being added, which ends Add source.
+  const [addingJobId, setAddingJobId] = usePageState<string | null>("ingest.addingJobId", null);
   // A "new instance" run whose source and sinks already belong to an
   // instance (409, #75): that instance's id, and the identity it was for,
   // so the message disappears as soon as the user changes source, path or
@@ -147,6 +156,9 @@ export function Ingest() {
   function pickInstance(value: string) {
     openingRunAgain.current = false;
     setWizardStep(1);
+    add.forget();
+    // Another source's run is no longer the one that ends this visit.
+    setAddingJobId(null);
     if (value === NEW_INSTANCE) {
       setMode("new");
       setSelectedInstanceId("");
@@ -215,23 +227,45 @@ export function Ingest() {
     }
   }, [job, lastToastedStatus]);
 
+  const add = useAddSource({
+    draft,
+    isExisting,
+    selectedInstanceId,
+    selectedInstance,
+  });
+
   const runMutation = useMutation({
     mutationFn: async () => {
-      const instanceId = isExisting
-        ? selectedInstanceId
-        : (await createInstance(newInstanceRequest(draft))).instance_id;
+      const instanceId = add.uploading
+        ? add.id!
+        : isExisting
+          ? selectedInstanceId
+          : (await createInstance(newInstanceRequest(draft))).instance_id;
       return createJob({ instance_id: instanceId, config_id: configId });
     },
     onSuccess: (data) => {
       setJobId(data.job_id);
+      if (!isExisting || add.unfinished) setAddingJobId(data.job_id);
       queryClient.invalidateQueries({ queryKey: ["instances"] });
+      // It has run now, so it stays.
+      for (const key of ["instance", "uploadState"]) queryClient.invalidateQueries({ queryKey: [key, add.id] });
     },
     onError: (error: unknown) => {
+      // A source removed meanwhile: the server says what became of it.
+      if (add.uploading && error instanceof ApiError && error.status === 404) {
+        toast({ variant: "destructive", title: "Run failed", description: apiErrorMessage(error) });
+        return;
+      }
       const existingId = duplicateInstanceId(error);
       if (existingId) {
         // Shown inline on the Review step, with a way forward (#75).
         setDuplicate({ instanceId: existingId, identity });
         queryClient.invalidateQueries({ queryKey: ["instances"] });
+        return;
+      }
+      // No path to speak of: such as a run started in another window.
+      if (add.uploading && error instanceof ApiError && error.status === 409) {
+        toast({ variant: "destructive", title: "Run failed", description: apiErrorMessage(error) });
         return;
       }
       const message =
@@ -304,13 +338,18 @@ export function Ingest() {
     setRulesPanelId(null);
     setSuggested(null);
   };
-  const onRulesSaved = (detail: ConfigDetail) =>
+  const onRulesSaved = (detail: ConfigDetail) => {
+    // Nothing else is left to choose for a source that never ran (#213).
+    if (add.unfinished) setWizardStep(4);
     void rulesSaved({ queryClient, selectConfig: setConfigId, closePanel }, detail.id);
+  };
 
   const stepValid = [
     draft.sourceType !== "",
     draft.sinks.length > 0,
-    draft.sourcePath.trim() !== "" && configId !== "",
+    add.uploading
+      ? add.fileCount > 0 && add.waiting === null && configId !== ""
+      : draft.sourcePath.trim() !== "" && configId !== "",
     true,
   ];
   const canRun =
@@ -318,10 +357,19 @@ export function Ingest() {
     stepValid[1] &&
     stepValid[2] &&
     (!isExisting || selectedInstanceId !== "") &&
+    (!add.uploading || add.id !== null) &&
     !runMutation.isPending &&
     // Running again would hit the same 409: use the existing instance or
     // change the path first (#75).
     !duplicateInstance;
+
+  const navigate = useNavigate();
+  // The run that ends Add source, still on the page, isn't a "Run again".
+  const addingRun = addingJobId !== null && job?.id === addingJobId;
+  const added = addingRun && job?.status === "completed";
+  React.useEffect(() => {
+    if (added) pageState.init("ingest.finishedOn", location.key);
+  }, [added, location.key]);
 
   const handleCancel = async () => {
     const confirmed = await confirm({
@@ -333,17 +381,21 @@ export function Ingest() {
   };
 
   // Its folder is the server's, not the user's to see or change (#212).
-  const uploadSource = isExisting && !!selectedInstance?.uploads;
-  const instanceChipLabel = isExisting ? selectedInstance?.name ?? "…" : "New source";
+  const uploadSource = add.uploading;
+  // Where its rules are suggested and tried.
+  const rulesPath = add.uploading ? (add.source?.source_path ?? "") : draft.sourcePath;
+  const instanceChipLabel = isExisting ? selectedInstance?.name ?? "…" : (add.source?.name ?? "New source");
+  const steps = add.uploading ? STEPS.map((s, i) => (i === 2 ? "Files & rules" : s)) : STEPS;
+  const asPlace = !isExisting && draft.sourceType === "docx";
 
   return (
     <div className="pb-10">
-      <h1 className="mb-4 text-lg font-semibold text-[var(--ink)]">{isExisting ? "Run again" : "Add source"}</h1>
+      <h1 className="mb-4 text-lg font-semibold text-[var(--ink)]">{isExisting && !add.unfinished && !addingRun ? "Run again" : "Add source"}</h1>
 
       <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         <div className="grid min-h-[420px] md:grid-cols-[210px_1fr]">
           <div className="hidden border-r border-[var(--border)] py-5 md:block">
-            {STEPS.map((label, i) => {
+            {steps.map((label, i) => {
               const n = i + 1;
               const done = n < wizardStep;
               const current = n === wizardStep;
@@ -443,8 +495,27 @@ export function Ingest() {
 
             {wizardStep === 3 && (
               <div className="max-w-2xl space-y-4">
-                <h2 className="text-base font-semibold">Step 3 — Path & config</h2>
-                {!isExisting && (
+                <h2 className="text-base font-semibold">{`Step 3 — ${steps[2]}`}</h2>
+                {asPlace && (
+                  <div className="flex flex-wrap gap-2.5" role="group" aria-label="Where the documents are">
+                    <OptionCard label="Upload files" chosen={add.place === "upload"} onClick={() => add.setPlace("upload")} />
+                    <OptionCard
+                      label="Use a folder on the server"
+                      chosen={add.place === "folder"}
+                      onClick={() => add.setPlace("folder")}
+                    />
+                  </div>
+                )}
+                {!isExisting && add.newId && draft.sourceType !== "docx" && (
+                  <p className="rounded-md bg-[var(--surface-2)] p-2.5 text-sm text-[var(--ink-muted)]">
+                    The files you uploaded are kept in{" "}
+                    <Link to={`/instances/${add.newId}`} className="underline">
+                      their own source
+                    </Link>
+                    .
+                  </p>
+                )}
+                {!isExisting && !add.uploading && (
                   <div className="max-w-md">
                     <Label htmlFor="instance-name">Name (optional)</Label>
                     <Input
@@ -455,7 +526,22 @@ export function Ingest() {
                     />
                   </div>
                 )}
-                {uploadSource ? (
+                {add.gone ? (
+                  <GoneNotice
+                    message={add.gone}
+                    onStartOver={() => {
+                      add.forget();
+                      pickInstance(NEW_INSTANCE);
+                    }}
+                  />
+                ) : add.unfinished ? (
+                  <UploadStep
+                    add={add}
+                    name={draft.name}
+                    onName={(name) => setDraft((prev) => ({ ...prev, name }))}
+                    named={isExisting}
+                  />
+                ) : uploadSource ? (
                   <p className="max-w-md text-sm text-[var(--ink-muted)]">
                     This source reads the files uploaded to it.
                   </p>
@@ -465,7 +551,10 @@ export function Ingest() {
                   <Input
                     id="source-path"
                     value={draft.sourcePath}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, sourcePath: e.target.value }))}
+                    onChange={(e) => {
+                      add.setPlace("folder");
+                      setDraft((prev) => ({ ...prev, sourcePath: e.target.value }));
+                    }}
                     disabled={identityLocked}
                     placeholder={sourcePathPlaceholder(draft.sourceType, docker)}
                     aria-describedby="source-path-hint"
@@ -475,12 +564,19 @@ export function Ingest() {
                   </p>
                 </div>
                 )}
+                {/* Rules wait for the files they are read from. */}
+                {(!add.uploading || (!add.gone && add.waiting === null && (add.fileCount > 0 || !add.unfinished))) && (
                 <div>
-                  <h3 className="mb-2 text-sm font-medium text-[var(--ink)]">Config</h3>
+                  {add.unfinished && add.fileCount > 0 && (
+                    <p className="mb-2 text-sm text-[var(--ink)]">Next: choose how to read them.</p>
+                  )}
+                  <h3 className="mb-2 text-sm font-medium text-[var(--ink)]">Rules</h3>
                   <ConfigStep
                     sourceType={draft.sourceType}
-                    sourcePath={draft.sourcePath}
-                    ready={configStepReady(draft)}
+                    sourcePath={rulesPath}
+                    uploaded={add.uploading}
+                    neverRan={add.unfinished}
+                    ready={configStepReady({ ...draft, sourcePath: rulesPath })}
                     configs={configsQuery.data?.configs ?? []}
                     configsLoading={configsQuery.isPending}
                     instances={instancesQuery.data?.instances ?? []}
@@ -491,11 +587,12 @@ export function Ingest() {
                     instanceName={
                       isExisting
                         ? (selectedInstance?.name ?? instanceNameFor(draft))
-                        : instanceNameFor(draft)
+                        : (add.source?.name ?? instanceNameFor(draft))
                     }
                     chosenStyle={CHOSEN_STYLE}
                   />
                 </div>
+                )}
               </div>
             )}
 
@@ -506,8 +603,10 @@ export function Ingest() {
                   ["Source", instanceChipLabel],
                   ["Type", sourceLabel(draft.sourceType)],
                   ["Destination", sinkLabel(draft.sinks)],
-                  ["Path", uploadSource ? "Uploaded files" : draft.sourcePath.trim() || "—"],
-                  ["Config", configTitle(availableConfigs, configId)],
+                  uploadSource
+                    ? ["Files", add.fileCount > 0 ? plural(add.fileCount, "uploaded file") : "Uploaded files"]
+                    : ["Path", draft.sourcePath.trim() || "—"],
+                  ["Rules", configTitle(availableConfigs, configId)],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-4 border-b border-[var(--border)] py-2 text-sm">
                     <span className="text-[var(--ink-faint)]">{label}</span>
@@ -560,6 +659,8 @@ export function Ingest() {
                 <Button onClick={() => setWizardStep((s) => s + 1)} disabled={!stepValid[wizardStep - 1]}>
                   Next
                 </Button>
+              ) : added ? (
+                <Button onClick={() => navigate("/ingest")}>Add another source</Button>
               ) : (
                 <Button onClick={() => runMutation.mutate()} disabled={!canRun}>
                   {runMutation.isPending ? "Starting…" : "Run"}

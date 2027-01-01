@@ -84,7 +84,7 @@ describe("Ingest", () => {
   it("comes back to the step, path and config the user left", async () => {
     const { render, Ingest } = await leaveMidWizard();
     const html = render(<Ingest />, "/ingest", seed);
-    expect(html).toContain("Step 3 — Path &amp; config");
+    expect(html).toContain("Step 3 — Path &amp; rules");
     expect(html).toContain('value="/my-vault"');
   });
 
