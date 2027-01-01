@@ -8,36 +8,52 @@ import type { GraphEdge, GraphNode } from "@/lib/graph-view";
 
 type Fetched = { nodes: GraphNode[]; relationships: GraphEdge[]; truncated: boolean };
 
+/** A node's id, for its neighbourhood, or a document's nodes (#211). */
+export type ViewCenter = string | { document: string };
+
 export type Loaded = Fetched & {
   /** The whole graph's node count for an overview; null for a neighbourhood. */
   total: number | null;
-  /** The node whose neighbourhood this is; null for an overview. */
-  nodeId: string | null;
+  /** What this is a view of; null for an overview. */
+  center: ViewCenter | null;
 };
 
-export type LoadRequest = { nodeId: string | null; request: number };
+export type LoadRequest = { center: ViewCenter | null; request: number };
+
+/** Reads what a view is centred on. */
+export function fetchCenter(
+  center: ViewCenter,
+  api: { fetchSubgraph: (nodeId: string) => Promise<Fetched>; fetchDocument: (docId: string) => Promise<Fetched> },
+): Promise<Fetched> {
+  return typeof center === "string" ? api.fetchSubgraph(center) : api.fetchDocument(center.document);
+}
 
 export function createGraphLoader({
   fetchOverview,
   fetchSubgraph,
+  fetchDocument,
   onLoaded,
 }: {
   fetchOverview: () => Promise<Fetched & { total_nodes: number }>;
   fetchSubgraph: (nodeId: string) => Promise<Fetched>;
+  fetchDocument: (docId: string) => Promise<Fetched>;
   onLoaded: (loaded: Loaded) => void;
 }) {
   let latest = 0;
   return {
-    /** A node id opens its neighbourhood; null opens the overview. */
-    request(nodeId: string | null): LoadRequest {
+    /** A node id opens its neighbourhood, a document its nodes, and null the
+     * overview. */
+    request(center: ViewCenter | null): LoadRequest {
       latest += 1;
-      return { nodeId, request: latest };
+      return { center, request: latest };
     },
     options: {
-      mutationFn: async ({ nodeId }: LoadRequest): Promise<Loaded> => {
-        if (nodeId !== null) return { ...(await fetchSubgraph(nodeId)), total: null, nodeId };
+      mutationFn: async ({ center }: LoadRequest): Promise<Loaded> => {
+        if (center !== null) {
+          return { ...(await fetchCenter(center, { fetchSubgraph, fetchDocument })), total: null, center };
+        }
         const found = await fetchOverview();
-        return { ...found, total: found.total_nodes, nodeId };
+        return { ...found, total: found.total_nodes, center };
       },
       onSuccess: (loaded: Loaded, { request }: LoadRequest) => {
         if (request === latest) onLoaded(loaded);

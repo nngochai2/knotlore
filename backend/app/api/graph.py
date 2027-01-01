@@ -4,6 +4,8 @@ corrections it writes.
     GET    /graph/subgraph            ?center_id&depth&types -> {nodes, relationships, truncated}
     GET    /graph/overview            ?limit= -> {nodes, relationships, truncated, total_nodes}
     GET    /graph/search              ?q=&limit= -> {nodes}
+    GET    /graph/documents           ?doc_id=&doc_id= -> {documents}
+    GET    /graph/document            ?doc_id= -> {nodes, relationships, truncated}
     POST   /graph/relationships       {from_id, to_id, type} -> {relationship, created}
     PUT    /graph/relationships/{id}  {type} -> relationship
     DELETE /graph/relationships/{id}
@@ -29,7 +31,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api._models import ResponseModel
-from app.db.graph_store import GraphRelationship, GraphStore, GraphUnavailableError
+from app.db.graph_store import DocumentNodes, GraphRelationship, GraphStore, GraphUnavailableError
 from app.jobs.store import CorrectionStore, HashStore, now_iso
 
 _kg_schema = importlib.import_module("kg-schema")
@@ -38,6 +40,8 @@ NODE_CAP = 300
 # The overview's default and largest size (#142); KNOTLORE_GRAPH_OVERVIEW_NODES.
 OVERVIEW_CAP = 500
 MAX_DEPTH = 5
+# The most documents asked about at once: a page of a source's list.
+DOCUMENT_PAGE_CAP = 100
 
 # The type is checked in the handler; the enum here types the generated client.
 _REL_TYPE_FIELD = Field(json_schema_extra={"enum": list(_kg_schema.RELATIONSHIP_TYPES)})
@@ -80,6 +84,17 @@ class OverviewOut(SubgraphOut):
 
 class SearchOut(ResponseModel):
     nodes: list[GraphNodeOut]
+
+
+class DocumentNodesOut(ResponseModel):
+    doc_id: str
+    requirements: int
+    nodes: int
+    type: str | None
+
+
+class DocumentNodesListOut(ResponseModel):
+    documents: list[DocumentNodesOut]
 
 
 class RelationshipWriteOut(ResponseModel):
@@ -182,6 +197,29 @@ def create_graph_router(
         with _graph_errors():
             nodes = store.search(q, limit)
         return SearchOut(nodes=[GraphNodeOut(**asdict(n)) for n in nodes])
+
+    @router.get("/documents", response_model=DocumentNodesListOut)
+    def documents(doc_id: Annotated[list[str], Query(max_length=DOCUMENT_PAGE_CAP)]) -> DocumentNodesListOut:
+        """What each of these documents has in the graph (#211)."""
+        with _graph_errors():
+            found = store.count_by_document(doc_id)
+        nothing = DocumentNodes(requirements=0, nodes=0, type=None)
+        return DocumentNodesListOut(
+            documents=[DocumentNodesOut(doc_id=d, **asdict(found.get(d, nothing))) for d in doc_id]
+        )
+
+    @router.get("/document", response_model=SubgraphOut)
+    def document(doc_id: str) -> SubgraphOut:
+        """One document's nodes and the edges among them (#211)."""
+        with _graph_errors():
+            found = store.document(doc_id, node_cap)
+        if found is None:
+            raise HTTPException(404, "This document has nothing in the graph")
+        return SubgraphOut(
+            nodes=[GraphNodeOut(**asdict(n)) for n in found.nodes],
+            relationships=relationships_out(found.relationships),
+            truncated=found.truncated,
+        )
 
     @router.post("/relationships", response_model=RelationshipWriteOut)
     def create_relationship(payload: CreateRelationshipRequest) -> RelationshipWriteOut:

@@ -66,7 +66,7 @@ class JobRunner:
         # One HashStore shared across every job's run: it's a stateless
         # CRUD wrapper over `conn` (see `store.py`'s connection lock), so there's
         # nothing job-specific to isolate by holding a separate instance.
-        self._hash_store = HashStore(conn)
+        self.hashes = HashStore(conn)
         self._corrections = CorrectionStore(conn)
         self._keys = SourceKeyStore(conn)
         self._cancel_events: dict[str, threading.Event] = {}
@@ -182,7 +182,7 @@ class JobRunner:
                 sinks=active_sinks,
                 config=config,
                 progress=progress,
-                store=self._hash_store,
+                store=self.hashes,
                 should_cancel=cancel_event.is_set,
                 extraction_version=extraction_version,
                 tombstones=self._corrections.tombstoned_edges,

@@ -66,6 +66,17 @@ class Overview(Subgraph):
     total_nodes: int
 
 
+@dataclass(frozen=True)
+class DocumentNodes:
+    """What one document has in the graph (#211)."""
+
+    # Nodes with a requirement ID, among all it has.
+    requirements: int
+    nodes: int
+    # The type of the node that is the document itself (an Obsidian note).
+    type: str | None
+
+
 class GraphStore(Protocol):
     def node_exists(self, node_id: str) -> bool: ...
 
@@ -81,6 +92,15 @@ class GraphStore(Protocol):
         ...
 
     def search(self, query: str, limit: int) -> list[GraphNode]: ...
+
+    def count_by_document(self, doc_ids: list[str]) -> dict[str, DocumentNodes]:
+        """Those of `doc_ids` that have nodes of their own."""
+        ...
+
+    def document(self, doc_id: str, limit: int) -> Subgraph | None:
+        """At most `limit` of the document's nodes and every edge among them;
+        `None` when it has none."""
+        ...
 
     def relationship(self, relationship_id: str) -> GraphRelationship | None: ...
 
@@ -234,6 +254,39 @@ class Neo4jGraphStore:
             ]
             nodes, relationships = _among(session, ids)
         return Overview(nodes=nodes, relationships=relationships, truncated=total > len(ids), total_nodes=total)
+
+    def count_by_document(self, doc_ids: list[str]) -> dict[str, DocumentNodes]:
+        with _session() as session:
+            records = session.run(
+                f"MATCH (n{_node_pattern(session)}) WHERE n.source_doc IN $ids "
+                "RETURN n.source_doc AS doc, count(n) AS nodes, count(n.req_id) AS requirements, "
+                "collect(CASE WHEN n.id = n.source_doc THEN labels(n) END) AS own",
+                ids=doc_ids,
+            )
+            found = {}
+            for record in records:
+                types = [label for labels in record["own"] for label in labels if label in _kg_schema.ENTITY_TYPES]
+                found[record["doc"]] = DocumentNodes(
+                    requirements=record["requirements"], nodes=record["nodes"], type=types[0] if types else None
+                )
+        return found
+
+    def document(self, doc_id: str, limit: int) -> Subgraph | None:
+        with _session() as session:
+            # One more than fits, so a full result is told from a cut one.
+            ids = [
+                record["id"]
+                for record in session.run(
+                    f"MATCH (n{_node_pattern(session)}) WHERE n.source_doc = $doc AND n.id IS NOT NULL "
+                    "RETURN n.id AS id ORDER BY n.req_id, n.name, n.id LIMIT $limit",
+                    doc=doc_id,
+                    limit=limit + 1,
+                )
+            ]
+            if not ids:
+                return None
+            nodes, relationships = _among(session, ids[:limit])
+        return Subgraph(nodes=nodes, relationships=relationships, truncated=len(ids) > limit)
 
     def search(self, query: str, limit: int) -> list[GraphNode]:
         """Nodes whose name or requirement ID contains `query`, or whose work

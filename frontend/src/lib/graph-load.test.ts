@@ -12,11 +12,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function setup(fetches: { overview?: () => Promise<unknown>; subgraph?: (id: string) => Promise<unknown> } = {}) {
+function setup(fetches: { overview?: () => Promise<unknown>; subgraph?: (id: string) => Promise<unknown>; document?: (id: string) => Promise<unknown> } = {}) {
   const loaded: Loaded[] = [];
   const loader = createGraphLoader({
     fetchOverview: (fetches.overview ?? (async () => ({ ...subgraph(true), total_nodes: 900 }))) as never,
     fetchSubgraph: (fetches.subgraph ?? (async () => subgraph())) as never,
+    fetchDocument: (fetches.document ?? (async () => subgraph())) as never,
     onLoaded: (result) => loaded.push(result),
   });
   const observer = new MutationObserver(new QueryClient(), loader.options);
@@ -41,6 +42,22 @@ describe("createGraphLoader", () => {
     await observer.mutate(loader.request("n1"));
 
     expect(loaded[0]).toMatchObject({ truncated: false, total: null });
+  });
+
+  it("opens a document's nodes, with no node count", async () => {
+    const asked: string[] = [];
+    const { loader, loaded, observer } = setup({
+      document: async (id) => {
+        asked.push(id);
+        return subgraph(true);
+      },
+    });
+    observer.subscribe(() => {});
+
+    await observer.mutate(loader.request({ document: "d1" }));
+
+    expect(asked).toEqual(["d1"]);
+    expect(loaded[0]).toMatchObject({ truncated: true, total: null, center: { document: "d1" } });
   });
 
   it("still reports when the page unmounts and remounts mid-request, as StrictMode does in dev", async () => {

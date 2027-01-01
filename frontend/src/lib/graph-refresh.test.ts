@@ -41,6 +41,11 @@ function server(subgraphs: Record<string, Fetched>, overview = found([]), total 
       if (!subgraph) throw new ApiError(404, "Node not found");
       return subgraph;
     }),
+    fetchDocument: vi.fn(async (id: string) => {
+      const document = subgraphs[`document ${id}`];
+      if (!document) throw new ApiError(404, "Nothing in the graph");
+      return document;
+    }),
   };
 }
 
@@ -65,6 +70,14 @@ describe("refreshView", () => {
     const newer = found([node("c"), node("b"), node("a")], [edge("e1", "a", "b")]);
     const result = await refreshView(view, overviewOf, server({}, newer));
     expect(result?.view.nodes.map((n) => n.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("reads a document's view again, and drops it once the document has nothing", async () => {
+    const of = { center: { document: "d1" }, expanded: [] };
+    const newer = found([node("a", "renamed"), node("b")], [edge("e1", "a", "b")]);
+
+    expect((await refreshView(view, of, server({ "document d1": newer })))?.view.nodes[0].name).toBe("renamed");
+    expect(await refreshView(view, of, server({}))).toBeNull();
   });
 
   it("reads a neighbourhood and everything expanded from it again", async () => {

@@ -6,6 +6,7 @@ source+sink recipes, never a partition of the graph itself.
     GET    /instances/{id}     -> source_type, source_path, sinks, latest job summary
     PATCH  /instances/{id}     {name?, source_path?} -> rename, or follow a moved folder
     DELETE /instances/{id}     -> catalog-only; underlying graph/vector data untouched
+    GET    /instances/{id}/documents ?q=&state=&limit=&offset= -> {documents, total, counts}
 
 `create_instances_router` takes a `JobRunner`, the same seam
 `create_jobs_router` uses — `runner.sources`/`runner.sinks` validate an
@@ -15,16 +16,20 @@ is later run against it), and `runner.instances` (ADR-0025) is the store.
 
 from __future__ import annotations
 
+import unicodedata
 import uuid
+from collections import Counter
 from dataclasses import asdict
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.api._models import ResponseModel
 from app.api._registry_validation import validate_source_and_sinks
 from app.jobs.runner import JobRunner
 from app.jobs.store import (
+    DocumentState,
     DuplicateInstanceError,
     InstanceRow,
     JobStatusValue,
@@ -70,6 +75,37 @@ class InstanceOut(ResponseModel):
 
 class InstanceListResponse(ResponseModel):
     instances: list[InstanceOut]
+
+
+class DocumentOut(ResponseModel):
+    doc_id: str
+    # The path within the source. None for a row from before it was recorded.
+    label: str | None
+    state: DocumentState
+    warning: str | None
+    error: str | None
+    # When its content was last extracted, not when a run last saw it.
+    last_read_at: str | None
+
+
+class DocumentCountsOut(ResponseModel):
+    all: int
+    warning: int
+    failed: int
+
+
+class DocumentListResponse(ResponseModel):
+    documents: list[DocumentOut]
+    # How many match the search and filter.
+    total: int
+    # Of the whole source, whatever the search and filter.
+    counts: DocumentCountsOut
+
+
+def _searchable(text: str) -> str:
+    """One form for a name and what is typed for it: a macOS file name has its
+    accents apart from their letters."""
+    return unicodedata.normalize("NFC", text).casefold()
 
 
 class UpdateInstanceRequest(BaseModel):
@@ -136,6 +172,41 @@ def create_instances_router(
         if row is None:
             raise HTTPException(404, "Source not found")
         return _to_instance_out(row)
+
+    @router.get("/{instance_id}/documents", response_model=DocumentListResponse)
+    def list_documents(
+        instance_id: str,
+        q: str = "",
+        state: Literal["all", "problems"] = "all",
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> DocumentListResponse:
+        if not instances.exists(instance_id):
+            raise HTTPException(404, "Source not found")
+        documents = runner.hashes.documents(instance_id)
+        states = Counter(d.state for d in documents)
+        wanted = _searchable(q.strip())
+        matches = [
+            d
+            for d in documents
+            if wanted in _searchable(d.label or d.doc_id) and (state == "all" or d.state != "read")
+        ]
+        matches.sort(key=lambda d: (d.label is None, _searchable(d.label or d.doc_id), d.doc_id))
+        return DocumentListResponse(
+            documents=[
+                DocumentOut(
+                    doc_id=d.doc_id,
+                    label=d.label,
+                    state=d.state,
+                    warning=d.warning,
+                    error=d.error,
+                    last_read_at=d.last_read_at,
+                )
+                for d in matches[offset : offset + limit]
+            ],
+            total=len(matches),
+            counts=DocumentCountsOut(all=len(documents), warning=states["warning"], failed=states["failed"]),
+        )
 
     @router.patch("/{instance_id}", response_model=InstanceOut)
     async def update_instance(instance_id: str, payload: UpdateInstanceRequest) -> InstanceOut:

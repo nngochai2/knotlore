@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
 import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
 import { listJobs, type Job } from "@/api/jobs";
@@ -12,10 +12,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ChangeFolderDialog } from "@/components/change-folder-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RunWarnings } from "@/components/run-warnings";
+import { SourceDocuments } from "@/components/source-documents";
 import { StatusBadge } from "@/components/status-badge";
 import { noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
 import { hasFolderPath } from "@/lib/folder-change";
+import { hasDocumentsTab } from "@/lib/documents";
+import { cn } from "@/lib/utils";
 import { useRestoredScroll } from "@/hooks/use-page-state";
 
 const JOB_HISTORY_LIMIT = 50;
@@ -48,17 +51,29 @@ export function InstanceDetail() {
     queryFn: () => getInstance(instanceId),
     // A 404 won't fix itself — show "doesn't exist" now instead of after retries.
     retry: (failureCount, error) => !(error instanceof ApiError && error.status === 404) && failureCount < 3,
+    // How the page hears of runs, this one's or someone else's. The job list
+    // holds every document's status, too much to ask for again and again.
+    refetchInterval: (query) => {
+      const status = query.state.data?.last_status;
+      return status === "pending" || status === "running" ? 3000 : 15000;
+    },
   });
+  const listsDocuments = instanceQuery.data !== undefined && hasDocumentsTab(instanceQuery.data.source_type);
+  const tab = listsDocuments && searchParams.get("tab") !== "runs" ? "documents" : "runs";
+  // Changes when a run starts or finishes, so what a run changes is read again.
+  const runs = `${instanceQuery.data?.job_count}:${instanceQuery.data?.last_status}`;
   const jobsQuery = useQuery({
-    queryKey: ["jobs", "forInstance", instanceId],
+    queryKey: ["jobs", "forInstance", instanceId, runs],
     queryFn: () => listJobs({ instanceId, limit: JOB_HISTORY_LIMIT }),
+    enabled: instanceQuery.data !== undefined && tab === "runs",
+    placeholderData: keepPreviousData,
   });
   const configsQuery = useQuery({ queryKey: ["configs"], queryFn: listConfigs });
 
   const instance = instanceQuery.data;
   // Each Instance keeps its own scroll position (#141); its dialogs are modal,
   // so the user closes them before leaving. Hooks above the early returns.
-  useRestoredScroll(`instance:${instanceId}`, instance !== undefined && !jobsQuery.isPending);
+  useRestoredScroll(`instance:${instanceId}`, instance !== undefined && (tab === "documents" || !jobsQuery.isPending));
 
   const renameMutation = useMutation({
     mutationFn: (name: string) => renameInstance(instanceId, name),
@@ -160,10 +175,36 @@ export function InstanceDetail() {
         </div>
       </div>
 
+      {listsDocuments && (
+        <nav aria-label="Source views" className="mt-5 flex gap-5 border-b border-[var(--border)] text-sm">
+          {(["documents", "runs"] as const).map((name) => (
+            <Link
+              key={name}
+              to={name === "runs" ? "?tab=runs" : "?"}
+              replace
+              aria-current={tab === name ? "page" : undefined}
+              className={cn(
+                "-mb-px border-b-2 py-2 font-medium",
+                tab === name
+                  ? "border-[var(--accent)] text-[var(--ink)]"
+                  : "border-transparent text-[var(--ink-muted)]",
+              )}
+            >
+              {name === "documents" ? "Documents" : `Runs (${instance.job_count})`}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {tab === "documents" ? (
+        <SourceDocuments key={instance.id} instance={instance} runs={runs} />
+      ) : (
       <div className="mt-6 overflow-x-auto">
-        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--ink-faint)]">
-          Job history ({instance.job_count})
-        </h2>
+        {!listsDocuments && (
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--ink-faint)]">
+            Job history ({instance.job_count})
+          </h2>
+        )}
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] text-[var(--ink-faint)]">
@@ -201,13 +242,22 @@ export function InstanceDetail() {
           </p>
         )}
       </div>
+      )}
 
       {folderOpen && hasFolderPath(instance.source_type) && (
         <ChangeFolderDialog
           instance={instance}
           onClose={() => {
             setFolderOpen(false);
-            if (searchParams.has("change_folder")) setSearchParams({}, { replace: true });
+            if (searchParams.has("change_folder")) {
+              setSearchParams(
+                (params) => {
+                  params.delete("change_folder");
+                  return params;
+                },
+                { replace: true },
+              );
+            }
           }}
         />
       )}

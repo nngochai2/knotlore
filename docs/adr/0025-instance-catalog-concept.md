@@ -44,3 +44,9 @@ An Obsidian or docx Instance stores a **source key** that is part of its documen
 
 ## Amendment (2026-12-25, #125)
 For folder sources (Obsidian, docx), the source path in an Instance's identity is the folder it names, not the text typed, so two spellings of one folder are one path (symlinks are not resolved, and cli.py matches a stored relative path only as typed). Instances already stored under two spellings are left as they are.
+
+## Amendment (2026-12-31, #211)
+An Instance's page lists its documents, so their latest state is kept per Instance in `doc_states`, written with the hash rows: the warning of the last reading, or the error of the last attempt. A document that has never read has a state and no hash row. An upgrade fills the table from the job history.
+
+- A run drops the state of documents it didn't find, after its removals. A run that finds none does so only when told the source is empty (`allow_empty_source`): where nothing is recorded it still succeeds ([ADR-0008](0008-doc-removal-triggers-cleanup.md)), and the list is left as it was.
+- Deleting an Instance deletes its states.

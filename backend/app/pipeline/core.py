@@ -22,6 +22,8 @@ must be fixed here, not worked around there.
 
 from __future__ import annotations
 
+import os
+
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Callable
@@ -30,7 +32,13 @@ from app.jobs.store import HashStore, SourceKeyStore
 from app.pipeline.fingerprint import config_fingerprint
 from app.pipeline.sinks.base import SinkAdapter
 from app.pipeline.source_keys import source_key_for
-from app.pipeline.sources.base import EmptySourceError, KeyedSource, SourceAdapter, WarningSource
+from app.pipeline.sources.base import (
+    EmptySourceError,
+    KeyedSource,
+    SourceAdapter,
+    UnreadableDocumentError,
+    WarningSource,
+)
 from app.pipeline.types import DocStatus, ExtractionResult, ExtractionVersion, JobResult, SourceDoc
 
 # Reports (doc_id, progress fraction 0.0-1.0) as a job proceeds.
@@ -49,6 +57,17 @@ def _without_tombstoned(
             r for r in result.relationships if (r.from_id, r.type, r.to_id) not in tombstoned
         ),
     )
+
+
+def _for_the_list(exc: Exception, doc: SourceDoc) -> str:
+    """What a source's page says about a failure. It is read from other
+    machines, so it names the document as the list does, not by its path on
+    this one (#211)."""
+    if isinstance(exc, OSError) and exc.strerror:
+        return f"The file couldn't be read: {exc.strerror}."
+    message = str(exc)
+    # Only a whole path: a source may give a short name that is part of words.
+    return message.replace(doc.path, doc.label or "the file") if os.path.isabs(doc.path) else message
 
 
 class Pipeline:
@@ -155,6 +174,12 @@ class Pipeline:
                 if should_cancel is not None and should_cancel():
                     return result
                 self._remove_doc(doc_id, sinks, store, instance_id, result)
+            # Discovery succeeded and every removal is done. One that never
+            # read has nothing to remove, only its state. Not on finding none
+            # at all: where nothing is recorded that run still succeeds, and an
+            # unmounted folder mustn't empty the list (#211).
+            if docs or allow_empty_source:
+                store.keep_states(instance_id, discovered_ids)
 
         for i, doc in enumerate(docs):
             if should_cancel is not None and should_cancel():
@@ -171,6 +196,7 @@ class Pipeline:
                 ):
                     unchanged.append((doc, len(result.doc_statuses)))
                     result.doc_statuses.append(DocStatus(doc.doc_id, "skipped", label=label))
+                    store.record_unchanged(instance_id, doc.doc_id, label)
                     progress(doc.doc_id, (i + 1) / total)
                     continue
 
@@ -205,6 +231,8 @@ class Pipeline:
                     # rewrite restored what they rest on (§6.3).
                     result.orphans[:] = [o for o in result.orphans if o.edge_id not in resolved]
 
+                warnings = (extraction.document_warning, extraction.warning)
+                warning = " ".join(filter(None, warnings)) or None
                 if store is not None and instance_id is not None:
                     version_to_record = (
                         extraction_version if extraction.warning is None else None
@@ -222,20 +250,20 @@ class Pipeline:
                         model=version_to_record.model if version_to_record is not None else None,
                         label=label,
                         config_fingerprint=fingerprint,
+                        warning=warning,
                         # New to this Instance, or still waiting from an
                         # earlier run.
                         awaiting_links=relinks
                         and (doc.doc_id not in previously_seen or doc.doc_id in awaiting),
                     )
 
-                warnings = (extraction.document_warning, extraction.warning)
-                result.doc_statuses.append(
-                    DocStatus(
-                        doc.doc_id, "updated", warning=" ".join(filter(None, warnings)) or None, label=label
-                    )
-                )
+                result.doc_statuses.append(DocStatus(doc.doc_id, "updated", warning=warning, label=label))
             except Exception as exc:
-                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", str(exc), label=label))
+                # The run's details keep what was actually raised.
+                technical = str(exc.__cause__) if isinstance(exc, UnreadableDocumentError) else str(exc)
+                result.doc_statuses.append(DocStatus(doc.doc_id, "failed", technical, label=label))
+                if store is not None and instance_id is not None:
+                    store.record_failure(instance_id, doc.doc_id, label, _for_the_list(exc, doc))
             progress(doc.doc_id, (i + 1) / total)
 
         if relinks and store is not None and instance_id is not None and not cancelled:
@@ -265,6 +293,8 @@ class Pipeline:
         failed = {s.doc_id for s in result.doc_statuses if s.outcome == "failed"}
         targets = store.doc_ids_awaiting_links(instance_id) - failed
         if not targets:
+            if not store.doc_ids_awaiting_links(instance_id):
+                store.clear_link_warnings(instance_id)
             return
         complete = True
         for doc, position in unchanged:
@@ -284,12 +314,12 @@ class Pipeline:
                         sink.write(doc.doc_id, links)
             except Exception as exc:
                 complete = False
-                result.doc_statuses[position] = replace(
-                    result.doc_statuses[position],
-                    warning=f"Links to newly added documents are missing, the next run retries: {exc}",
-                )
+                missing = f"Links to newly added documents are missing, the next run retries: {exc}"
+                result.doc_statuses[position] = replace(result.doc_statuses[position], warning=missing)
+                store.record_unchanged(instance_id, doc.doc_id, doc.label or None, missing)
         if complete:
             store.mark_linked(instance_id, targets)
+            store.clear_link_warnings(instance_id)
 
     def _remove_doc(
         self,

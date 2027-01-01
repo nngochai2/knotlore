@@ -11,7 +11,14 @@
 import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 
-import { createRelationship, deleteRelationship, getOverview, getSubgraph, retypeRelationship } from "@/api/graph";
+import {
+  createRelationship,
+  deleteRelationship,
+  getDocumentGraph,
+  getOverview,
+  getSubgraph,
+  retypeRelationship,
+} from "@/api/graph";
 import { useConfirm } from "@/components/confirm-dialog";
 import { GraphCanvas } from "@/components/graph-canvas";
 import { EdgePanel, Legend, SearchCard, SelectionBar } from "@/components/graph-panels";
@@ -19,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
 import { toast } from "@/hooks/use-toast";
 import type { Layout } from "@/lib/graph-draw";
-import { createGraphLoader } from "@/lib/graph-load";
+import { createGraphLoader, type ViewCenter } from "@/lib/graph-load";
 import { refreshView, reselect } from "@/lib/graph-refresh";
 import { pageState } from "@/lib/page-state";
 import {
@@ -37,7 +44,7 @@ import {
   type RelationshipType,
 } from "@/lib/graph-view";
 
-export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
+export function Graph({ jump }: { jump?: { key: string; center: ViewCenter } }) {
   const confirm = useConfirm();
   const [view, setView] = usePageState<GraphView | null>("graph.view", null);
   const [truncated, setTruncated] = usePageState("graph.truncated", false);
@@ -53,8 +60,8 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
   const [canvasKey, setCanvasKey] = usePageState("graph.canvasKey", 0);
   const currentKey = () => pageState.get<number>("graph.canvasKey");
   // What the view was made from, so it can be read again (#164).
-  const [, setCenter] = usePageState<string | null>("graph.center", null);
-  const [, setExpanded] = usePageState<string[]>("graph.expanded", []);
+  const [center, setCenter] = usePageState<ViewCenter | null>("graph.center", null);
+  const [expanded, setExpanded] = usePageState<string[]>("graph.expanded", []);
   const layout = usePageRef<Layout | null>("graph.layout", null);
 
   const clearSelection = () => {
@@ -72,9 +79,10 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
     createGraphLoader({
       fetchOverview: getOverview,
       fetchSubgraph: getSubgraph,
+      fetchDocument: getDocumentGraph,
       onLoaded: (loaded) => {
         setCanvasKey((key) => key + 1);
-        setCenter(loaded.nodeId);
+        setCenter(loaded.center);
         setExpanded([]);
         setView({ nodes: loaded.nodes, edges: loaded.relationships });
         setTruncated(loaded.truncated);
@@ -84,7 +92,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
     }),
   );
   const load = useMutation(loader.options);
-  const open = (nodeId: string | null) => load.mutate(loader.request(nodeId));
+  const open = (target: ViewCenter | null) => load.mutate(loader.request(target));
   // Coming back to a view reads its data again. The answer is dropped if
   // another view was opened meanwhile, and asked for again if the user changed
   // this one: it may predate the change.
@@ -93,7 +101,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
       refreshView(
         started.view,
         { center: pageState.get("graph.center")!, expanded: pageState.get("graph.expanded")! },
-        { fetchOverview: getOverview, fetchSubgraph: getSubgraph },
+        { fetchOverview: getOverview, fetchSubgraph: getSubgraph, fetchDocument: getDocumentGraph },
       ),
     onSuccess: (refreshed, started) => {
       if (started.key !== currentKey()) return;
@@ -127,7 +135,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
   useEffect(() => {
     if (jump && opened.current !== jump.key) {
       opened.current = jump.key;
-      open(jump.nodeId);
+      open(jump.center);
       return;
     }
     if (opened.current !== null) return;
@@ -231,7 +239,7 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
         <div role="alert" className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="pointer-events-auto rounded-lg border border-[var(--fail)] bg-[var(--surface)] p-4 text-sm">
             <p>{graphErrorMessage(load.error)}</p>
-            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables.nodeId)}>
+            <Button size="sm" variant="outline" className="mt-2.5" onClick={() => open(load.variables.center)}>
               Retry
             </Button>
           </div>
@@ -254,7 +262,9 @@ export function Graph({ jump }: { jump?: { key: string; nodeId: string } }) {
         <p className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-[var(--warn-soft)] px-3 py-1.5 text-xs text-[var(--warn)]">
           {overview
             ? overviewNotice(view?.nodes.length ?? 0, overview.shown, overview.total)
-            : "Too many neighbours to draw them all: showing only some."}
+            : center && typeof center !== "string" && expanded.length === 0
+              ? "Too much to draw it all: showing only some of this document."
+              : "Too many neighbours to draw them all: showing only some."}
         </p>
       )}
 

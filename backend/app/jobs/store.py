@@ -135,7 +135,127 @@ def connect(db_path: str) -> sqlite3.Connection:
     _add_source_keys(conn)
     _add_job_error_codes(conn)
     _add_config_fingerprints(conn)
+    _add_document_states(conn)
     return conn
+
+
+# The latest state of each document an Instance has read or failed to read
+# (#211). A document that never read has a row here and none in `doc_hashes`.
+# Not in `_SCHEMA`: an upgrade creates and fills it together.
+_DOC_STATES = """
+CREATE TABLE doc_states (
+    instance_id TEXT NOT NULL,
+    doc_id TEXT NOT NULL,
+    label TEXT,
+    -- From the last reading; a run that skips the document keeps it.
+    warning TEXT,
+    -- Set while the latest attempt failed.
+    error TEXT,
+    -- About the latest run only: links into new documents not yet added (#109).
+    link_warning TEXT,
+    PRIMARY KEY (instance_id, doc_id)
+)
+"""
+
+
+def _add_document_states(conn: sqlite3.Connection) -> None:
+    """Upgrades a database from before `doc_states`, filling it from the job
+    history. All or nothing, so it is never left half filled."""
+
+    def has_table() -> bool:
+        found = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'doc_states'")
+        return found.fetchone() is not None
+
+    if has_table():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # `cli.py` may have upgraded it while this waited for the database.
+        if not has_table():
+            conn.execute(_DOC_STATES)
+            _fill_document_states(conn)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _fill_document_states(conn: sqlite3.Connection) -> None:
+    """Replays every job result, oldest first. One that can't be read is
+    passed over: this runs when the server starts."""
+    jobs = conn.execute(
+        "SELECT instance_id, status, result FROM jobs WHERE result IS NOT NULL ORDER BY created_at, id"
+    )
+    for instance_id, status, raw in jobs.fetchall():
+        try:
+            statuses = _deserialize_result(raw).doc_statuses
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        for s in statuses:
+            if s.outcome == "updated":
+                _record_read(conn, instance_id, s.doc_id, s.label, s.warning)
+            elif s.outcome == "failed":
+                _record_failure(conn, instance_id, s.doc_id, s.label, s.error or "")
+            elif s.outcome == "skipped":
+                _record_unchanged(conn, instance_id, s.doc_id, s.label, s.warning)
+            else:
+                _forget_state(conn, instance_id, s.doc_id)
+        # A completed run found every document there was.
+        if status == "completed" and statuses:
+            _keep_states(conn, instance_id, [s.doc_id for s in statuses])
+    # A document read and no longer recorded isn't the Instance's any more.
+    conn.execute(
+        "DELETE FROM doc_states WHERE error IS NULL AND NOT EXISTS ("
+        "SELECT 1 FROM doc_hashes h WHERE h.instance_id = doc_states.instance_id "
+        "AND h.doc_id = doc_states.doc_id)"
+    )
+
+
+# The writes to `doc_states`, for a caller that holds the lock and the
+# transaction.
+def _record_read(
+    conn: sqlite3.Connection, instance_id: str, doc_id: str, label: str | None, warning: str | None
+) -> None:
+    conn.execute(
+        "INSERT INTO doc_states (instance_id, doc_id, label, warning) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT (instance_id, doc_id) DO UPDATE SET label = COALESCE(excluded.label, label), "
+        "warning = excluded.warning, error = NULL, link_warning = NULL",
+        (instance_id, doc_id, label, warning),
+    )
+
+
+def _record_failure(
+    conn: sqlite3.Connection, instance_id: str, doc_id: str, label: str | None, error: str
+) -> None:
+    conn.execute(
+        "INSERT INTO doc_states (instance_id, doc_id, label, error) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT (instance_id, doc_id) DO UPDATE SET label = COALESCE(excluded.label, label), "
+        "error = excluded.error, link_warning = NULL",
+        (instance_id, doc_id, label, error),
+    )
+
+
+def _record_unchanged(
+    conn: sqlite3.Connection, instance_id: str, doc_id: str, label: str | None, link_warning: str | None
+) -> None:
+    conn.execute(
+        "INSERT INTO doc_states (instance_id, doc_id, label, link_warning) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT (instance_id, doc_id) DO UPDATE SET label = COALESCE(excluded.label, label), "
+        # Kept until the links are written, whatever a run gets to (#109).
+        "error = NULL, link_warning = COALESCE(excluded.link_warning, link_warning)",
+        (instance_id, doc_id, label, link_warning),
+    )
+
+
+def _forget_state(conn: sqlite3.Connection, instance_id: str, doc_id: str) -> None:
+    conn.execute("DELETE FROM doc_states WHERE instance_id = ? AND doc_id = ?", (instance_id, doc_id))
+
+
+def _keep_states(conn: sqlite3.Connection, instance_id: str, doc_ids: Collection[str]) -> None:
+    conn.execute(
+        "DELETE FROM doc_states WHERE instance_id = ? AND doc_id NOT IN (SELECT value FROM json_each(?))",
+        (instance_id, json.dumps(list(doc_ids))),
+    )
 
 
 def _add_job_error_codes(conn: sqlite3.Connection) -> None:
@@ -233,9 +353,32 @@ _AWAITING_LINKS = "awaiting-links|"
 _CLAIMED = "claimed"
 
 
+DocumentState = Literal["read", "warning", "failed"]
+
+
+@dataclass(frozen=True)
+class DocumentRecord:
+    """One document of an Instance, as its page lists it (#211)."""
+
+    doc_id: str
+    # None for a row from before labels were recorded.
+    label: str | None
+    # When its content was last extracted, not when a run last saw it.
+    last_read_at: str | None
+    warning: str | None
+    error: str | None
+
+    @property
+    def state(self) -> DocumentState:
+        if self.error is not None:
+            return "failed"
+        return "warning" if self.warning else "read"
+
+
 class HashStore:
     """The `doc_hashes` table (spec §6.1), behind the narrow get/set/delete
-    surface `Pipeline.run` needs for incremental re-ingestion.
+    surface `Pipeline.run` needs for incremental re-ingestion, and `doc_states`,
+    which is written with it and read by a source's page (#211).
 
     A real seam rather than a bare `sqlite3.Connection` passed around: it
     keeps the SQL for "has this doc changed" and "which docs did we
@@ -269,6 +412,7 @@ class HashStore:
         label: str | None = None,
         awaiting_links: bool = False,
         config_fingerprint: str | None = None,
+        warning: str | None = None,
     ) -> None:
         """`prompt_version`/`model` are the LLM re-extraction trigger fields
         (ADR-0020) — optional and `None` for sources/docs with no prose-
@@ -276,7 +420,9 @@ class HashStore:
         caller is unaffected.
 
         `awaiting_links` records that links into this document are still to be
-        added from unchanged ones, until `mark_linked`."""
+        added from unchanged ones, until `mark_linked`.
+
+        `warning` is what this reading said about the document."""
         if awaiting_links:
             content_hash = _AWAITING_LINKS + content_hash
         with _LOCK, self._conn:
@@ -303,6 +449,50 @@ class HashStore:
                     config_fingerprint,
                 ),
             )
+            _record_read(self._conn, instance_id, doc_id, label, warning)
+
+    def record_failure(self, instance_id: str, doc_id: str, label: str | None, error: str) -> None:
+        with _LOCK, self._conn:
+            _record_failure(self._conn, instance_id, doc_id, label, error)
+
+    def record_unchanged(
+        self, instance_id: str, doc_id: str, label: str | None, link_warning: str | None = None
+    ) -> None:
+        """A run found the document as it was last read, so any later failure
+        is over. `link_warning` is about this run's links into new documents."""
+        with _LOCK, self._conn:
+            _record_unchanged(self._conn, instance_id, doc_id, label, link_warning)
+
+    def keep_states(self, instance_id: str, doc_ids: Collection[str]) -> None:
+        """Drops the state of every document a run didn't find."""
+        with _LOCK, self._conn:
+            _keep_states(self._conn, instance_id, doc_ids)
+
+    def documents(self, instance_id: str) -> list[DocumentRecord]:
+        """What the Instance has read, and what it has failed to read."""
+        with _LOCK:
+            rows = self._conn.execute(
+                "WITH ids AS ("
+                "SELECT doc_id FROM doc_hashes WHERE instance_id = :i AND content_hash != :claimed "
+                "UNION SELECT doc_id FROM doc_states WHERE instance_id = :i) "
+                "SELECT ids.doc_id, COALESCE(s.label, h.label), "
+                "CASE WHEN h.content_hash != :claimed THEN h.updated_at END, "
+                "s.warning, s.link_warning, s.error "
+                "FROM ids "
+                "LEFT JOIN doc_hashes h ON h.instance_id = :i AND h.doc_id = ids.doc_id "
+                "LEFT JOIN doc_states s ON s.instance_id = :i AND s.doc_id = ids.doc_id",
+                {"i": instance_id, "claimed": _CLAIMED},
+            ).fetchall()
+        return [
+            DocumentRecord(
+                doc_id=doc_id,
+                label=label,
+                last_read_at=last_read_at,
+                warning=" ".join(filter(None, (warning, link_warning))) or None,
+                error=error,
+            )
+            for doc_id, label, last_read_at, warning, link_warning, error in rows
+        ]
 
     def doc_ids_awaiting_links(self, instance_id: str) -> set[str]:
         with _LOCK:
@@ -322,6 +512,10 @@ class HashStore:
                     for doc_id in doc_ids
                 ],
             )
+
+    def clear_link_warnings(self, instance_id: str) -> None:
+        with _LOCK, self._conn:
+            self._conn.execute("UPDATE doc_states SET link_warning = NULL WHERE instance_id = ?", (instance_id,))
 
     def get_label(self, instance_id: str, doc_id: str) -> str | None:
         with _LOCK:
@@ -370,6 +564,7 @@ class HashStore:
                 "DELETE FROM doc_hashes WHERE instance_id = ? AND doc_id = ?",
                 (instance_id, doc_id),
             )
+            _forget_state(self._conn, instance_id, doc_id)
 
     def labels(self, doc_ids: Collection[str]) -> dict[str, str]:
         """What each document is called, for those with a recorded label.
@@ -643,6 +838,12 @@ class InstanceStore:
             return exc.existing_instance_id
         return instance_id
 
+    def exists(self, instance_id: str) -> bool:
+        """Without the job summary `get_instance` reads through every result for."""
+        with _LOCK:
+            row = self._conn.execute("SELECT 1 FROM instances WHERE id = ?", (instance_id,)).fetchone()
+        return row is not None
+
     def get_instance(self, instance_id: str) -> InstanceRow | None:
         with _LOCK:
             row = self._conn.execute(
@@ -757,6 +958,7 @@ class InstanceStore:
         content."""
         with _LOCK, self._conn:
             self._conn.execute("DELETE FROM doc_hashes WHERE instance_id = ?", (instance_id,))
+            self._conn.execute("DELETE FROM doc_states WHERE instance_id = ?", (instance_id,))
             self._conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
 
     @staticmethod
@@ -972,10 +1174,11 @@ class SourceKeyStore:
         with _LOCK, self._conn:
             for instance_id in plan.instance_ids:
                 for old, new in renames.items():
-                    self._conn.execute(
-                        "UPDATE doc_hashes SET doc_id = ? WHERE instance_id = ? AND doc_id = ?",
-                        (new, instance_id, old),
-                    )
+                    for table in ("doc_hashes", "doc_states"):
+                        self._conn.execute(
+                            f"UPDATE {table} SET doc_id = ? WHERE instance_id = ? AND doc_id = ?",
+                            (new, instance_id, old),
+                        )
                 self._conn.execute(
                     "UPDATE instances SET source_key = ? WHERE id = ?", (plan.source_key, instance_id)
                 )

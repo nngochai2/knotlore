@@ -240,6 +240,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/graph/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document
+         * @description One document's nodes and the edges among them (#211).
+         */
+        get: operations["document_api_graph_document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/graph/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documents
+         * @description What each of these documents has in the graph (#211).
+         */
+        get: operations["documents_api_graph_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/graph/overview": {
         parameters: {
             query?: never;
@@ -384,6 +424,23 @@ export interface paths {
         head?: never;
         /** Update Instance */
         patch: operations["update_instance_api_instances__instance_id__patch"];
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_instances__instance_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/jobs": {
@@ -820,6 +877,57 @@ export interface components {
             sources_path: string | null;
             /** Sources Setting */
             sources_setting: string;
+        };
+        /** DocumentCountsOut */
+        DocumentCountsOut: {
+            /** All */
+            all: number;
+            /** Failed */
+            failed: number;
+            /** Warning */
+            warning: number;
+        };
+        /** DocumentListResponse */
+        DocumentListResponse: {
+            counts: components["schemas"]["DocumentCountsOut"];
+            /** Documents */
+            documents: components["schemas"]["DocumentOut"][];
+            /** Total */
+            total: number;
+        };
+        /** DocumentNodesListOut */
+        DocumentNodesListOut: {
+            /** Documents */
+            documents: components["schemas"]["DocumentNodesOut"][];
+        };
+        /** DocumentNodesOut */
+        DocumentNodesOut: {
+            /** Doc Id */
+            doc_id: string;
+            /** Nodes */
+            nodes: number;
+            /** Requirements */
+            requirements: number;
+            /** Type */
+            type: string | null;
+        };
+        /** DocumentOut */
+        DocumentOut: {
+            /** Doc Id */
+            doc_id: string;
+            /** Error */
+            error: string | null;
+            /** Label */
+            label: string | null;
+            /** Last Read At */
+            last_read_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "read" | "warning" | "failed";
+            /** Warning */
+            warning: string | null;
         };
         /**
          * DocumentToCheckOut
@@ -2065,6 +2173,68 @@ export interface operations {
             };
         };
     };
+    document_api_graph_document_get: {
+        parameters: {
+            query: {
+                doc_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubgraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    documents_api_graph_documents_get: {
+        parameters: {
+            query: {
+                doc_id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentNodesListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     overview_api_graph_overview_get: {
         parameters: {
             query?: {
@@ -2417,6 +2587,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_api_instances__instance_id__documents_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                state?: "all" | "problems";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentListResponse"];
                 };
             };
             /** @description Validation Error */
