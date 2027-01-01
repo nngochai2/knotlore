@@ -13,6 +13,9 @@ interface ConfirmOptions {
   title: string;
   description?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
+  /** False for a confirm that removes nothing the user can't see coming. */
+  destructive?: boolean;
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -47,9 +50,9 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => close(false)}>
-              Cancel
+              {pending?.cancelLabel ?? "Cancel"}
             </Button>
-            <Button variant="destructive" onClick={() => close(true)}>
+            <Button variant={pending?.destructive === false ? "default" : "destructive"} onClick={() => close(true)}>
               {pending?.confirmLabel ?? "Confirm"}
             </Button>
           </DialogFooter>

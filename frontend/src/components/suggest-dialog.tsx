@@ -26,13 +26,16 @@ export function SuggestDialog({
   takenIds,
   onClose,
   onSuggested,
+  initial,
 }: {
+  /** A source's type and folder, filled in (#215). */
+  initial?: { sourceType: string; path: string };
   takenIds: string[];
   onClose: () => void;
   onSuggested: (draft: SuggestedDraft) => void;
 }) {
-  const [sourceType, setSourceType] = React.useState<string>("obsidian");
-  const [typed, setTyped] = React.useState("");
+  const [sourceType, setSourceType] = React.useState<string>(initial?.sourceType ?? "obsidian");
+  const [typed, setTyped] = React.useState(initial?.path ?? "");
   const path = typed.trim();
   const docker = useQuery(runtimeQuery).data?.docker ?? null;
 

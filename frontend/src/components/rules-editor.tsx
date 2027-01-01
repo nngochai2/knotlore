@@ -18,9 +18,10 @@
  * (#141, ADR-0045), shared by the page and the panel. Unsaved edits aren't
  * kept: leaving with them asks first, and leaving discards them.
  *
- * A config not saved yet (`isNew`: a suggested draft, #153) previews against
- * the user's folder instead of a sample, straight away, and Save creates it
- * with `POST /configs`. Until then it counts as unsaved. */
+ * Given a `folder`, it previews against that instead of a sample, straight
+ * away: a suggested draft (#153), or a source's saved rules under review
+ * (#215). A config not saved yet (`isNew`) counts as unsaved until Save
+ * creates it with `POST /configs`. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,6 +74,10 @@ import { cn, plural } from "@/lib/utils";
 
 const UPLOAD = "__upload__";
 
+/** Tells one opening's folder previews from an earlier one's: the folder's
+ * files can have changed between them. */
+let openings = 0;
+
 export type RulesEditorProps = {
   saved: ConfigDetail;
   configs: { id: string; title: string }[];
@@ -85,12 +90,22 @@ export type RulesEditorProps = {
   onDirtyChange?: (dirty: boolean) => void;
   /** `saved` isn't saved yet (a suggested draft): Save creates it. */
   isNew?: boolean;
-  /** The user's folder, which a new config previews against. */
+  /** The user's folder, previewed instead of a sample. */
   folder?: string;
+  /** Where its page state is kept, if not with the config's own. */
+  stateScope?: string;
+  /** Keeps Save off, while something it should say first isn't known. */
+  saveBlocked?: boolean;
+  /** Asked on Save, with the rules to write; false leaves everything as it is. */
+  beforeSave?: (data: ConfigData, counted: Counted) => Promise<boolean>;
+  /** Said beside Save. */
+  notice?: (state: Counted & { draft: ConfigData; uncounted: "counting" | "failed" | null }) => ReactNode;
+  /** The panel's title already names the config, so a phone leaves it out. */
+  titled?: boolean;
   /** Extra toolbar actions, before the save status. */
   toolbarEnd?: ReactNode;
-  /** For a new config: what it opens on instead of the rules and graph,
-   * which "Edit rules" goes to. It is previewed again after each change. */
+  /** With a folder: what it opens on instead of the rules and graph, which
+   * "Edit rules" goes to. It is previewed again after each change. */
   review?: (state: ReviewState) => ReactNode;
   /** The Save button's words. */
   saveLabel?: string;
@@ -99,14 +114,20 @@ export type RulesEditorProps = {
   className?: string;
 };
 
+export type Counted = Pick<ReviewState, "preview" | "saved" | "current">;
+
 export type ReviewState = {
   draft: ConfigData;
   setDraft: (data: ConfigData) => void;
   preview: PreviewResult | null;
   /** Whether `preview` is of `draft`. */
   current: boolean;
+  /** The folder's preview with the saved rules, before any change. */
+  saved: PreviewResult | null;
   error: string | null;
   retry: () => void;
+  /** Goes from the review to the rules, as the toolbar's button does. */
+  editRules: () => void;
 };
 
 export function RulesEditor({
@@ -117,6 +138,11 @@ export function RulesEditor({
   onDirtyChange,
   isNew = false,
   folder,
+  stateScope,
+  saveBlocked = false,
+  beforeSave,
+  notice,
+  titled = false,
   beside,
   toolbarEnd,
   className,
@@ -129,7 +155,8 @@ export function RulesEditor({
 
   const [draft, setDraft] = useState<ConfigData>(saved.data);
   // Page state, per config (#141). The draft above isn't: see the header.
-  const scope = editorScope(saved.id, isNew);
+  const scope = stateScope ?? editorScope(saved.id, isNew);
+  const inFolder = folder !== undefined;
   const [step, setStep] = usePageState<Step>(stepKey(scope), initialStep(isNew));
   const [openKey, setOpenKey] = usePageState<string | null>(`${scope}.openKey`, null);
   const [sample, setSample] = usePageState<Sample | null>(`${scope}.sample`, null);
@@ -148,7 +175,7 @@ export function RulesEditor({
   );
   const preview = previewed?.result ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
-  // A new config's document in the folder: the one picked, or the first.
+  // The folder's document to show: the one picked, or the first.
   const [folderDocument, setFolderDocument] = useState<string | null>(null);
 
   const dirty = isNew || !sameConfig(draft, saved.data);
@@ -192,7 +219,7 @@ export function RulesEditor({
   const samplesQuery = useQuery({
     queryKey: ["configs", saved.id, "samples"],
     queryFn: () => listSamples(saved.id),
-    enabled: !isNew,
+    enabled: !inFolder,
   });
   const samples = samplesQuery.data;
   // Default to the first fixture, so Preview works straight away; the same
@@ -200,8 +227,8 @@ export function RulesEditor({
   const sampleGone =
     sample !== null && "fixtureId" in sample && samples !== undefined && !samples.fixtures.includes(sample.fixtureId);
   useEffect(() => {
-    if (!isNew && (sample === null || sampleGone) && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
-  }, [isNew, sample, sampleGone, samples, setSample]);
+    if (!inFolder && (sample === null || sampleGone) && samples?.fixtures[0]) setSample({ fixtureId: samples.fixtures[0] });
+  }, [inFolder, sample, sampleGone, samples, setSample]);
 
   // Only an Azure DevOps config names variables; re-checked after each save.
   const credentialsQuery = useQuery({
@@ -219,30 +246,33 @@ export function RulesEditor({
     onError: (error) => toast({ variant: "destructive", title: "Preview failed", description: configErrorMessage(error) }),
   });
 
-  // A new config previews against the folder, as soon as it opens and then
-  // on each Preview: a query of what was asked for last.
+  // A folder is previewed as soon as it opens and then on each Preview: a
+  // query of what was asked for last.
   const [folderRequest, setFolderRequest] = useState<{ data: ConfigData; document: string | null } | null>(
-    isNew && folder ? { data: saved.data, document: null } : null,
+    inFolder ? { data: saved.data, document: null } : null,
   );
+  const [opening] = useState(() => ++openings);
   const folderPreview = useQuery({
-    queryKey: ["configs", "new", saved.id, "preview", folder, folderRequest],
+    queryKey: ["configs", "new", saved.id, "preview", folder, opening, folderRequest],
     queryFn: () => previewNewConfig(saved.source_type, folderRequest!.data, folder ?? "", folderRequest!.document),
     enabled: folderRequest !== null,
     retry: false,
     staleTime: Infinity,
   });
+  const [baseline, setBaseline] = useState<PreviewResult | null>(null);
   const folderResult = folderPreview.data;
   useEffect(() => {
     if (folderResult === undefined || folderRequest === null) return;
     setPreviewed({ result: folderResult, data: folderRequest.data });
     setSelection(null);
-  }, [folderResult, folderRequest, setPreviewed]);
+    if (!isNew && sameConfig(folderRequest.data, saved.data)) setBaseline(folderResult);
+  }, [folderResult, folderRequest, setPreviewed, isNew, saved.data]);
   const folderError = folderPreview.error;
   useEffect(() => {
     if (folderError) toast({ variant: "destructive", title: "Preview failed", description: configErrorMessage(folderError) });
   }, [folderError]);
 
-  const previewing = isNew ? folderPreview.isFetching : previewMutation.isPending;
+  const previewing = inFolder ? folderPreview.isFetching : previewMutation.isPending;
   // The review previews each change by itself, one preview at a time: what
   // changed meanwhile goes into the next one, so a late answer is never shown.
   const stale = folderRequest !== null && !sameConfig(folderRequest.data, draft);
@@ -253,12 +283,31 @@ export function RulesEditor({
     }
   }, [reviewing, stale, previewable, folderPreview.isFetching, draft, folderDocument]);
   const runPreview = (data: ConfigData, document = folderDocument) =>
-    isNew ? setFolderRequest({ data, document }) : previewMutation.mutate(data);
+    inFolder ? setFolderRequest({ data, document }) : previewMutation.mutate(data);
+  const current = previewed !== null && sameConfig(previewed.data, draft);
+  const counted: Counted = { preview, saved: baseline, current };
+  const uncounted = current
+    ? null
+    : folderError && folderRequest !== null && sameConfig(folderRequest.data, draft)
+      ? "failed"
+      : folderPreview.isFetching || (reviewing && stale && previewable)
+        ? "counting"
+        : null;
+  // What the editor holds now, to see whether it moved on during a save.
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      isNew ? createConfig({ id: saved.id, source_type: saved.source_type, data: draft }) : updateConfig(saved.id, draft),
+    mutationFn: async () => {
+      if (beforeSave && !(await beforeSave(draft, counted))) return null;
+      // Edited while the save was being checked: that isn't what was asked.
+      if (!sameConfig(latestDraft.current, draft)) return null;
+      return isNew
+        ? createConfig({ id: saved.id, source_type: saved.source_type, data: draft })
+        : updateConfig(saved.id, draft);
+    },
     onSuccess: (detail) => {
+      if (detail === null) return;
       queryClient.setQueryData(["configs", saved.id], detail);
       queryClient.invalidateQueries({ queryKey: ["configs", saved.id, "credentials"] });
       queryClient.invalidateQueries({ queryKey: ["configs"], exact: true });
@@ -271,6 +320,12 @@ export function RulesEditor({
   // With unsaved edits, the blocker above asks before this navigates.
   const switchConfig = (id: string) => {
     if (id !== saved.id) onSwitchConfig?.(id);
+  };
+
+  const toggleView = () => {
+    // The rules are read as a whole there, not asked about.
+    if (reviewing) setStep("summary");
+    setView(reviewing ? "rules" : "review");
   };
 
   const removeRule = async (entry: FormEntry) => {
@@ -336,25 +391,25 @@ export function RulesEditor({
             </SelectContent>
           </Select>
         ) : (
-          <span className="max-w-60 truncate text-sm font-semibold text-[var(--ink)]">{saved.title}</span>
+          <span className={cn("max-w-60 truncate text-sm font-semibold text-[var(--ink)]", titled && "max-md:hidden")}>
+            {saved.title}
+          </span>
         )}
-        <span className="text-xs text-[var(--ink-faint)]">{sourceLabel(saved.source_type)}</span>
+        <span className={cn("text-xs text-[var(--ink-faint)]", titled && "max-md:hidden")}>
+          {sourceLabel(saved.source_type)}
+        </span>
 
         {review && (
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              // The rules are read as a whole there, not asked about.
-              if (reviewing) setStep("summary");
-              setView(reviewing ? "rules" : "review");
-            }}
+            onClick={toggleView}
           >
             {reviewing ? "Edit rules" : "Back to review"}
           </Button>
         )}
         <div className={cn("flex flex-wrap items-center gap-2 lg:ml-4", reviewing && "hidden")}>
-          {isNew ? (
+          {inFolder ? (
             <Select
               value={folderDocument ?? preview?.folder?.document ?? ""}
               onValueChange={(document) => {
@@ -407,7 +462,7 @@ export function RulesEditor({
           <Button
             size="sm"
             variant="outline"
-            disabled={(isNew ? !folder : sample === null) || previewing}
+            disabled={(!inFolder && sample === null) || previewing}
             onClick={() => runPreview(draft)}
           >
             {previewing ? "Previewing…" : "Preview"}
@@ -427,12 +482,15 @@ export function RulesEditor({
             size="sm"
             // Saving is from the summary or the review, where the whole config
             // can be read, not from the middle of the questions.
-            disabled={(!reviewing && asking !== null) || !dirty || errors.length > 0 || saveMutation.isPending}
+            disabled={
+              (!reviewing && asking !== null) || !dirty || errors.length > 0 || saveBlocked || saveMutation.isPending
+            }
             onClick={() => saveMutation.mutate()}
           >
             {saveMutation.isPending ? "Saving…" : saveLabel}
           </Button>
         </div>
+        {notice && <div className="basis-full">{notice({ ...counted, draft, uncounted })}</div>}
       </div>
 
       {reviewing ? (
@@ -441,9 +499,11 @@ export function RulesEditor({
             draft,
             setDraft,
             preview,
-            current: previewed !== null && sameConfig(previewed.data, draft),
+            current,
+            saved: baseline,
             error: folderError ? configErrorMessage(folderError) : null,
             retry: () => void folderPreview.refetch(),
+            editRules: toggleView,
           })}
         </div>
       ) : (
@@ -481,9 +541,9 @@ export function RulesEditor({
                     </div>
                   </>
                 ) : (
-                  <Centered>{isNew ? "This document produced no entities with this draft." : "This sample produced no entities with this config."}</Centered>
+                  <Centered>{inFolder ? "This document produced no entities with this draft." : "This sample produced no entities with this config."}</Centered>
                 )
-              ) : isNew ? (
+              ) : inFolder ? (
                 <Centered>
                   {previewing
                     ? "Previewing your folder…"

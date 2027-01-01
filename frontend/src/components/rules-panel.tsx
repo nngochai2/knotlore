@@ -8,8 +8,9 @@
  *
  * Given a `suggested` draft instead of a saved config (#153), it opens that
  * unsaved, previewed against the user's folder, with its suggestions and
- * findings beside the editor; Save creates it. */
-import { useCallback, useRef } from "react";
+ * findings beside the editor; Save creates it. Given `reviewOf` (#215), it
+ * reviews a source's saved rules on the source's folder; Save updates them. */
+import { useCallback, useRef, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
@@ -18,13 +19,24 @@ import { getConfig, type ConfigDetail } from "@/api/configs";
 import { apiErrorMessage } from "@/api/http";
 import { useConfirm } from "@/components/confirm-dialog";
 import { DraftReview } from "@/components/draft-review";
-import { RulesEditor } from "@/components/rules-editor";
+import { RulesEditor, type RulesEditorProps } from "@/components/rules-editor";
 import { SuggestionsList } from "@/components/suggestions-list";
 import { Button } from "@/components/ui/button";
 import { DialogOverlay } from "@/components/ui/dialog";
 import { closeRulesPanel } from "@/lib/ingest-config";
 import type { SuggestedDraft } from "@/lib/suggest";
 import { cn } from "@/lib/utils";
+
+/** Closes the panel, asking first about unsaved edits, then does `then`. */
+type CloseThen = (then: () => void) => void;
+
+export type ReviewOf = Pick<RulesEditorProps, "notice" | "beforeSave" | "saveBlocked" | "stateScope"> & {
+  detail: ConfigDetail;
+  sourcePath: string;
+  hint: ReactNode;
+  errorAction: (close: CloseThen) => ReactNode;
+  noLayoutsActions: (close: CloseThen, editRules: () => void) => ReactNode;
+};
 
 export function RulesPanel({
   configId,
@@ -33,8 +45,10 @@ export function RulesPanel({
   onClose,
   onSaved,
   saveLabel,
+  reviewOf,
 }: {
-  /** One of the two: a saved config's id, or a suggested draft. */
+  reviewOf?: ReviewOf;
+  /** Else one of the two: a saved config's id, or a suggested draft. */
   configId?: string;
   suggested?: SuggestedDraft;
   configs: { id: string; title: string }[];
@@ -44,16 +58,17 @@ export function RulesPanel({
   saveLabel?: string;
 }) {
   // A Word draft is reviewed by what it reads (#184).
-  const reviewable = suggested?.detail.source_type === "docx";
-  const saveWords = reviewable ? saveLabel : undefined;
+  const reviewable = reviewOf !== undefined || suggested?.detail.source_type === "docx";
+  const saveWords = suggested && reviewable ? saveLabel : undefined;
   const confirm = useConfirm();
-  const id = suggested?.detail.id ?? configId ?? "";
+  const given = reviewOf?.detail ?? suggested?.detail;
+  const id = given?.id ?? configId ?? "";
   const detailQuery = useQuery({
     queryKey: ["configs", id],
     queryFn: () => getConfig(id),
-    enabled: suggested === undefined,
+    enabled: given === undefined,
   });
-  const detail = suggested?.detail ?? detailQuery.data;
+  const detail = given ?? detailQuery.data;
   const dirty = useRef(false);
   const onDirtyChange = useCallback((value: boolean) => {
     dirty.current = value;
@@ -62,6 +77,8 @@ export function RulesPanel({
   const requestClose = async () => {
     if (await closeRulesPanel(dirty.current, detail?.title ?? id, confirm)) onClose();
   };
+  const closeThen: CloseThen = (then) =>
+    void closeRulesPanel(dirty.current, detail?.title ?? id, confirm).then((close) => close && then());
 
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && void requestClose()}>
@@ -75,12 +92,14 @@ export function RulesPanel({
           reviewable && "max-md:w-full",
         )}
       >
-        <div className="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3">
+        <div className="flex items-center gap-3 max-md:flex-wrap border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3">
           <DialogPrimitive.Title className="text-base font-semibold">
-            {suggested ? "Suggested rules" : "Edit rules"}
+            {reviewOf ? `Review rules: ${reviewOf.detail.title}` : suggested ? "Suggested rules" : "Edit rules"}
           </DialogPrimitive.Title>
-          <span className="text-xs text-[var(--ink-faint)]">
-            {suggested
+          <span className="text-xs text-[var(--ink-faint)] max-md:order-last max-md:basis-full">
+            {reviewOf
+              ? reviewOf.hint
+              : suggested
               ? `Read from your folder. Nothing is saved until you click ${saveWords ?? "Save"}.`
               : "Save to use them in this run. Your wizard stays as you left it."}
           </span>
@@ -105,24 +124,36 @@ export function RulesPanel({
               onDirtyChange={onDirtyChange}
               className="h-auto min-h-0 flex-1 max-md:flex-none"
               isNew={suggested !== undefined}
-              folder={suggested?.sourcePath}
+              folder={reviewOf?.sourcePath ?? suggested?.sourcePath}
               saveLabel={saveWords}
+              stateScope={reviewOf?.stateScope}
+              saveBlocked={reviewOf?.saveBlocked}
+              beforeSave={reviewOf?.beforeSave}
+              notice={reviewOf?.notice}
+              titled={reviewOf !== undefined}
               review={
                 reviewable
-                  ? ({ draft, setDraft, preview, current, error, retry }) => (
+                  ? ({ draft, setDraft, preview, current, error, retry, saved, editRules }) => (
                       <DraftReview
-                        sourcePath={suggested.sourcePath}
-                        schema={suggested.detail.json_schema}
-                        drafted={suggested.detail.data}
+                        sourcePath={reviewOf?.sourcePath ?? suggested!.sourcePath}
+                        schema={detail.json_schema}
+                        drafted={detail.data}
                         draft={draft}
                         onChange={setDraft}
-                        suggestions={suggested.suggestions}
-                        unmapped={suggested.unmapped}
-                        sample={suggested.sample ?? null}
+                        suggestions={suggested?.suggestions ?? []}
+                        unmapped={suggested?.unmapped ?? []}
+                        sample={suggested?.sample ?? null}
                         preview={preview}
                         current={current}
                         error={error}
                         onRetry={retry}
+                        saved={
+                          reviewOf && {
+                            layouts: saved?.folder?.layouts,
+                            errorAction: reviewOf.errorAction(closeThen),
+                            noLayoutsActions: reviewOf.noLayoutsActions(closeThen, editRules),
+                          }
+                        }
                       />
                     )
                   : undefined
