@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 import time
 from collections.abc import Callable
 from functools import partial
@@ -203,6 +204,10 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             if disk_full(exc):
                 raise HTTPException(507, f"The server's disk is full. {safe} wasn't saved.") from exc
             raise HTTPException(500, f"{safe} couldn't be saved: {exc.strerror}. Try again.") from exc
+        except sqlite3.OperationalError as exc:
+            if not disk_full(exc):
+                raise
+            raise HTTPException(507, f"The server's disk is full. {safe} wasn't saved.") from exc
         service.schedule(instance_id)
         return UploadedFileOut(file_id=file.id, name=file.name, replaced=replaced, rules=service.rules(instance)[0])
 
@@ -215,6 +220,10 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             if disk_full(exc):
                 raise HTTPException(507, "The server's disk is full. Nothing was changed.") from exc
             raise HTTPException(500, f"The file couldn't be changed: {exc.strerror}. Try again.") from exc
+        except sqlite3.OperationalError as exc:
+            if not disk_full(exc):
+                raise
+            raise HTTPException(507, "The server's disk is full. Nothing was changed.") from exc
         service.schedule(instance_id)
 
     @router.delete("/instances/{instance_id}/files/{file_id}", status_code=204, dependencies=changing)

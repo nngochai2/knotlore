@@ -106,6 +106,18 @@ def _replace(source: Path, target: Path) -> None:
             time.sleep(0.1)
 
 
+def _sync_folder(folder: Path) -> None:
+    """Puts a folder's new and removed names on the disk, so a power cut can't
+    leave a change recorded without its file. Windows has no such call."""
+    if os.name == "nt":
+        return
+    descriptor = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _keep(path: Path, kept: Path) -> None:
     """A second copy of `path` at `kept`, whole or not at all."""
     try:
@@ -383,21 +395,31 @@ class UploadStore:
 
     # --- one change, safe to repeat ----------------------------------------
 
-    def _run(self, plan: dict[str, Any]) -> None:
+    def _begin(self, plan: dict[str, Any]) -> int | None:
         with CONNECTION_LOCK, self._conn:
-            op = self._conn.execute("INSERT INTO upload_ops (plan) VALUES (?)", (json.dumps(plan),)).lastrowid
+            return self._conn.execute("INSERT INTO upload_ops (plan) VALUES (?)", (json.dumps(plan),)).lastrowid
+
+    def _run(self, plan: dict[str, Any]) -> None:
+        op = self._begin(plan)
+        old = None if plan["out_name"] is None else self.folder(plan["instance_id"]) / plan["out_name"]
+        had_old = old is not None and old.is_file()
         kept_here = False
         try:
             if plan["out"] is not None:
                 kept_here = self._keep_old(plan)
             self._move(plan)
-        except OSError:
-            # The live file is untouched, so the change didn't happen.
+            self._record(op, plan)
+        except (OSError, sqlite3.OperationalError) as exc:
+            arrived = plan["incoming"] is not None and not Path(plan["incoming"]).exists()
+            if arrived or (had_old and old is not None and not old.is_file()):
+                # Past undoing: the record stays, for `finish_operations`.
+                raise _unfinished(plan["name"], exc) from exc
+            # The live file is untouched, so the change didn't happen. The
+            # record goes first: while it is there, the kept copy must be.
+            self._write("DELETE FROM upload_ops WHERE id = ?", (op,))
             if kept_here:
                 self._kept(plan["out"]).unlink(missing_ok=True)
-            self._write("DELETE FROM upload_ops WHERE id = ?", (op,))
             raise
-        self._record(op, plan)
 
     def _keep_old(self, plan: dict[str, Any]) -> bool:
         """The file being retired gets its copy in the store before anything
@@ -408,19 +430,31 @@ class UploadStore:
             return False
         self.removed_root.mkdir(parents=True, exist_ok=True)
         _keep(current, kept)
+        _sync_folder(self.removed_root)
         return True
 
     def _move(self, plan: dict[str, Any]) -> None:
         folder = self.folder(plan["instance_id"])
         if plan["incoming"] is None:
             (folder / plan["out_name"]).unlink(missing_ok=True)
+            if folder.is_dir():
+                _sync_folder(folder)
             return
-        incoming = Path(plan["incoming"])
+        incoming, target = Path(plan["incoming"]), folder / plan["name"]
         if incoming.exists():
             folder.mkdir(parents=True, exist_ok=True)
-            _replace(incoming, folder / plan["name"])
+            _replace(incoming, target)
+            _sync_folder(incoming.parent)
         if plan["out_name"] not in (None, plan["name"]):
-            (folder / plan["out_name"]).unlink(missing_ok=True)
+            old = folder / plan["out_name"]
+            if old.is_file():
+                # Where case is ignored the two spellings are one file, the new
+                # one, which only needs its spelling.
+                if target.is_file() and os.path.samefile(old, target):
+                    os.rename(old, target)
+                else:
+                    old.unlink()
+        _sync_folder(folder)
 
     def _record(self, op: int | None, plan: dict[str, Any]) -> None:
         instance_id, name = plan["instance_id"], plan["name"]
@@ -459,10 +493,20 @@ class UploadStore:
         with self._lock:
             for op, raw in self._rows("SELECT id, plan FROM upload_ops ORDER BY id"):
                 plan = json.loads(raw)
+                if self._never_happened(plan):
+                    self._write("DELETE FROM upload_ops WHERE id = ?", (op,))
+                    continue
                 if plan["out"] is not None:
                     self._keep_old(plan)
                 self._move(plan)
                 self._record(op, plan)
+
+    def _never_happened(self, plan: dict[str, Any]) -> bool:
+        """Its new file is neither waiting nor in place."""
+        if plan["incoming"] is None or Path(plan["incoming"]).exists():
+            return False
+        target = self.folder(plan["instance_id"]) / plan["name"]
+        return not target.is_file() or _md5(target) != plan["row"][2]
 
     # --- startup and time ---------------------------------------------------
 
@@ -550,5 +594,17 @@ class UploadStore:
             return [doc for doc in discover() if doc.label in names_in_use]
 
 
-def disk_full(exc: OSError) -> bool:
-    return exc.errno in (errno.ENOSPC, errno.EDQUOT)
+def disk_full(exc: Exception) -> bool:
+    if isinstance(exc, sqlite3.OperationalError):
+        # SQLite often meets a full disk first.
+        return "disk is full" in str(exc)
+    return isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT)
+
+
+def _unfinished(name: str, exc: Exception) -> UploadRefused:
+    reason = "The server's disk is full" if disk_full(exc) else "Something went wrong on the server"
+    return UploadRefused(
+        f"{reason} part way through changing {name}. The change will be finished with the next one, "
+        "or when the server is restarted.",
+        status=507 if disk_full(exc) else 500,
+    )

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 from app.jobs.store import HashStore, connect
 from app.main import create_app
 from app.pipeline.registry import SOURCES
+from app.uploads import store as store_module
 from app.uploads.service import Timing
 from app.uploads.store import UploadStore
 from fakes_jobs import RecordingSink
@@ -783,3 +785,98 @@ async def test_an_upload_that_trickles_in_for_too_long_is_dropped(tmp_path):
 
     assert resp.status_code == 408
     assert leftovers(server) == []
+
+
+def test_restoring_over_the_same_name_in_another_case_keeps_the_restored_file(server):
+    """On Windows and macOS the two spellings are one file; elsewhere the other
+    one has to go."""
+    source, _ = server.with_rules()
+    first = server.client.get(f"/api/instances/{source}/documents").json()["documents"][0]["file_id"]
+    original = contents(server, source)["First.docx"]
+    server.remove(source, first)
+    server.settle(source)
+    (server.data / "uploads" / source / "first.docx").write_bytes(word_bytes(("BR-002", "By hand.")))
+    assert server.run(source)["status"] == "completed"
+
+    assert server.restore(source, first, replace=True).status_code == 204
+
+    assert contents(server, source) == {"First.docx": original}
+    server.settle(source)
+    assert server.documents(source) == {"First.docx": "read"}
+    assert [(f["name"], f["why"]) for f in server.removed(source)] == [("first.docx", "replaced")]
+
+
+def test_a_failure_after_the_new_file_is_in_place_is_finished_not_undone(server, monkeypatch):
+    source, _ = server.with_rules()
+    new = word_bytes(("BR-002", "Two."))
+    original = store_module._sync_folder
+
+    def failing(folder: Path) -> None:
+        if folder.name == source and contents(server, source).get("First.docx") == new:
+            raise OSError(errno.EIO, "Input/output error")
+        original(folder)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store_module, "_sync_folder", failing)
+        resp = server.put(source, "First.docx", new, replace=True)
+
+    assert resp.status_code == 500
+    assert "will be finished" in resp.json()["detail"]
+    with server.running():
+        server.settle(source)
+        assert contents(server, source) == {"First.docx": new}
+        assert [f["why"] for f in server.removed(source)] == ["replaced"]
+
+
+@pytest.mark.parametrize("after_the_move", [False, True])
+def test_a_disk_sqlite_finds_full_is_said_to_be_full(server, monkeypatch, after_the_move):
+    source, _ = server.with_rules()
+
+    def full(*args: Any, **kwargs: Any) -> None:
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(UploadStore, "_record" if after_the_move else "_begin", full)
+    resp = server.put(source, "Second.docx")
+
+    assert resp.status_code == 507
+    assert "disk is full" in resp.json()["detail"]
+    assert ("will be finished" in resp.json()["detail"]) == after_the_move
+
+
+def test_a_change_that_never_happened_is_dropped_not_recorded(server):
+    """As after a rollback that couldn't delete its record."""
+    source, _ = server.with_rules()
+    before = contents(server, source)
+    conn = connect(str(server.tmp / "db.sqlite3"))
+    store = UploadStore(conn, server.data)
+    [live] = store.live(source)
+    store._begin(
+        {
+            "instance_id": source, "out": live.id, "out_name": live.name,
+            "incoming": str(server.data / "uploads-staging" / "gone"), "name": live.name,
+            "row": ["new", 1, "not-its-md5", live.uploaded_at], "action": "replaced", "address": "x",
+        }
+    )
+
+    with server.running():
+        assert [f.id for f in store.live(source)] == [live.id]
+        assert contents(server, source) == before
+        assert server.removed(source) == []
+
+
+def test_folders_are_flushed_before_a_change_is_recorded(server, monkeypatch):
+    source, _ = server.with_rules()
+    events: list[str] = []
+    record = UploadStore._record
+
+    def recording(self: UploadStore, *args: Any) -> None:
+        events.append("recorded")
+        record(self, *args)
+
+    monkeypatch.setattr(store_module, "_sync_folder", lambda folder: events.append(folder.name))
+    monkeypatch.setattr(UploadStore, "_record", recording)
+
+    server.upload(source, "First.docx", word_bytes(("BR-002", "Two.")), replace=True)
+
+    assert events.index("uploads-removed") < events.index(source) < events.index("recorded")
+    assert "uploads-staging" in events[: events.index("recorded")]
