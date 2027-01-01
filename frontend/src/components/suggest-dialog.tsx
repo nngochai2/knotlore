@@ -26,13 +26,17 @@ export function SuggestDialog({
   takenIds,
   onClose,
   onSuggested,
+  initial,
 }: {
+  /** A source's type and folder (#215): filled in and not to be changed, as
+   * what is suggested is offered to that source. */
+  initial?: { sourceType: string; path: string };
   takenIds: string[];
   onClose: () => void;
   onSuggested: (draft: SuggestedDraft) => void;
 }) {
-  const [sourceType, setSourceType] = React.useState<string>("obsidian");
-  const [typed, setTyped] = React.useState("");
+  const [sourceType, setSourceType] = React.useState<string>(initial?.sourceType ?? "obsidian");
+  const [typed, setTyped] = React.useState(initial?.path ?? "");
   const path = typed.trim();
   const docker = useQuery(runtimeQuery).data?.docker ?? null;
 
@@ -69,7 +73,7 @@ export function SuggestDialog({
             if (path && !suggest.isPending) suggest.mutate();
           }}
         >
-          <Select value={sourceType} onValueChange={setSourceType}>
+          <Select value={sourceType} onValueChange={setSourceType} disabled={initial !== undefined}>
             <SelectTrigger aria-label="Source type">
               <SelectValue />
             </SelectTrigger>
@@ -84,6 +88,7 @@ export function SuggestDialog({
           <div>
             <Input
               autoFocus
+              readOnly={initial !== undefined}
               aria-label="Folder path"
               className="font-mono"
               placeholder={sourcePathPlaceholder(sourceType, docker)}

@@ -86,3 +86,9 @@ A narrower width loses nothing: the number is read as an integer, so `FR-0001` u
 - With several prefixes the format is `{prefix}{number:02d}`, which keeps the prefix as written: `br-1` is `br01`, while a one-prefix layout writes `BR01`.
 - Where nothing is ticked, two unticked layouts can have different widths, and turning both on writes a shared ID two ways.
 - A prefix that had only IDs with tails in the sample has no number branch, so a simple ID of it found later is kept as written, as before.
+
+## Amendment (2027-01-01): saved Word rules are reviewed on their source's folder (#215)
+
+The review is no longer only for a suggested draft. A Word source's page has "Review rules", which opens it with the rules of the source's last run, on the source's folder. There is no "Not sure" list, which needs a fresh suggestion. Rules without layouts can be read there but not corrected by picking, since the first layout added would stop the first column being read; "Suggest from a folder" is offered instead. Nothing is written until Save, which replaces the rule file, so every source that uses it reads with the change at its next run.
+
+Because that run removes requirements the rules no longer read, Save counts an edit that hasn't been counted and asks before saving one that reads fewer, and asks before replacing a change made to the file since the review opened. The check is the page's: `PUT /configs/{id}` still takes the last write.

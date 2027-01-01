@@ -16,6 +16,12 @@ export function viewKey(scope: string): string {
   return `${scope}.view`;
 }
 
+/** Drops what an editor kept under `scope`, so the next one starts afresh: a
+ * review of a source's rules (#215) is not kept once closed. */
+export function forgetEditor(scope: string, store: PageStateStore = pageState): void {
+  for (const key of ["step", "openKey", "sample", "preview", "drawerOpen", "view"]) store.delete(`${scope}.${key}`);
+}
+
 /** Makes the config's editor open on the first guided question (#155): for a
  * config just made from the default rules, or just suggested. */
 export function startGuided(configId: string, isNew: boolean, store: PageStateStore = pageState): void {

@@ -1,6 +1,7 @@
-/** A suggested Word draft reviewed by what it reads (#184): each layout with
- * its counts and a few real requirements, and the IDs that look missed. No
- * pattern is shown; "Edit rules" has those.
+/** Word rules reviewed by what they read: a suggested draft (#184), or a
+ * source's saved rules (#215). Each layout with its counts and a few real
+ * requirements, and the IDs that look missed. No pattern is shown; "Edit
+ * rules" has those.
  *
  * The counts and rows are the preview's, which the editor runs again after a
  * change. Requirement text comes from the user's documents and is shown as
@@ -12,7 +13,7 @@ import type { Schemas } from "@/api/http";
 import { CellPicker } from "@/components/cell-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { plainValues, type JsonSchema } from "@/lib/config-settings";
+import { plainValues, sameConfig, type JsonSchema } from "@/lib/config-settings";
 import { offeredBy, type Target } from "@/lib/correct";
 import type { PreviewResult } from "@/lib/preview-graph";
 import {
@@ -24,6 +25,7 @@ import {
   offLayouts,
   onLayouts,
   readFirst,
+  requirementTotal,
   turnOff,
   turnOn,
   layoutIdOf,
@@ -32,6 +34,7 @@ import {
   type Missed,
   type OnLayout,
 } from "@/lib/review";
+import { totalWith } from "@/lib/source-review";
 import { addSuggestion, groupFindings, hasSuggestion, removeSuggestion } from "@/lib/suggest";
 import { cn, plural } from "@/lib/utils";
 
@@ -54,11 +57,12 @@ export function DraftReview({
   error,
   onRetry,
   sourcePath,
+  saved,
 }: {
   /** The folder being reviewed, which picks are read from. */
   sourcePath: string;
   schema: JsonSchema;
-  /** The draft as suggested. */
+  /** The draft as suggested, or the rules as saved. */
   drafted: ConfigData;
   draft: ConfigData;
   onChange: (data: ConfigData) => void;
@@ -71,6 +75,13 @@ export function DraftReview({
   current: boolean;
   error: string | null;
   onRetry: () => void;
+  /** Set for saved rules: what they read, to compare a change with, and the
+   * ways on from what the review can't do. */
+  saved?: {
+    layouts: LayoutSummary[] | undefined;
+    errorAction?: ReactNode;
+    noLayoutsActions?: ReactNode;
+  };
 }) {
   const [side, setSide] = useState<"found" | "missed">("found");
   const folder = preview?.folder ?? null;
@@ -81,7 +92,19 @@ export function DraftReview({
   const unsure = off.filter((s) => !s.applied);
   const firstColumn = layoutsOf(draft).length === 0 ? summaries?.find((s) => s.id === FIRST_COLUMN) : undefined;
   // What each layout counts is what a run writes, so the total is their sum.
-  const total = (summaries ?? []).reduce((sum, s) => sum + s.requirement_count, 0);
+  const total = requirementTotal(summaries);
+  const edited = !sameConfig(draft, drafted);
+  const savedTotal = saved?.layouts ? requirementTotal(saved.layouts) : null;
+  const savedCount = (id: string) => saved?.layouts?.find((s) => s.id === id)?.requirement_count ?? 0;
+  // A layout removed in "Edit rules" has no card to say what it read.
+  const removed = saved
+    ? (layoutsOf(drafted) as { id: string; name?: string }[]).filter(
+        (l) => !layoutsOf(draft).some((kept) => kept.id === l.id),
+      )
+    : [];
+  // Picking adds a first layout, and from then on only layouts are read:
+  // everything else the saved rules read would be lost.
+  const canPick = !saved || layoutsOf(draft).length > 0;
   const missed = folder?.missed;
   const otherForm = folder?.other_form;
   const missedCount = (missed?.total ?? 0) + (otherForm?.total ?? 0);
@@ -93,6 +116,7 @@ export function DraftReview({
   const [undo, setUndo] = useState<{ previous: ConfigData; applied: ConfigData } | null>(null);
   const kinds = new Map((layoutsOf(draft) as { id: string; kind?: string }[]).map((l) => [l.id, l.kind]));
   const offered = new Map(tables.map((t) => [t, offeredBy(t, off)]));
+  const pick = canPick ? setPicking : undefined;
   const goTo = (s: Suggestion) => {
     setSide("found");
     const box = document.getElementById(`layout-${layoutIdOf(s)}`);
@@ -138,8 +162,10 @@ export function DraftReview({
       <div className="border-b border-[var(--border)] px-4 py-3">
         <p role="status" id="review-headline" tabIndex={-1} className="m-0 text-base font-semibold text-[var(--ink)]">
           {folder
-            ? `${plural(total, "requirement")} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
-            : "Reading your folder…"}
+            ? `${totalWith(total, savedTotal, edited && current)} from ${plural(folder.documents.length, "document")} · ${missedCount} ${looks} missed${tables.length > 0 ? `, ${plural(tables.length, "table")} to look at` : ""}`
+            : error
+              ? "Your folder couldn't be read"
+              : "Reading your folder…"}
           {folder && !current && !error && (
             <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">Updating counts…</span>
           )}
@@ -183,6 +209,7 @@ export function DraftReview({
             <button type="button" className="cursor-pointer underline" onClick={onRetry}>
               Retry
             </button>
+            {saved?.errorAction}
           </p>
         )}
       </div>
@@ -213,12 +240,28 @@ export function DraftReview({
           )}
         >
           <Heading>Layouts</Heading>
-          {layoutsOf(draft).length === 0 && (
-            <div className="rounded-md bg-[var(--warn-soft)] p-2.5 text-xs text-[var(--warn)]">
-              No layout is on. With none, the first column of every table is read
-              {firstColumn ? `: ${plural(firstColumn.requirement_count, "requirement")}` : ""}.
-            </div>
-          )}
+          {layoutsOf(draft).length === 0 &&
+            (saved ? (
+              <div className="rounded-md bg-[var(--warn-soft)] p-2.5 text-xs text-[var(--ink)]">
+                <p className="m-0">
+                  These rules have no layouts: they read the first column of every table
+                  {firstColumn ? `, ${plural(firstColumn.requirement_count, "requirement")} here` : ""}. Cells
+                  can&apos;t be picked without layouts, and what is missed isn&apos;t listed.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">{saved.noLayoutsActions}</div>
+              </div>
+            ) : (
+              <div className="rounded-md bg-[var(--warn-soft)] p-2.5 text-xs text-[var(--warn)]">
+                No layout is on. With none, the first column of every table is read
+                {firstColumn ? `: ${plural(firstColumn.requirement_count, "requirement")}` : ""}.
+              </div>
+            ))}
+          {current &&
+            removed.map((l) => (
+              <p key={l.id} className="m-0 text-xs text-[var(--warn)]">
+                Removed: {l.name ?? l.id}, which read {plural(savedCount(l.id), "requirement")} with the saved rules.
+              </p>
+            ))}
           {firstColumn && <Examples summary={firstColumn} title="the first column" />}
           {on.map((layout, at) => (
             <LayoutOnCard
@@ -226,6 +269,7 @@ export function DraftReview({
               layout={layout}
               first={at === 0}
               current={current}
+              savedCount={saved?.layouts && edited ? savedCount(layout.id) : undefined}
               title={plain(layout.title)}
               onOff={() => layout.suggestion && toggle(layout.id, turnOff(draft, layout.suggestion))}
               failed={failed}
@@ -305,9 +349,9 @@ export function DraftReview({
         >
           <Heading hint="IDs like the ones your rules read, but not read.">Looks missed ({missedCount})</Heading>
           {layoutsOf(draft).length === 0 ? (
-            <Empty>Turn a layout on to see what it misses.</Empty>
+            <Empty>{saved ? "Rules without layouts don't list what they miss." : "Turn a layout on to see what it misses."}</Empty>
           ) : missed && missed.total > 0 ? (
-            <MissedList list={missed} onPick={setPicking} />
+            <MissedList list={missed} onPick={pick} />
           ) : (
             folder &&
             current &&
@@ -330,7 +374,7 @@ export function DraftReview({
               >
                 Different ID form ({otherForm.total})
               </Heading>
-              <MissedList list={otherForm} onPick={setPicking} />
+              <MissedList list={otherForm} onPick={pick} />
             </>
           )}
 
@@ -340,7 +384,7 @@ export function DraftReview({
               offered={offered}
               title={(s) => plain(s.label)}
               onGoTo={goTo}
-              onPick={setPicking}
+              onPick={pick}
             />
           )}
           {folder && <Warnings documents={folder.documents_to_check ?? []} />}
@@ -423,8 +467,11 @@ function LayoutOnCard({
   onTryFirst,
   onUndoTryFirst,
   onWrong,
+  savedCount,
 }: {
   onWrong?: (row: RowOf) => void;
+  /** What it read with the saved rules, once they are edited. */
+  savedCount?: number;
   layout: OnLayout;
   title: string;
   first: boolean;
@@ -463,8 +510,14 @@ function LayoutOnCard({
                 : current
                   ? "Reads nothing"
                   : "Counting…"}
+            {current && savedCount !== undefined && savedCount !== (summary?.requirement_count ?? 0) && (
+              <span className={cn((summary?.requirement_count ?? 0) < savedCount && "text-[var(--warn)]")}>
+                {" "}
+                ({savedCount} with the saved rules)
+              </span>
+            )}
           </p>
-          {layout.locked && (
+          {layout.locked && layout.suggestion && (
             <p id={`${id}-why`} className="m-0 mt-0.5 text-xs text-[var(--ink-faint)]">
               Stays on: with no layout, the first column of every table would be read instead.
             </p>
@@ -615,7 +668,7 @@ function place({ table, heading, column }: Missed): string {
   return table === null ? `A line${under}` : `Table ${table}${under}, ${column}`;
 }
 
-function MissedList({ list, onPick }: { list: Schemas["MissedListOut"]; onPick: (target: Target) => void }) {
+function MissedList({ list, onPick }: { list: Schemas["MissedListOut"]; onPick?: (target: Target) => void }) {
   const [all, setAll] = useState(false);
   const items = list.items ?? [];
   const shown = all ? items : items.slice(0, MISSED);
@@ -633,7 +686,7 @@ function MissedList({ list, onPick }: { list: Schemas["MissedListOut"]; onPick: 
             </p>
             <p className="m-0 text-[11px] break-words text-[var(--ink-faint)]">
               {m.document} · {place(m)}
-              {m.table !== null && (
+              {onPick && m.table !== null && (
                 <PickButton
                   label={`Pick the cells of ${m.id} in ${m.document}`}
                   onClick={() => onPick({ document: m.document, table: m.table!, reqId: m.id })}
@@ -681,7 +734,7 @@ function UnreadTables({
   offered: Map<UnreadTable, Suggestion | undefined>;
   title: (suggestion: Suggestion) => string;
   onGoTo: (suggestion: Suggestion) => void;
-  onPick: (target: Target) => void;
+  onPick?: (target: Target) => void;
 }) {
   const action = (t: UnreadTable) => {
     const suggestion = offered.get(t);
@@ -693,6 +746,7 @@ function UnreadTables({
         </button>
       </>
     ) : (
+      onPick && (
       <button
         type="button"
         aria-label={`Use as requirements: table ${t.position} of ${t.document}`}
@@ -701,6 +755,7 @@ function UnreadTables({
       >
         Use as requirements
       </button>
+      )
     );
   };
   const list = (some: UnreadTable[]) => (

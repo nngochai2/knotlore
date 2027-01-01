@@ -13,6 +13,7 @@ import { ChangeFolderDialog } from "@/components/change-folder-dialog";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RunWarnings } from "@/components/run-warnings";
 import { SourceDocuments } from "@/components/source-documents";
+import { REVIEW_BUTTON, SourceReview } from "@/components/source-review";
 import { StatusBadge } from "@/components/status-badge";
 import { noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
@@ -106,6 +107,18 @@ export function InstanceDetail() {
     if (confirmed) deleteMutation.mutate();
   };
 
+  // Replaced, not pushed: Back then leaves the page, where unsaved edits ask
+  // first, rather than closing the review on the same one (#215).
+  const setReview = (open: boolean) =>
+    setSearchParams(
+      (params) => {
+        if (open) params.set("review", "1");
+        else params.delete("review");
+        return params;
+      },
+      { replace: true },
+    );
+
   const submitRename = () => {
     const name = renameValue.trim();
     if (name !== "" && !renameMutation.isPending) renameMutation.mutate(name);
@@ -160,6 +173,11 @@ export function InstanceDetail() {
           >
             Rename
           </Button>
+          {instance.source_type === "docx" && (
+            <Button id={REVIEW_BUTTON} variant="outline" onClick={() => setReview(true)}>
+              Review rules
+            </Button>
+          )}
           {hasFolderPath(instance.source_type) && (
             <Button variant="outline" onClick={() => setFolderOpen(true)}>
               Change folder
@@ -242,6 +260,18 @@ export function InstanceDetail() {
           </p>
         )}
       </div>
+      )}
+
+      {searchParams.get("review") === "1" && instance.source_type === "docx" && (
+        <SourceReview
+          key={instance.id}
+          instance={instance}
+          onClose={() => setReview(false)}
+          onChangeFolder={() => {
+            setReview(false);
+            setFolderOpen(true);
+          }}
+        />
       )}
 
       {folderOpen && hasFolderPath(instance.source_type) && (
