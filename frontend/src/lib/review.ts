@@ -17,6 +17,12 @@ type Layout = { id: string; name?: string; id_pattern?: string };
 /** What a config without layouts is reported as: the first-column rule. */
 export const FIRST_COLUMN = "id-pattern-match";
 
+/** What a folder preview's layouts read in all; each requirement is one
+ * layout's. */
+export function requirementTotal(summaries: LayoutSummary[] | undefined): number {
+  return (summaries ?? []).reduce((sum, s) => sum + s.requirement_count, 0);
+}
+
 export function layoutsOf(data: ConfigData): Layout[] {
   return (data.layouts as Layout[] | undefined) ?? [];
 }

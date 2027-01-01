@@ -119,3 +119,58 @@ describe("the review of a suggested draft", () => {
     expect(render({ current: false })).toContain("Updating counts…");
   });
 });
+
+describe("the review of saved rules", () => {
+  const saved = (count: number) => ({ layouts: [{ ...preview.folder.layouts[0]!, requirement_count: count }] });
+  const review = { suggestions: [], sample: null };
+
+  it("has no Not sure list, and names no saved count until the rules are edited", () => {
+    const html = render({ ...review, saved: saved(7) });
+    expect(html).toContain("7 requirements from 2 documents");
+    expect(html).not.toContain("with the saved rules");
+    expect(html).not.toContain("Not sure");
+  });
+
+  it("shows what edited rules read next to the saved ones, in all and per layout", () => {
+    const html = render({ ...review, saved: saved(9), draft: { layouts: [{ ...layout, name: "Rows" }] } });
+    expect(html).toContain("7 requirements (9 with the saved rules) from 2 documents");
+    expect(html).toContain("(9 with the saved rules)</span>");
+    expect(html).toContain('class="text-[var(--warn)]"');
+  });
+
+  it("doesn't call a renamed layout removed, and warns only about fewer", () => {
+    const renamed = { layouts: [{ ...layout, name: "Rows" }] };
+    const more = render({ ...review, saved: saved(3), draft: renamed });
+    expect(more).not.toContain("Removed:");
+    expect(more).toMatch(/<span class="">\s*\(3 with the saved rules\)/);
+    expect(render({ ...review, saved: saved(9), draft: renamed })).toMatch(
+      /<span class="text-\[var\(--warn\)\]">\s*\(9 with/,
+    );
+  });
+
+  it("says what a removed layout read", () => {
+    const html = render({ ...review, saved: saved(9), drafted: { layouts: [layout] }, draft: {} });
+    expect(html).toContain("Removed: Tables, which read 9 requirements with the saved rules.");
+  });
+
+  it("offers no picking for rules without layouts, and a way on", () => {
+    const table = { position: 1, heading: "", column: "column 1", ids: ["FE-1"], id_count: 1, headers: [] };
+    const folder = {
+      ...preview.folder,
+      layouts: [{ ...preview.folder.layouts[0]!, id: "id-pattern-match" }],
+      documents_to_check: [{ document: "a.docx", warnings: [], unread_tables: [table] }],
+    };
+    const html = render({
+      ...review,
+      drafted: {},
+      draft: {},
+      preview: { ...preview, folder },
+      saved: { layouts: folder.layouts, noLayoutsActions: <button>Suggest rules from this folder</button> },
+    });
+    expect(html).toContain("These rules have no layouts");
+    expect(html).toContain("Suggest rules from this folder");
+    expect(html).toContain("FE-1");
+    expect(html).not.toContain("Use as requirements");
+    expect(html).not.toContain("Wrong?");
+  });
+});
