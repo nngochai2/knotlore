@@ -64,9 +64,10 @@ def test_documents_are_listed_by_name_with_their_state(client, hashes):
         "error": None,
         "last_read_at": "2026-01-01T10:00:00+00:00",
         "file_id": None,
+        "unread": None,
     }
     assert body["total"] == 3
-    assert body["counts"] == {"all": 3, "warning": 1, "failed": 1}
+    assert body["counts"] == {"all": 3, "warning": 1, "failed": 1, "unread": 0}
 
 
 def test_problems_are_the_warned_and_the_failed(client, hashes):

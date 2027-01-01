@@ -155,7 +155,8 @@ class ExtractionResult:
     `warning` it doesn't make the next run retry.
 
     `unread_tables` and `unread_ids` are for a preview only: a run doesn't
-    report them.
+    report them. `unread` is whether something that looks like it should have
+    been read wasn't (#213), or None where that can't be told.
     """
 
     doc_id: str
@@ -166,6 +167,7 @@ class ExtractionResult:
     document_warning: str | None = None
     unread_tables: tuple[UnreadTable, ...] = ()
     unread_ids: tuple[UnreadId, ...] = ()
+    unread: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -215,13 +217,14 @@ class DocStatus:
     reason to treat the whole doc as failed.
 
     `label` is the document's `SourceDoc.label`, so the table can name it
-    without showing `doc_id`."""
+    without showing `doc_id`. `unread` is the reading's `ExtractionResult.unread`."""
 
     doc_id: str
     outcome: DocOutcome
     error: str | None = None
     warning: str | None = None
     label: str | None = None
+    unread: bool | None = None
 
 
 @dataclass

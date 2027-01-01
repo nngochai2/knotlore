@@ -127,8 +127,8 @@ def upload_limits_from_env(env: Mapping[str, str]) -> UploadLimits:
     """The limits on uploaded files (#212): `KNOTLORE_UPLOAD_MAX_FILE_MB` (25),
     `KNOTLORE_UPLOAD_MAX_FILES` per upload (200), `KNOTLORE_UPLOAD_MAX_TOTAL_MB`
     (2000), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB`
-    (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30)
-    and `KNOTLORE_UPLOAD_LOG_DAYS` (90)."""
+    (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30),
+    `KNOTLORE_UPLOAD_UNRUN_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90)."""
     default = UploadLimits()
 
     def whole(name: str, value: int) -> int:
@@ -142,6 +142,7 @@ def upload_limits_from_env(env: Mapping[str, str]) -> UploadLimits:
         max_xml=whole("MAX_XML_MB", default.max_xml // MB) * MB,
         max_in_flight=whole("MAX_IN_FLIGHT", default.max_in_flight),
         keep_days=whole("KEEP_DAYS", default.keep_days),
+        unrun_days=whole("UNRUN_DAYS", default.unrun_days),
         log_days=whole("LOG_DAYS", default.log_days),
     )
 
@@ -250,16 +251,24 @@ def create_app(
     app.include_router(create_runtime_router(docker), prefix=API_PREFIX)
     app.include_router(create_jobs_router(runner, configs_store), prefix=API_PREFIX)
     app.include_router(create_instances_router(runner), prefix=API_PREFIX)
+    # For tests, which ask for what is otherwise done hourly.
+    app.state.uploads = uploads
     app.include_router(create_uploads_router(uploads), prefix=API_PREFIX)
     app.include_router(create_configs_router(configs_store), prefix=API_PREFIX)
     app.include_router(create_config_templates_router(), prefix=API_PREFIX)
     app.include_router(
-        create_suggest_router(suggest_limits, docker=docker, hide=upload_store.hide_paths), prefix=API_PREFIX
+        create_suggest_router(
+            suggest_limits, docker=docker, hide=upload_store.hide_paths, used=upload_store.touch_path
+        ),
+        prefix=API_PREFIX,
     )
     # What previews read from Word documents, kept for the next one (#222).
     kept: KeptReadings[Parsed] = KeptReadings(preview_cache_bytes_from_env(env))
     app.include_router(
-        create_correct_router(docker=docker, hide=upload_store.hide_paths, kept=kept), prefix=API_PREFIX
+        create_correct_router(
+            docker=docker, hide=upload_store.hide_paths, kept=kept, used=upload_store.touch_path
+        ),
+        prefix=API_PREFIX,
     )
     app.include_router(
         create_preview_router(
@@ -268,6 +277,7 @@ def create_app(
             sources=sources,
             docker=docker,
             hide=upload_store.hide_paths,
+            used=upload_store.touch_path,
             kept=kept,
         ),
         prefix=API_PREFIX,

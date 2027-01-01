@@ -243,6 +243,7 @@ def run_ingest(
             return 1
         guard = functools.partial(uploads.discover, instance_id)
         allow_empty_source = True
+        uploads.keep_source(instance_id)
 
     try:
         result = Pipeline().run(

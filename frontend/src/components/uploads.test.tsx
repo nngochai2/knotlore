@@ -21,7 +21,7 @@ const state = (over: Partial<UploadState>): UploadState => ({
   rules: "ok",
   rules_changed: false,
   unread: false,
-  names: [],
+  names: [], removes_at: null,
   log: [],
   ...over,
 });

@@ -52,7 +52,7 @@ curl -X POST http://127.0.0.1:8000/api/instances -H "X-Knotlore-Request: curl" -
   -d '{"source_type": "docx", "sinks": ["neo4j"], "uploads": true, "name": "Specs"}'
 ```
 
-Upload its first files, then run it once to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
+Upload its first files, then run it once to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30), `KNOTLORE_UPLOAD_UNRUN_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
 
 **Previews** of a Word folder keep what they read for the next one, up to `KNOTLORE_PREVIEW_CACHE_MB` (150) of document text and tables; the process can grow by about twice that. A changed file is read again, and runs keep nothing.
 

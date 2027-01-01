@@ -450,6 +450,17 @@
             ],
             "title": "Name"
           },
+          "remove_if_unrun": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remove If Unrun"
+          },
           "sinks": {
             "items": {
               "type": "string"
@@ -725,6 +736,17 @@
             "title": "Outcome",
             "type": "string"
           },
+          "unread": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unread"
+          },
           "warning": {
             "anyOf": [
               {
@@ -742,7 +764,8 @@
           "outcome",
           "error",
           "warning",
-          "label"
+          "label",
+          "unread"
         ],
         "title": "DocStatusOut",
         "type": "object"
@@ -806,6 +829,10 @@
             "title": "Failed",
             "type": "integer"
           },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          },
           "warning": {
             "title": "Warning",
             "type": "integer"
@@ -814,7 +841,8 @@
         "required": [
           "all",
           "warning",
-          "failed"
+          "failed",
+          "unread"
         ],
         "title": "DocumentCountsOut",
         "type": "object"
@@ -962,6 +990,17 @@
             ],
             "title": "State"
           },
+          "unread": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unread"
+          },
           "warning": {
             "anyOf": [
               {
@@ -981,6 +1020,7 @@
           "warning",
           "error",
           "last_read_at",
+          "unread",
           "file_id"
         ],
         "title": "DocumentOut",
@@ -3245,6 +3285,17 @@
             "title": "Names",
             "type": "array"
           },
+          "removes_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removes At"
+          },
           "rules": {
             "enum": [
               "none",
@@ -3268,7 +3319,8 @@
           "rules_changed",
           "unread",
           "names",
-          "log"
+          "log",
+          "removes_at"
         ],
         "title": "UploadStateOut",
         "type": "object"
@@ -4642,7 +4694,8 @@
               "default": "all",
               "enum": [
                 "all",
-                "problems"
+                "problems",
+                "unread"
               ],
               "title": "State",
               "type": "string"

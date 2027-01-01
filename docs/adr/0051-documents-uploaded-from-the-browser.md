@@ -35,3 +35,14 @@ The body of the request is the file, so its size is checked as it arrives. A fil
 - Uploads live in the data volume, so `docker compose down -v` deletes them.
 - Older endpoints are unchanged: requiring the header on all of them would break scripts, and is its own decision.
 - `cli.py` can't share the server's lock, so run it on an upload source with the server stopped.
+
+## Amendment (2027-01-01, #213): sources nobody ran
+
+Add source makes the upload source at the first file, before any rules exist, so one that is abandoned has to be cleared away. A source is removed only if **all** of these hold:
+
+- Add source made it (`remove_if_unrun` on `POST /instances`). One made through the API, or before this, never is.
+- It has never run. The first job clears the mark for good, whatever the job comes to, and so does a run by `cli.py`, which records no job.
+- Nothing was done with it for `KNOTLORE_UPLOAD_UNRUN_DAYS` (30): no upload, removal or restore, and no rules suggested from its folder or tried on it. Saving rules names no source; the preview that follows a save is what counts. The time of the last activity is stored, and one without it is never removed.
+- No upload is arriving.
+
+It is removed as a deleted source is: its files are set aside for 30 days, and the graph is not touched. The server looks at startup and hourly, and looks again at each condition, on its event loop, right before removing. The page says the date beforehand, and whoever still has the source open is told what happened and that the server's operator can recover the files.

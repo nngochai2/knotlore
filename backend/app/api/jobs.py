@@ -52,6 +52,8 @@ class DocStatusOut(ResponseModel):
     error: str | None = None
     warning: str | None = None
     label: str | None = None
+    # As on a document of the source (#213). Null for jobs from before it.
+    unread: bool | None = None
 
 
 class OrphanFlagOut(ResponseModel):
@@ -106,6 +108,7 @@ def _to_job_out(row: JobRow) -> JobOut:
                 error=s.error,
                 warning=s.warning,
                 label=s.label,
+                unread=s.unread,
             )
             for s in doc_statuses
         ],
@@ -125,7 +128,8 @@ def create_jobs_router(runner: JobRunner, configs: ConfigsStore) -> APIRouter:
     async def create_job(payload: CreateJobRequest) -> CreateJobResponse:
         instance = runner.instances.get_instance(payload.instance_id)
         if instance is None:
-            raise HTTPException(404, f"Source not found: {payload.instance_id!r}")
+            gone = None if runner.uploads is None else runner.uploads.gone(payload.instance_id)
+            raise HTTPException(404, gone or f"Source not found: {payload.instance_id!r}")
         validate_source_and_sinks(runner.sources, runner.sinks, instance.source_type, instance.sinks)
         not_found = HTTPException(404, f"Config not found: {payload.config_id!r}")
         try:
