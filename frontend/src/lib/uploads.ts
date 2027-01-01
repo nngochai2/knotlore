@@ -21,7 +21,7 @@ export type Sender = (
 export type Refused = { name: string; size: number; reason: string };
 export type Clash = { file: File; existing: string };
 
-export type UploadState = "queued" | "arriving" | "checking" | "saved" | "failed" | "refused" | "skipped";
+export type UploadState = "queued" | "arriving" | "checking" | "saved" | "failed" | "refused" | "skipped" | "stopped";
 
 export type UploadItem = {
   id: number;
@@ -109,11 +109,11 @@ export function sortPicked(
   return { send, clashing, refused, tooMany: 0 };
 }
 
-const PROBLEM_ORDER: Partial<Record<UploadState, number>> = { failed: 0, refused: 1, skipped: 2 };
+const PROBLEM_ORDER: Partial<Record<UploadState, number>> = { failed: 0, refused: 1, skipped: 2, stopped: 3 };
 
 /** One batch as the page shows it: one progress, and the problems first. */
 export function summary(items: UploadItem[]) {
-  const sending = items.filter((i) => i.state !== "refused" && i.state !== "skipped");
+  const sending = items.filter((i) => i.state !== "refused" && i.state !== "skipped" && i.state !== "stopped");
   const bytes = sending.reduce((sum, i) => sum + i.size, 0);
   const done = sending.reduce((sum, i) => sum + (i.state === "saved" || i.state === "failed" ? i.size : i.sent), 0);
   const count = (state: UploadState) => sending.filter((i) => i.state === state).length;
@@ -261,7 +261,7 @@ export function createUploads(
       for (const item of items(instanceId)) {
         if (item.state !== "queued" && item.state !== "arriving" && item.state !== "checking") continue;
         sendingNow.get(item.id)?.abort();
-        update(instanceId, item.id, { state: "skipped", message: "Stopped." });
+        update(instanceId, item.id, { state: "stopped" });
       }
     },
     /** Puts a finished batch's report away. */

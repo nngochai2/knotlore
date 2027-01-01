@@ -157,6 +157,8 @@ export function Ingest() {
     openingRunAgain.current = false;
     setWizardStep(1);
     add.forget();
+    // Another source's run is no longer the one that ends this visit.
+    setAddingJobId(null);
     if (value === NEW_INSTANCE) {
       setMode("new");
       setSelectedInstanceId("");
@@ -230,7 +232,6 @@ export function Ingest() {
     isExisting,
     selectedInstanceId,
     selectedInstance,
-    takenNames: instancesQuery.data?.instances.map((i) => i.name) ?? [],
   });
 
   const runMutation = useMutation({

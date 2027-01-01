@@ -45,14 +45,7 @@ To check the whole path from the command line, run `uv run scripts/quickstart_ch
 | `KNOTLORE_SOURCES` | `./sources` | The host folder the backend sees, read-only, at `/sources`. Enter folders under it as `/sources/<name>`. |
 | `NEO4J_PASSWORD` | `knotlore-local` | Neo4j's password, shared by the backend and the MCP. **Change it before exposing the stack.** |
 
-**Uploaded documents.** A source can also hold Word files uploaded over the network instead of read from a folder. They are kept in the data volume (`/data/uploads/<source id>/`), removed and replaced ones for 30 days (`/data/uploads-removed/`), and the folder of a deleted source for as long (`/data/uploads-removed/sources/<source id>/`, which `docker compose cp` can copy out). Anyone who can reach Knotlore can add, replace, remove and restore them, and delete the source. A deleted source's earlier removed and replaced files stay in `/data/uploads-removed/` under ids, not names, for the rest of their 30 days. All of that is done on the source's page. Making such a source from **Add source** comes with [#213](https://github.com/nngochai2/knotlore/issues/213); until then it is made through the API:
-
-```sh
-curl -X POST http://127.0.0.1:8000/api/instances -H "X-Knotlore-Request: curl" -H "Content-Type: application/json" \
-  -d '{"source_type": "docx", "sinks": ["neo4j"], "uploads": true, "name": "Specs"}'
-```
-
-Upload its first files, then run it once to choose its rules; later uploads are then read straight away. If you run `cli.py ingest --db` on such a source, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30), `KNOTLORE_UPLOAD_UNRUN_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
+**Uploaded documents.** A source can also hold Word files uploaded from the browser instead of read from a folder; see [Running it for a team](#running-it-for-a-team).
 
 **Previews** of a Word folder keep what they read for the next one, up to `KNOTLORE_PREVIEW_CACHE_MB` (150) of document text and tables; the process can grow by about twice that. A changed file is read again, and runs keep nothing.
 
@@ -65,6 +58,48 @@ Upload its first files, then run it once to choose its rules; later uploads are 
 **Local plugins** such as Azure DevOps are listed on the MCP / Plugins page, but they can't run inside the Docker image, which has no plugin runtimes. To use them, run Knotlore outside Docker (see [Getting started (development)](#getting-started-development)).
 
 **Prose extraction** needs a local LLM: `docker compose --profile llm up` also starts Ollama. It's off by default because its image alone would take longer than the rest of the quickstart.
+
+## Running it for a team
+
+Knotlore can run on one machine that everyone on a trusted network opens in a browser. **There is no login:** anyone who can reach it can add, change and delete sources and their files. Read the [security model](#security-model) first.
+
+1. **Before the first start**, make a `.env` file next to `docker-compose.yml`:
+
+   ```bash
+   KNOTLORE_BIND=0.0.0.0
+   NEO4J_PASSWORD=<a long password of your own>
+   ```
+
+2. Start it with `docker compose up -d`, and let the machine's firewall admit ports 8000 (the app), 8765 (the assistants' MCP) and, only if people use Neo4j's own browser, 7474 and 7687.
+3. On another machine, open `http://<the server's name or address>:8000`.
+4. Choose **Add source**, then **Word documents**. At step 3, keep **Upload files** and drop your `.docx` files in.
+5. Click **Suggest rules from these files**, check what they read and what looks missed, and click **Save and use**.
+6. Click **Run**. Files added later on the source's page are read straight away with the same rules.
+
+**Already started with the default password?** Neo4j takes `NEO4J_PASSWORD` only when its volume is new. Change the password in Neo4j first, then put the same one in `.env` and run `docker compose up -d`:
+
+```bash
+docker compose exec neo4j cypher-shell -u neo4j -p knotlore-local -d system \
+  "ALTER CURRENT USER SET PASSWORD FROM 'knotlore-local' TO '<your password>'"
+```
+
+**Who can do what.** Everyone can do everything on the pages: upload, replace, remove and restore files, edit rules, run and delete sources. The page keeps a history of uploads and removals, without names; the server's log of them holds the addresses.
+
+**Where the files are.** In Knotlore's data volume:
+
+| | Path | Kept |
+|---|---|---|
+| A source's files | `/data/uploads/<source id>/` | While the source is |
+| Removed and replaced files, under ids rather than names | `/data/uploads-removed/` | 30 days |
+| A deleted source's folder | `/data/uploads-removed/sources/<source id>/` | 30 days |
+
+Removed and replaced files can be restored on the source's page. A deleted source's can't; whoever runs the server can copy them out with `docker compose cp backend:/data/uploads-removed/sources/<source id> .`
+
+A source made with **Add source** and never run is deleted after 30 days with nothing done to it. The page says the date beforehand.
+
+**Back up** both volumes together, uploaded files included: see [Back up and restore](docs/backup-and-split-ids.md). `docker compose down` keeps them. **`docker compose down -v` deletes them**, graph and uploaded files alike.
+
+Folders on the server work as before (see **Your own folders** above), and suit large archives and Obsidian vaults. If you run `cli.py ingest --db` on a source with uploaded files, stop the server first and set `KNOTLORE_DATA_DIR`. The limits are `KNOTLORE_UPLOAD_MAX_FILE_MB` (25), `KNOTLORE_UPLOAD_MAX_FILES` per upload (200, checked by the page), `KNOTLORE_UPLOAD_MAX_TOTAL_MB` (2000, kept files included), `KNOTLORE_UPLOAD_MAX_UNPACKED_MB` (200), `KNOTLORE_UPLOAD_MAX_XML_MB` (50), `KNOTLORE_UPLOAD_MAX_IN_FLIGHT` (8), `KNOTLORE_UPLOAD_KEEP_DAYS` (30), `KNOTLORE_UPLOAD_UNRUN_DAYS` (30) and `KNOTLORE_UPLOAD_LOG_DAYS` (90).
 
 ## How it works
 

@@ -2,7 +2,7 @@
 import { Button } from "@/components/ui/button";
 import { summary, type UploadItem } from "@/lib/uploads";
 
-const PROBLEMS = { failed: "Failed", refused: "Not sent", skipped: "Skipped" } as const;
+const PROBLEMS = { failed: "Failed", refused: "Not sent", skipped: "Skipped", stopped: "Stopped" } as const;
 
 export function UploadReport({
   items,
@@ -21,7 +21,10 @@ export function UploadReport({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="font-semibold text-[var(--ink)]">
           {total === 0
-            ? "No files were sent."
+            ? // A stopped file may have arrived all the same.
+              problems.some((item) => item.state === "stopped")
+              ? "Uploading was stopped."
+              : "No files were sent."
             : finished
               ? `${saved} of ${total} saved on the server.`
               : `Uploading: ${saved} of ${total} saved${doing && ` · ${doing}`}`}
@@ -48,10 +51,14 @@ export function UploadReport({
       {problems.length > 0 && (
         <ul className="mt-2 flex max-h-56 flex-col gap-1 overflow-y-auto">
           {problems.map((item) => (
-            <li key={item.id} className={item.state === "skipped" ? "text-[var(--ink-muted)]" : "text-[var(--fail)]"}>
+            <li key={item.id} className={item.state === "skipped" || item.state === "stopped" ? "text-[var(--ink-muted)]" : "text-[var(--fail)]"}>
               <span className="font-semibold">{PROBLEMS[item.state as keyof typeof PROBLEMS]}: </span>
               {/* The server's messages name the file themselves. */}
-              {item.message?.includes(item.name) ? item.message : `${item.name} — ${item.message}`}
+              {!item.message
+                ? item.name
+                : item.message.includes(item.name)
+                  ? item.message
+                  : `${item.name} — ${item.message}`}
             </li>
           ))}
         </ul>

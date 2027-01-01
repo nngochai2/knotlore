@@ -264,3 +264,12 @@ def test_the_limit_is_a_setting(tmp_path):
         assert not exists(server, source)
 
 
+
+
+def test_sources_nobody_named_are_told_apart(server):
+    with server.running():
+        names = [
+            server.client.get(f"/api/instances/{server.create(name='')}").json()["name"] for _ in range(3)
+        ]
+
+    assert names == ["Uploaded documents", "Uploaded documents (2)", "Uploaded documents (3)"]

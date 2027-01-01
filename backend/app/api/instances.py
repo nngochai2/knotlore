@@ -201,6 +201,13 @@ def create_instances_router(
         gone = None if runner.uploads is None else runner.uploads.gone(instance_id)
         return HTTPException(404, gone or "Source not found")
 
+    def unused_name(wanted: str) -> str:
+        taken = {row.name for row in instances.list_instances()}
+        name, n = wanted, 2
+        while name in taken:
+            name, n = f"{wanted} ({n})", n + 1
+        return name
+
     def documents_of(instance_id: str) -> list[DocumentOut]:
         records = runner.hashes.documents(instance_id)
         store = uploading(instance_id)
@@ -257,7 +264,9 @@ def create_instances_router(
             source_path = str(
                 runner.uploads.create_source(instance_id, remove_if_unrun=bool(payload.remove_if_unrun))
             )
-            name = name or "Uploaded documents"
+            # Here, with no `await` before the insert, so that two people
+            # adding one at once get different names (#213).
+            name = name or unused_name("Uploaded documents")
         elif source_path is None:
             raise HTTPException(422, "Give a source_path")
         else:

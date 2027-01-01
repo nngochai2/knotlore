@@ -11,6 +11,8 @@ import { ConfirmDialogProvider } from "@/components/confirm-dialog";
 import { useAddSource } from "@/hooks/use-add-source";
 import { pageState } from "@/lib/page-state";
 import { Ingest } from "@/pages/Ingest";
+import { InstanceDetail } from "@/pages/InstanceDetail";
+import { Instances } from "@/pages/Instances";
 
 type Seed = [queryKey: readonly unknown[], data: unknown][];
 
@@ -104,7 +106,6 @@ it("leaves the uploads going when the wizard turns to another source", () => {
       isExisting: false,
       selectedInstanceId: "",
       selectedInstance: undefined,
-      takenNames: [],
     }).forget();
     return null;
   }
@@ -117,4 +118,37 @@ it("leaves the uploads going when the wizard turns to another source", () => {
 
   expect(pageState.get("ingest.uploadId")).toBeNull();
   expect(uploads.items("abc123").map((i) => i.state)).toEqual(["arriving"]);
+});
+
+describe("the server's data folder", () => {
+  it("isn't named on Review & run", () => {
+    atStep3("abc123");
+    pageState.set("ingest.step", 4);
+    pageState.set("ingest.configId", "spec-rules");
+    const html = render();
+    expect(html).toContain("1 uploaded file");
+    expect(html).not.toContain(SERVER_PATH);
+  });
+
+  it("isn't named on an unrun source's page or in the list of sources", () => {
+    const ran = { ...source, created_at: "2027-01-01T00:00:00Z", last_status: null, last_run_at: null };
+    const data: Seed = [...seed, [["instance", "abc123"], ran], [["instances"], { instances: [ran] }]];
+    for (const [path, element, url] of [
+      ["/instances/:id", <InstanceDetail key="one" />, "/instances/abc123"],
+      ["/instances", <Instances key="all" />, "/instances"],
+    ] as const) {
+      const client = new QueryClient();
+      for (const [queryKey, value] of data) client.setQueryData(queryKey, value);
+      const router = createMemoryRouter([{ path, element }], { initialEntries: [url] });
+      const html = renderToString(
+        <QueryClientProvider client={client}>
+          <ConfirmDialogProvider>
+            <RouterProvider router={router} />
+          </ConfirmDialogProvider>
+        </QueryClientProvider>,
+      );
+      expect(html).toContain("Booking specs");
+      expect(html).not.toContain(SERVER_PATH);
+    }
+  });
 });

@@ -11,7 +11,7 @@ import { createInstance, getInstance, goneMessage, listDocuments, type Instance 
 import { getUploadState, uploads } from "@/api/uploads";
 import { NO_SOURCE_YET } from "@/components/file-adder";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
-import { isUnfinished, uploadSourceName, waitingFor, type Place } from "@/lib/add-source";
+import { isUnfinished, waitingFor, type Place } from "@/lib/add-source";
 import { summary, throttled } from "@/lib/uploads";
 
 export function useAddSource({
@@ -19,13 +19,11 @@ export function useAddSource({
   isExisting,
   selectedInstanceId,
   selectedInstance,
-  takenNames,
 }: {
   draft: { name: string; sourceType: string; sourcePath: string; sinks: string[] };
   isExisting: boolean;
   selectedInstanceId: string;
   selectedInstance: Instance | undefined;
-  takenNames: string[];
 }) {
   const client = useQueryClient();
   const [chosenPlace, setPlace] = usePageState<Place | null>("ingest.place", null);
@@ -60,15 +58,20 @@ export function useAddSource({
   const saved = summary(items).saved;
   const waiting = uploading ? waitingFor(items) : null;
 
+  // Until it runs, what is in it can change with nothing here to say so: a
+  // file checked after Stop, or one added from another window.
+  const again = unfinished ? 4000 : false;
   const stateQuery = useQuery({
     queryKey: ["uploadState", id, "wizard"],
     queryFn: () => getUploadState(id!),
     enabled: id !== null && !gone,
+    refetchInterval: again,
   });
   const filesQuery = useQuery({
     queryKey: ["documents", id, "wizard"],
     queryFn: () => listDocuments(id!, { q: "", state: "all", offset: 0 }),
     enabled: id !== null && !gone,
+    refetchInterval: again,
   });
 
   const refresh = React.useMemo(
@@ -100,7 +103,8 @@ export function useAddSource({
     if (id) return Promise.resolve(id);
     if (making.current) return making.current;
     const made: Promise<string> = createInstance({
-      name: uploadSourceName(draft.name, takenNames),
+      // Left out, the server picks one no other source has.
+      name: draft.name.trim() || undefined,
       source_type: "docx",
       sinks: draft.sinks,
       uploads: true,
@@ -147,8 +151,6 @@ export function useAddSource({
     stop: () => {
       uploads.stop(key);
       refresh();
-      // One being checked as it was stopped is saved a moment later.
-      setTimeout(refresh, 3000);
     },
     forget,
   };

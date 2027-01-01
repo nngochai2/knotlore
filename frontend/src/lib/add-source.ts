@@ -8,19 +8,6 @@ import { plural } from "@/lib/utils";
 /** Where a Word source's documents come from. */
 export type Place = "upload" | "folder";
 
-const DEFAULT_NAME = "Uploaded documents";
-
-/** What was typed, or else a name no other source has: several people may be
- * adding one. */
-export function uploadSourceName(typed: string, taken: string[]): string {
-  if (typed.trim()) return typed.trim();
-  const used = new Set(taken);
-  if (!used.has(DEFAULT_NAME)) return DEFAULT_NAME;
-  let n = 2;
-  while (used.has(`${DEFAULT_NAME} (${n})`)) n++;
-  return `${DEFAULT_NAME} (${n})`;
-}
-
 /** An upload source that was never run, so Add source carries on with it. */
 export function isUnfinished(instance: Pick<Instance, "uploads" | "job_count"> | undefined): boolean {
   return !!instance?.uploads && instance.job_count === 0;

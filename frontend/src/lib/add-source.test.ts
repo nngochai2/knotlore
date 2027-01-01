@@ -1,19 +1,11 @@
 /** Add source with uploaded files (#213). */
 import { describe, expect, it, vi } from "vitest";
 
-import { isUnfinished, justReadNotice, removalNote, uploadSourceName, waitingFor } from "@/lib/add-source";
+import { isUnfinished, justReadNotice, removalNote, waitingFor } from "@/lib/add-source";
 import { createUploads, type Sender } from "@/lib/uploads";
 
 const file = (name: string) => ({ name, size: 10 }) as File;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-describe("the name of an upload source nobody named", () => {
-  it("is one no other source has", () => {
-    expect(uploadSourceName(" Specs ", ["Specs"])).toBe("Specs");
-    expect(uploadSourceName("", [])).toBe("Uploaded documents");
-    expect(uploadSourceName("", ["Uploaded documents", "Uploaded documents (2)"])).toBe("Uploaded documents (3)");
-  });
-});
 
 it("carries on only with an upload source that never ran", () => {
   expect(isUnfinished({ uploads: true, job_count: 0 })).toBe(true);
@@ -50,7 +42,7 @@ describe("stopping uploads", () => {
     await settle();
 
     expect(signals.map((s) => s.aborted)).toEqual([true]);
-    expect(uploads.items("a").map((i) => i.state)).toEqual(["skipped", "skipped"]);
+    expect(uploads.items("a").map((i) => i.state)).toEqual(["stopped", "stopped"]);
     expect(uploads.busy()).toBe(false);
     expect(waitingFor(uploads.items("a"))).toBeNull();
   });
