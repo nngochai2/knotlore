@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 /** Closes the panel, asking first about unsaved edits, then does `then`. */
 type CloseThen = (then: () => void) => void;
 
-export type ReviewOf = Pick<RulesEditorProps, "notice" | "beforeSave" | "saveBlocked" | "stateScope"> & {
+export type ReviewOf = Pick<RulesEditorProps, "beforeSave" | "saveBlocked" | "stateScope"> & {
   detail: ConfigDetail;
   sourcePath: string;
   hint: ReactNode;
@@ -46,8 +46,11 @@ export function RulesPanel({
   onSaved,
   saveLabel,
   reviewOf,
+  notice,
 }: {
   reviewOf?: ReviewOf;
+  /** Said beside Save. */
+  notice?: RulesEditorProps["notice"];
   /** Else one of the two: a saved config's id, or a suggested draft. */
   configId?: string;
   suggested?: SuggestedDraft;
@@ -74,11 +77,15 @@ export function RulesPanel({
     dirty.current = value;
   }, []);
 
+  const leaves = useRef(0);
   const requestClose = async () => {
+    leaves.current += 1;
     if (await closeRulesPanel(dirty.current, detail?.title ?? id, confirm)) onClose();
   };
-  const closeThen: CloseThen = (then) =>
+  const closeThen: CloseThen = (then) => {
+    leaves.current += 1;
     void closeRulesPanel(dirty.current, detail?.title ?? id, confirm).then((close) => close && then());
+  };
 
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && void requestClose()}>
@@ -129,7 +136,8 @@ export function RulesPanel({
               stateScope={reviewOf?.stateScope}
               saveBlocked={reviewOf?.saveBlocked}
               beforeSave={reviewOf?.beforeSave}
-              notice={reviewOf?.notice}
+              notice={notice}
+              leaveRef={leaves}
               titled={reviewOf !== undefined}
               review={
                 reviewable

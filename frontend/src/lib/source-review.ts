@@ -37,7 +37,14 @@ const NEXT_RUN = "The next run reads the documents again and removes requirement
 /** Why the edited rules have no count; null if they have one, or none was
  * asked for, as in "Edit rules" before Preview. */
 export type Uncounted = "counting" | "failed" | null;
-type Warning = { fewer: boolean; text: string; /** For a phone. */ short: string };
+type Warning = {
+  fewer: boolean;
+  /** Said as a warning, though nothing is known to be fewer. */
+  strong?: boolean;
+  text: string;
+  /** For a phone. */
+  short: string;
+};
 
 /** What to say before Save, once the rules are edited. An equal or larger
  * number can still hide a swap, so only "fewer" is definite. */
@@ -45,7 +52,7 @@ export function saveWarning(saved: number | null, now: number | null, uncounted:
   if (uncounted === "counting") return calm("Counting what the edited rules read…");
   if (uncounted === "failed") {
     const text = "The preview failed, so what this edit removes isn't known.";
-    return { fewer: true, text, short: text };
+    return { fewer: false, strong: true, text, short: text };
   }
   if (saved === null || now === null) {
     return calm("The edited rules aren't counted yet. Save counts them first, and asks if they read fewer.");
@@ -77,7 +84,9 @@ export async function guardRemoval(
   let saved: number;
   let now: number;
   try {
-    saved = known.saved ?? (await count.saved());
+    // Counting the edit reads the folder as it is now, so the saved rules are
+    // counted again too: documents added since would hide a drop.
+    saved = await count.saved();
     now = known.now ?? (await count.now());
   } catch {
     return ask({

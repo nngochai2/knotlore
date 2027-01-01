@@ -65,8 +65,12 @@ describe("edited rules without a count", () => {
     const ask = vi.fn(async () => false);
     expect(await guardRemoval({ saved: null, now: null }, count(24, 14), ask)).toBe(false);
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: "Fewer requirements are read" }));
-    expect(await guardRemoval({ saved: 24, now: null }, count(0, 24), ask)).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(1);
+    // The saved rules are counted again with the edit, on the folder as it is.
+    expect(await guardRemoval({ saved: 20, now: null }, count(30, 24), ask)).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockResolvedValue(true);
+    expect(await guardRemoval({ saved: 24, now: null }, count(24, 24), ask)).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 
   it("asks when they can't be counted", async () => {

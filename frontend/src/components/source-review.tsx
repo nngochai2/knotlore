@@ -2,7 +2,7 @@
  * reviewed on its own folder, and saved only by Save. */
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getConfig, listConfigs, previewNewConfig, type ConfigData, type ConfigDetail } from "@/api/configs";
 import { ApiError, apiErrorMessage } from "@/api/http";
@@ -14,9 +14,8 @@ import { SuggestDialog } from "@/components/suggest-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { pageState } from "@/lib/page-state";
 import { requirementTotal } from "@/lib/review";
-import { startGuided } from "@/lib/rules-page";
+import { forgetEditor, startGuided } from "@/lib/rules-page";
 import { sameConfig } from "@/lib/config-settings";
 import {
   guardRemoval,
@@ -36,9 +35,6 @@ export const REVIEW_BUTTON = "review-rules";
 
 const totalOf = (result: PreviewResult | null) => (result?.folder ? requirementTotal(result.folder.layouts) : null);
 
-/** What the editor keeps under a scope; each opening starts without it. */
-const KEPT = ["step", "openKey", "sample", "preview", "drawerOpen", "view"];
-
 export function SourceReview({
   instance,
   onClose,
@@ -55,7 +51,7 @@ export function SourceReview({
   const [configId] = useState(instance.last_config_id);
   const [scope] = useState(() => {
     const scope = `rules:source:${instance.id}`;
-    for (const key of KEPT) pageState.delete(`${scope}.${key}`);
+    forgetEditor(scope);
     return scope;
   });
   // Read once for each opening: what Save compares with.
@@ -74,7 +70,16 @@ export function SourceReview({
       ? sharingSources(sourcesQuery.data!.instances, instance, configId)
       : null;
   const [deleted, setDeleted] = useState(false);
-  const [saved, setSaved] = useState(false);
+  // Saved, and asking about a run: the panel is gone meanwhile.
+  const [written, setWritten] = useState(false);
+  const run = useMutation({
+    mutationFn: (rules: string) => createJob({ instance_id: instance.id, config_id: rules }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["instance", instance.id] }),
+        queryClient.invalidateQueries({ queryKey: ["instances"] }),
+      ]),
+  });
   // New rules from this folder, for rules the review can't correct.
   const [asking, setAsking] = useState(false);
   const [suggested, setSuggested] = useState<SuggestedDraft | null>(null);
@@ -92,12 +97,16 @@ export function SourceReview({
 
   /** After a save: this source's next run, now if the user likes. */
   const offerRun = async (detail: ConfigDetail, others: string[], replaced: boolean) => {
-    setSaved(true);
+    setWritten(true);
     const later = replaced
       ? `This source keeps its old rules until it is run with ${detail.title}.`
       : "The saved rules are used from the next run.";
     try {
-      const { last_status } = await getInstance(instance.id);
+      const { last_status } = await queryClient.fetchQuery({
+        queryKey: ["instance", instance.id],
+        queryFn: () => getInstance(instance.id),
+        staleTime: 0,
+      });
       if (last_status === "pending" || last_status === "running") {
         toast({ title: "A run is under way", description: later });
       } else if (
@@ -109,9 +118,7 @@ export function SourceReview({
           destructive: false,
         })
       ) {
-        await createJob({ instance_id: instance.id, config_id: detail.id });
-        await queryClient.invalidateQueries({ queryKey: ["instance", instance.id] });
-        await queryClient.invalidateQueries({ queryKey: ["instances"] });
+        await run.mutateAsync(detail.id);
         navigate("?tab=runs", { replace: true });
         return;
       } else if (replaced) {
@@ -123,7 +130,7 @@ export function SourceReview({
     onClose();
   };
 
-  if (saved) return null;
+  if (written) return null;
 
   if (asking) {
     return (
@@ -146,6 +153,11 @@ export function SourceReview({
         configs={configsQuery.data?.configs ?? []}
         onClose={onClose}
         onSaved={(detail) => void offerRun(detail, [], true)}
+        notice={() => (
+          <p className="m-0 text-xs text-[var(--ink-muted)]">
+            Save makes new rules. A run of this source with them removes requirements they don&apos;t read.
+          </p>
+        )}
       />
     );
   }
@@ -191,7 +203,11 @@ export function SourceReview({
         stateScope: scope,
         hint: <Hint status={instance.last_status} />,
         saveBlocked: shared === null,
-        beforeSave: async (data, counted) => {
+        beforeSave: async (data, counted, abandoned) => {
+          // Never over the question about leaving, or after it.
+          const ask = async (question: { title: string; description: string }) =>
+            !abandoned() &&
+            (await confirm({ ...question, confirmLabel: "Save anyway", cancelLabel: "Keep reviewing" }));
           const count = async (rules: ConfigData) => {
             const result = await previewNewConfig("docx", rules, instance.source_path, null);
             return requirementTotal(result.folder?.layouts);
@@ -199,52 +215,20 @@ export function SourceReview({
           const go = await guardRemoval(
             { saved: totalOf(counted.saved), now: counted.current ? totalOf(counted.preview) : null },
             { saved: () => count(detail.data), now: () => count(data) },
-            (question) => confirm({ ...question, confirmLabel: "Save anyway", cancelLabel: "Keep reviewing" }),
+            ask,
           );
           if (!go) return false;
           const outcome = await guardSave(
             detail.data,
             async () => (await getConfig(detail.id)).data,
             () =>
-              confirm({
+              ask({
                 title: "These rules were changed",
                 description: "They were changed while you were reviewing. Save anyway and replace that change?",
-                confirmLabel: "Save anyway",
-                cancelLabel: "Keep reviewing",
               }),
           );
           if (outcome === "deleted") setDeleted(true);
           return outcome === "save";
-        },
-        notice: ({ preview, saved: before, current, draft, uncounted }) => {
-          const warning = sameConfig(draft, detail.data)
-            ? null
-            : saveWarning(totalOf(before), current ? totalOf(preview) : null, uncounted);
-          return (
-            <div className="text-xs [overflow-wrap:anywhere] text-[var(--ink-muted)]">
-              {warning && (
-                <p className={cn("m-0", warning.fewer && "font-semibold text-[var(--warn)]")}>
-                  <span className="max-md:hidden">{warning.text}</span>
-                  <span className="md:hidden">{warning.short}</span>
-                </p>
-              )}
-              {shared !== null && shared.length > 0 && <SharedBy names={shared} />}
-              {sourcesQuery.isError && (
-                <p role="alert" className="m-0 mt-0.5 text-[var(--fail)]">
-                  Couldn&apos;t check which other sources use these rules, so they can&apos;t be saved yet.{" "}
-                  <button type="button" className="cursor-pointer underline" onClick={() => void sourcesQuery.refetch()}>
-                    Retry
-                  </button>
-                </p>
-              )}
-              {deleted && (
-                <p role="alert" className="m-0 mt-0.5 text-[var(--fail)]">
-                  These rules were deleted while you were reviewing, so nothing was saved. Your changes are still here
-                  until you close.
-                </p>
-              )}
-            </div>
-          );
         },
         errorAction: (close) => (
           <button type="button" className="ml-2 cursor-pointer underline" onClick={() => close(onChangeFolder)}>
@@ -261,6 +245,36 @@ export function SourceReview({
             </Button>
           </>
         ),
+      }}
+      notice={({ preview, saved: before, current, draft, uncounted }) => {
+        const warning = sameConfig(draft, detail.data)
+          ? null
+          : saveWarning(totalOf(before), current ? totalOf(preview) : null, uncounted);
+        return (
+          <div className="text-xs [overflow-wrap:anywhere] text-[var(--ink-muted)]">
+            {warning && (
+              <p className={cn("m-0", (warning.fewer || warning.strong) && "font-semibold text-[var(--warn)]")}>
+                <span className="max-md:hidden">{warning.text}</span>
+                <span className="md:hidden">{warning.short}</span>
+              </p>
+            )}
+            {shared !== null && shared.length > 0 && <SharedBy names={shared} />}
+            {sourcesQuery.isError && (
+              <p role="alert" className="m-0 mt-0.5 text-[var(--fail)]">
+                Couldn&apos;t check which other sources use these rules, so they can&apos;t be saved yet.{" "}
+                <button type="button" className="cursor-pointer underline" onClick={() => void sourcesQuery.refetch()}>
+                  Retry
+                </button>
+              </p>
+            )}
+            {deleted && (
+              <p role="alert" className="m-0 mt-0.5 text-[var(--fail)]">
+                These rules were deleted while you were reviewing, so nothing was saved. Your changes are still here
+                until you close.
+              </p>
+            )}
+          </div>
+        );
       }}
     />
   );

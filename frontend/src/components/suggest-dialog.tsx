@@ -28,7 +28,8 @@ export function SuggestDialog({
   onSuggested,
   initial,
 }: {
-  /** A source's type and folder, filled in (#215). */
+  /** A source's type and folder (#215): filled in and not to be changed, as
+   * what is suggested is offered to that source. */
   initial?: { sourceType: string; path: string };
   takenIds: string[];
   onClose: () => void;
@@ -72,7 +73,7 @@ export function SuggestDialog({
             if (path && !suggest.isPending) suggest.mutate();
           }}
         >
-          <Select value={sourceType} onValueChange={setSourceType}>
+          <Select value={sourceType} onValueChange={setSourceType} disabled={initial !== undefined}>
             <SelectTrigger aria-label="Source type">
               <SelectValue />
             </SelectTrigger>
@@ -87,6 +88,7 @@ export function SuggestDialog({
           <div>
             <Input
               autoFocus
+              readOnly={initial !== undefined}
               aria-label="Folder path"
               className="font-mono"
               placeholder={sourcePathPlaceholder(sourceType, docker)}

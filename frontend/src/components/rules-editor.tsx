@@ -97,7 +97,10 @@ export type RulesEditorProps = {
   /** Keeps Save off, while something it should say first isn't known. */
   saveBlocked?: boolean;
   /** Asked on Save, with the rules to write; false leaves everything as it is. */
-  beforeSave?: (data: ConfigData, counted: Counted) => Promise<boolean>;
+  beforeSave?: (data: ConfigData, counted: Counted, abandoned: () => boolean) => Promise<boolean>;
+  /** Counts the times the user asked to leave: a save still being checked
+   * then is dropped. A panel adds to it before closing. */
+  leaveRef?: { current: number };
   /** Said beside Save. */
   notice?: (state: Counted & { draft: ConfigData; uncounted: "counting" | "failed" | null }) => ReactNode;
   /** The panel's title already names the config, so a phone leaves it out. */
@@ -143,6 +146,7 @@ export function RulesEditor({
   beforeSave,
   notice,
   titled = false,
+  leaveRef,
   beside,
   toolbarEnd,
   className,
@@ -204,17 +208,27 @@ export function RulesEditor({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const ownLeaves = useRef(0);
+  const leaves = leaveRef ?? ownLeaves;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     leavingLosesEdits(dirty, currentLocation.pathname, nextLocation.pathname),
   );
   useEffect(() => {
     if (blocker.state !== "blocked") return;
+    leaves.current += 1;
     void confirm({
       title: "Discard unsaved changes?",
       description: `Your edits to ${saved.title} haven't been saved.`,
       confirmLabel: "Discard",
     }).then((leave) => (leave ? blocker.proceed() : blocker.reset()));
-  }, [blocker, confirm, saved.title]);
+  }, [blocker, confirm, saved.title, leaves]);
 
   const samplesQuery = useQuery({
     queryKey: ["configs", saved.id, "samples"],
@@ -259,7 +273,18 @@ export function RulesEditor({
     retry: false,
     staleTime: Infinity,
   });
-  const [baseline, setBaseline] = useState<PreviewResult | null>(null);
+  const [firstBaseline, setBaseline] = useState<PreviewResult | null>(null);
+  // The saved rules' preview failed, or an edit's replaced it before it came:
+  // they are asked for by themselves.
+  const ownBaseline = useQuery({
+    queryKey: ["configs", "new", saved.id, "saved", folder, opening],
+    queryFn: () => previewNewConfig(saved.source_type, saved.data, folder ?? "", null),
+    enabled:
+      inFolder && !isNew && firstBaseline === null && folderRequest !== null && !sameConfig(folderRequest.data, saved.data),
+    retry: false,
+    staleTime: Infinity,
+  });
+  const baseline = firstBaseline ?? ownBaseline.data ?? null;
   const folderResult = folderPreview.data;
   useEffect(() => {
     if (folderResult === undefined || folderRequest === null) return;
@@ -299,7 +324,10 @@ export function RulesEditor({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (beforeSave && !(await beforeSave(draft, counted))) return null;
+      const asked = leaves.current;
+      const abandoned = () => !mounted.current || leaves.current !== asked;
+      if (beforeSave && !(await beforeSave(draft, counted, abandoned))) return null;
+      if (abandoned()) return null;
       // Edited while the save was being checked: that isn't what was asked.
       if (!sameConfig(latestDraft.current, draft)) return null;
       return isNew
