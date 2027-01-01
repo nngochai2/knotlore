@@ -12,7 +12,8 @@ import { UploadDropZone } from "@/components/upload-drop-zone";
 import { UploadReport } from "@/components/upload-report";
 import { sizeText, sortPicked, summary, throttled, type Clash, type Refused } from "@/lib/uploads";
 
-type Pending = { send: File[]; clashing: Clash[]; refused: Refused[] };
+// `retried` are the failures being tried again, dropped once the answer is in.
+type Pending = { send: File[]; clashing: Clash[]; refused: Refused[]; retried: number[] };
 
 const NOTE = "rounded-md p-2.5 text-sm";
 
@@ -88,12 +89,12 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
   React.useEffect(() => {
     if (saved > 0) refresh();
   }, [saved, refresh]);
-  const unread = state.data?.unread;
   React.useEffect(() => {
-    if (unread) void client.invalidateQueries({ queryKey: ["instance", instance.id] });
-  }, [unread, state.dataUpdatedAt, client, instance.id]);
+    if (state.dataUpdatedAt) void client.invalidateQueries({ queryKey: ["instance", instance.id] });
+  }, [state.dataUpdatedAt, client, instance.id]);
 
-  function send(files: File[], replace: File[], refused: Refused[], skipped: string[]) {
+  function send(files: File[], replace: File[], refused: Refused[], skipped: string[], retried: number[] = []) {
+    uploads.drop(instance.id, retried);
     uploads.add(
       instance.id,
       [...files.map((file) => ({ file, replace: false })), ...replace.map((file) => ({ file, replace: true }))],
@@ -102,14 +103,14 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
     );
   }
 
-  async function picked(files: File[], folders: string[]) {
+  async function picked(files: File[], folders: string[], retried: number[] = []) {
     if (files.length + folders.length === 0 || !limits.data) return;
     // As the source is now, not as it was when the page opened.
     const { data } = await state.refetch();
-    const sorted = sortPicked(files, limits.data, data?.names ?? [], folders);
+    const sorted = sortPicked(files, limits.data, data?.names ?? [], folders, uploads.sending(instance.id));
     setTooMany(sorted.tooMany);
-    if (sorted.clashing.length > 0) setPending(sorted);
-    else if (!sorted.tooMany) send(sorted.send, [], sorted.refused, []);
+    if (sorted.clashing.length > 0) setPending({ ...sorted, retried });
+    else if (!sorted.tooMany) send(sorted.send, [], sorted.refused, [], retried);
   }
 
   const answer = (replace: boolean) => {
@@ -120,8 +121,21 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
       replace ? clashing.map((c) => c.file) : [],
       pending.refused,
       replace ? [] : clashing.map((c) => c.file.name),
+      pending.retried,
     );
     setPending(null);
+  };
+
+  /** Nothing goes, but what was refused is still said. Failures stay to be tried. */
+  const cancel = () => {
+    if (pending && pending.refused.length > 0) send([], [], pending.refused, []);
+    setPending(null);
+  };
+
+  /** As if picked again, so that a replace is asked about again. */
+  const tryAgain = () => {
+    const again = uploads.retryable(instance.id);
+    void picked(again.map((a) => a.file), [], again.map((a) => a.id));
   };
 
   const count = pending?.clashing.length ?? 0;
@@ -134,7 +148,18 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
           running={instance.last_status === "pending" || instance.last_status === "running"}
         />
       )}
-      {state.isError && <p className="text-sm text-[var(--fail)]">Couldn't check this source. Reload the page.</p>}
+      {(state.isError || limits.isError) && (
+        <p role="alert" className={`${NOTE} bg-[var(--fail-soft)] text-[var(--fail)]`}>
+          Couldn't check this source, so files can't be added just now.{" "}
+          <button
+            type="button"
+            className="cursor-pointer underline"
+            onClick={() => void Promise.all([state.refetch(), limits.refetch()])}
+          >
+            Retry
+          </button>
+        </p>
+      )}
       {limits.data && (
         <UploadDropZone
           onFiles={(files, folders) => void picked(files, folders)}
@@ -149,10 +174,10 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
       <UploadReport
         items={items}
         onClose={() => uploads.clear(instance.id)}
-        onRetry={() => uploads.retry(instance.id)}
+        onRetry={tryAgain}
       />
 
-      <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+      <Dialog open={pending !== null} onOpenChange={(open) => !open && cancel()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{count === 1 ? "A file has this name already" : `${count} files have these names already`}</DialogTitle>
@@ -164,7 +189,7 @@ export function UploadPanel({ instance, runs }: { instance: Instance; runs: stri
             {pending?.clashing.map((clash) => <li key={clash.existing}>{clash.existing}</li>)}
           </ul>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPending(null)}>
+            <Button variant="outline" onClick={cancel}>
               Cancel
             </Button>
             <Button variant="outline" onClick={() => answer(false)}>

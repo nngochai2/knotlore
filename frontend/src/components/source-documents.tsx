@@ -6,10 +6,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { getDocumentNodes } from "@/api/graph";
 import { DOCUMENT_PAGE, listDocuments, type DocumentFilter, type Instance, type SourceDocument } from "@/api/instances";
-import type { Schemas } from "@/api/http";
+import { apiErrorMessage, type Schemas } from "@/api/http";
 import { listJobs } from "@/api/jobs";
 import { removeFile } from "@/api/uploads";
-import { apiErrorMessage } from "@/api/http";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RemovedFiles } from "@/components/removed-files";
 import { UploadPanel } from "@/components/upload-panel";

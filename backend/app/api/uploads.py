@@ -89,7 +89,7 @@ class UploadStateOut(ResponseModel):
     rules: Rules
     # The next run will read documents again, not only the new ones.
     rules_changed: bool
-    # There are changes no run has read.
+    # There are changes a run will start for by itself. Not after a failed one.
     unread: bool
     # The files in the source, so the page can ask about a clash before sending.
     names: list[str]
@@ -124,7 +124,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
         return UploadStateOut(
             rules=service.rules(instance)[0],
             rules_changed=service.rules_changed(instance),
-            unread=service.unread(instance_id),
+            unread=service.due(instance_id),
             names=[f.name for f in store.present(instance_id)],
             log=[UploadLogOut(time=e.time, action=e.action, name=e.name) for e in store.log(instance_id)],
         )

@@ -109,8 +109,9 @@ def create_suggest_router(
         except EmptyFolderError as exc:
             hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
             kind = _DOCUMENTS[payload.source_type]
-            message = hide(f"Found no {kind} in '{payload.source_path}' to suggest rules from.")
-            raise folder_error("empty_source", message + hint) from exc
+            message = f"Found no {kind} in '{payload.source_path}' to suggest rules from."
+            shown = hide(message) if hide(message) != message else message + hint
+            raise folder_error("empty_source", shown) from exc
         schema = schema_for(payload.source_type)
         assert schema is not None
         return SuggestOut(**as_dict(result), json_schema=schema)

@@ -246,13 +246,15 @@ def discover_folder(
         found = adapter.discover(source_path)
     except SourceNotFoundError as exc:
         hint = f" {docker.missing_folder_hint()}" if docker is not None else ""
-        raise _folder_error("source_not_found", hide(str(exc).removesuffix(NOTHING_REMOVED)) + hint) from exc
+        message = str(exc).removesuffix(NOTHING_REMOVED)
+        raise _folder_error("source_not_found", hide(message) if hide(message) != message else message + hint) from exc
     except SourceUnavailableError as exc:
         raise _folder_error("source_unavailable", hide(str(exc).removesuffix(NOTHING_REMOVED))) from exc
     if not found:
         hint = f" {docker.empty_folder_hint()}" if docker is not None else ""
-        message = hide(f"Found no documents in '{source_path}' that this config reads.")
-        raise _folder_error("empty_source", message + hint)
+        message = f"Found no documents in '{source_path}' that this config reads."
+        # Advice about mounts is no use for uploaded files.
+        raise _folder_error("empty_source", hide(message) if hide(message) != message else message + hint)
 
     if getattr(adapter, "names_documents_by_label", False):
         by_name = {doc.label: doc for doc in found}
@@ -473,15 +475,18 @@ def create_preview_router(
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:
-            raise HTTPException(404, f"Document {chosen!r} not found in '{source_path}'")
+            raise HTTPException(404, hide(f"Document {chosen!r} not found in '{source_path}'"))
 
         names: dict[str, str] = {}
         counts: Counter[str] = Counter()
         to_check: list[DocumentToCheckOut] = []
         every: dict[str, ExtractionResult] = {}
-        result = _run_dryrun_for_doc(
-            adapter, source_path, config, target.doc_id, names, counts, to_check, every
-        )
+        try:
+            result = _run_dryrun_for_doc(
+                adapter, source_path, config, target.doc_id, names, counts, to_check, every
+            )
+        except HTTPException as exc:
+            raise HTTPException(exc.status_code, hide(str(exc.detail))) from exc
         labels = {doc.doc_id: name for name, doc in by_name.items()}
         layouts = [layout.id for layout in getattr(config, "layouts", ())]
         missed, other_form = missed_lists(every, labels)

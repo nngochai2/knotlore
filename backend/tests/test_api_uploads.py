@@ -945,3 +945,33 @@ def test_an_empty_upload_source_is_named_not_located(server):
         assert resp.status_code == 422
         assert "this source's uploaded files" in resp.json()["detail"]["message"]
         assert source not in resp.text
+
+
+def test_the_page_is_not_told_a_run_will_start_after_one_failed(server):
+    source, _ = server.with_rules()
+    (server.data / "uploads" / source / "First.docx").unlink()
+    server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
+    server.settle(source)
+    time.sleep(0.2)
+
+    assert server.client.get(f"/api/instances/{source}/uploads").json()["unread"] is False
+
+
+def test_preview_errors_name_no_server_path_nor_advise_about_mounts(tmp_path):
+    server = Server(
+        tmp_path, env={"KNOTLORE_IN_CONTAINER": "1", "KNOTLORE_SOURCES_DIR": "/sources", "KNOTLORE_SOURCES_HOST": "/h/o"}
+    )
+    with server.running():
+        source = server.create()
+        folder = str(server.data / "uploads" / source)
+        empty = [
+            server.client.post("/api/configs/suggest", json={"source_type": "docx", "source_path": folder}),
+            server.client.post("/api/configs/rules/preview", data={"source_path": folder}),
+        ]
+        server.upload(source, "First.docx")
+        gone = server.client.post("/api/configs/rules/preview", data={"source_path": folder, "document": "No.docx"})
+
+        for resp in empty:
+            assert "/h/o" not in resp.text and "Docker" not in resp.text, resp.text
+        assert gone.status_code == 404
+        assert source not in gone.text, gone.text

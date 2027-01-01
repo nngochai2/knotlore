@@ -142,7 +142,7 @@ it("says that a dropped folder can't be, rather than that it is no .docx", () =>
 });
 
 describe("trying again", () => {
-  it("sends again what failed on the way, not what the server refused for what it is", async () => {
+  it("hands back what failed on the way, not what the server refused for what it is", async () => {
     const { calls, send } = held();
     const uploads = createUploads(send, { atOnce: 9, wait: async () => {} });
     const statuses = [0, 408, 500, 507, 422, 413, 409];
@@ -150,17 +150,34 @@ describe("trying again", () => {
     statuses.forEach((status, i) => calls[i].fail(status));
     await settle();
 
-    expect(summary(uploads.items("s")).retryable).toBe(4);
-    uploads.retry("s");
+    // To be sorted again, so a replace is asked about again.
+    const again = uploads.retryable("s");
 
-    expect(calls.slice(7).map((c) => [c.name, c.replace])).toEqual([
-      ["0.docx", false],
-      ["408.docx", false],
-      ["500.docx", true],
-      ["507.docx", false],
-    ]);
-    expect(summary(uploads.items("s"))).toMatchObject({ retryable: 0, failed: 3, finished: false });
+    expect(again.map((a) => a.file.name)).toEqual(["0.docx", "408.docx", "500.docx", "507.docx"]);
+    uploads.drop("s", again.map((a) => a.id));
+    expect(uploads.items("s").map((i) => i.name)).toEqual(["422.docx", "413.docx", "409.docx"]);
   });
+
+  it("is still offered after more files are picked, unless the file is among them", async () => {
+    const { calls, send } = held();
+    const uploads = createUploads(send, { atOnce: 9, wait: async () => {} });
+    uploads.add("s", [{ file: file("a.docx"), replace: false }, { file: file("b.docx"), replace: false }]);
+    calls[0].fail(0);
+    calls[1].fail(0);
+    await settle();
+
+    uploads.add("s", [{ file: file("B.docx"), replace: false }]);
+
+    expect(uploads.retryable("s").map((a) => a.file.name)).toEqual(["a.docx"]);
+    expect(uploads.items("s").map((i) => i.name)).toEqual(["a.docx", "B.docx"]);
+  });
+});
+
+it("doesn't send a name again while it is on its way", () => {
+  const sorted = sortPicked([file("A.docx")], limits, [], [], ["a.docx"]);
+
+  expect(sorted.send).toEqual([]);
+  expect(sorted.refused).toEqual([{ name: "A.docx", size: 10, reason: "Already being uploaded." }]);
 });
 
 describe("refreshing while many files are saved", () => {

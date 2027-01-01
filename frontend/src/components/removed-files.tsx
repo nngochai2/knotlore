@@ -71,7 +71,14 @@ export function RemovedFiles({ instanceId, runs }: { instanceId: string; runs: s
   if (files.length === 0 && log.length === 0 && !removed.isError) return null;
   return (
     <div className="mt-6 flex flex-col gap-3">
-      {removed.isError && <p className="text-sm text-[var(--fail)]">Couldn't load the removed files.</p>}
+      {removed.isError && (
+        <p className="text-sm text-[var(--fail)]">
+          Couldn't load the removed files.{" "}
+          <button type="button" className="cursor-pointer underline" onClick={() => void removed.refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
       {files.length > 0 && (
         <details>
           <summary className="cursor-pointer text-sm font-semibold text-[var(--ink)]">Removed files ({files.length})</summary>

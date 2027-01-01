@@ -616,7 +616,8 @@ export function Ingest() {
           {summary?.tone === "empty" && (
             <div role="alert" className="mt-3 rounded-md bg-[var(--warn-soft)] p-2 text-sm text-[var(--warn)]">
               <p>
-                Nothing was added to the graph. {noDocumentsHint(job.source_type)}
+                Nothing was added to the graph.{" "}
+                {uploadSource ? "Upload files on the source's page." : noDocumentsHint(job.source_type)}
               </p>
               <Link to={`/rules/${encodeURIComponent(job.config_id)}`} className="mt-1.5 inline-block underline">
                 Check the rules
@@ -634,7 +635,7 @@ export function Ingest() {
                   Change folder
                 </Link>
               )}
-              {failedJobWayOn(job) === "confirm_empty" && (
+              {failedJobWayOn(job) === "confirm_empty" && !uploadSource && (
                 <Button
                   size="sm"
                   variant="outline"

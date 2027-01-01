@@ -74,7 +74,13 @@ export function sizeText(bytes: number): string {
 
 /** What to send, what to ask about and what to refuse, before anything is sent.
  * The server checks it all again. */
-export function sortPicked(files: File[], limits: UploadLimits, existing: string[], folders: string[] = []) {
+export function sortPicked(
+  files: File[],
+  limits: UploadLimits,
+  existing: string[],
+  folders: string[] = [],
+  sending: string[] = [],
+) {
   const send: File[] = [];
   const clashing: Clash[] = [];
   const refused: Refused[] = [];
@@ -84,6 +90,7 @@ export function sortPicked(files: File[], limits: UploadLimits, existing: string
   }
   const inUse = new Map(existing.map((name) => [nameKey(name), name]));
   const picked = new Set<string>();
+  const onTheWay = new Set(sending.map(nameKey));
   for (const file of files) {
     const refuse = (reason: string) => refused.push({ name: file.name, size: file.size, reason });
     const key = nameKey(file.name);
@@ -91,6 +98,7 @@ export function sortPicked(files: File[], limits: UploadLimits, existing: string
     else if (file.name.startsWith("~$")) refuse("Word's lock file for an open document, not the document.");
     else if (file.size > limits.max_file_bytes) refuse(`Larger than ${sizeText(limits.max_file_bytes)}.`);
     else if (picked.has(key)) refuse("Picked twice.");
+    else if (onTheWay.has(key)) refuse("Already being uploaded.");
     else {
       picked.add(key);
       const current = inUse.get(key);
@@ -134,8 +142,8 @@ export function createUploads(
   const batches = new Map<string, UploadItem[]>();
   const queue: { instanceId: string; id: number; file: File; replace: boolean }[] = [];
   const listeners = new Set<() => void>();
-  /** What a retryable failure was sending, by item. */
-  const failed = new Map<number, (typeof queue)[number]>();
+  /** The file of each failure that can be tried again, by item. */
+  const failed = new Map<number, File>();
   const empty: UploadItem[] = [];
   let running = 0;
   let nextId = 0;
@@ -150,8 +158,7 @@ export function createUploads(
     changed();
   }
 
-  async function sendOne(job: (typeof queue)[number]) {
-    const { instanceId, id, file, replace } = job;
+  async function sendOne({ instanceId, id, file, replace }: (typeof queue)[number]) {
     update(instanceId, id, { state: "arriving", sent: 0 });
     for (let tries = 1; ; tries++) {
       try {
@@ -169,7 +176,7 @@ export function createUploads(
           continue;
         }
         const retryable = worthRetrying(error);
-        if (retryable) failed.set(id, job);
+        if (retryable) failed.set(id, file);
         const message = error instanceof Error ? error.message : String(error);
         update(instanceId, id, { state: "failed", message, retryable });
         return;
@@ -197,7 +204,11 @@ export function createUploads(
     },
     /** Adds to the source's batch, or starts a new one if that is finished. */
     add(instanceId: string, files: { file: File; replace: boolean }[], refused: Refused[] = [], skipped: string[] = []) {
-      const kept = summary(items(instanceId)).finished ? [] : items(instanceId);
+      // A finished batch goes, but for what can still be tried again.
+      const names = new Set(files.map(({ file }) => nameKey(file.name)));
+      const before = items(instanceId);
+      const kept = summary(before).finished ? before.filter((i) => i.retryable && !names.has(nameKey(i.name))) : before;
+      for (const item of before) if (!kept.includes(item)) failed.delete(item.id);
       const added: UploadItem[] = files.map(({ file }) => ({
         id: nextId++,
         name: file.name,
@@ -215,15 +226,23 @@ export function createUploads(
       changed();
       pump();
     },
-    retry(instanceId: string) {
-      for (const item of items(instanceId)) {
-        const job = item.retryable ? failed.get(item.id) : undefined;
-        if (!job) continue;
-        failed.delete(item.id);
-        queue.push(job);
-        update(instanceId, item.id, { state: "queued", sent: 0, message: undefined, retryable: false });
-      }
-      pump();
+    /** What failed on the way, to be picked again. */
+    retryable(instanceId: string) {
+      return items(instanceId).flatMap((item) => {
+        const file = item.retryable ? failed.get(item.id) : undefined;
+        return file ? [{ id: item.id, file }] : [];
+      });
+    },
+    drop(instanceId: string, ids: number[]) {
+      for (const id of ids) failed.delete(id);
+      batches.set(instanceId, items(instanceId).filter((i) => !ids.includes(i.id)));
+      changed();
+    },
+    /** What is queued or being sent. */
+    sending(instanceId: string) {
+      return items(instanceId)
+        .filter((i) => i.state === "queued" || i.state === "arriving" || i.state === "checking")
+        .map((i) => i.name);
     },
     /** Puts a finished batch's report away. */
     clear(instanceId: string) {

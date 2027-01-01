@@ -92,7 +92,8 @@ class UploadService:
         changes, read = self.store.changes(instance_id)
         return changes > read
 
-    def _due(self, instance_id: str) -> bool:
+    def due(self, instance_id: str) -> bool:
+        """Whether a run will start by itself for the source's changes."""
         changes, read = self.store.changes(instance_id)
         return changes > max(read, self.runner.attempted.get(instance_id, 0))
 
@@ -105,7 +106,7 @@ class UploadService:
     async def _follow(self, instance_id: str) -> None:
         # Since the oldest change still waiting for a run.
         since = time.monotonic()
-        while self._due(instance_id):
+        while self.due(instance_id):
             quiet = (
                 not self.arriving[instance_id]
                 and time.monotonic() - self._last_arrival.get(instance_id, 0.0) >= self.timing.quiet

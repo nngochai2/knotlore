@@ -236,10 +236,10 @@ export function SourceReview({
         },
         errorAction: (close) =>
           instance.uploads ? null : (
-          <button type="button" className="ml-2 cursor-pointer underline" onClick={() => close(onChangeFolder)}>
-            Change folder
-          </button>
-        ),
+            <button type="button" className="ml-2 cursor-pointer underline" onClick={() => close(onChangeFolder)}>
+              Change folder
+            </button>
+          ),
         noLayoutsActions: (close, editRules) => (
           <>
             <Button size="sm" onClick={() => close(() => setAsking(true))}>
