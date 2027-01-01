@@ -58,7 +58,7 @@ describe("Ingest step 3", () => {
   it("asks for the path before listing configs", () => {
     atStep3({ sourceType: "obsidian", sourcePath: "" });
     const html = render(<Ingest />, [[["instances"], { instances: [] }], [["configs"], configs]]);
-    expect(html).toContain("Enter the path to see the configs for this source.");
+    expect(html).toContain("Enter the path to see the rules for this source.");
     expect(html).not.toContain("Vault rules");
   });
 
@@ -83,8 +83,8 @@ describe("Ingest step 3", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Vault rules/);
     expect(html).toContain("Edit rules");
     expect(html).toContain("Across 2 documents in your folder");
-    expect(html).toContain("7 Task");
-    expect(html).toContain("2 Tag");
+    expect(html).toContain("7 tasks");
+    expect(html).toContain("2 tag");
     expect(html.replace(/<[^>]*>/g, "  ")).not.toMatch(/\b(TASK|TAG)\b/);
     expect(html).toContain("Fix Login Bug");
   });

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiErrorMessage } from "@/api/http";
-import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
+import { ApiError } from "@/api/http";
+import { deleteInstance, getInstance, goneMessage, renameInstance } from "@/api/instances";
 import { listJobs, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
 import { configTitle, sinkLabel, sourceLabel, sourcePlace } from "@/lib/registry";
@@ -128,7 +128,9 @@ export function InstanceDetail() {
   };
 
   if (instanceQuery.isPending) return <p className="text-sm text-[var(--ink-faint)]">Loading source…</p>;
-  if (!instance) {
+  // Removed while it was open: what is cached is no longer so.
+  const gone = goneMessage(instanceQuery.error);
+  if (!instance || gone) {
     const notFound = instanceQuery.error instanceof ApiError && instanceQuery.error.status === 404;
     return (
       <div className="pb-10">
@@ -136,12 +138,8 @@ export function InstanceDetail() {
           ← All sources
         </Link>
         <p className="text-sm text-[var(--ink-muted)]">
-          {notFound
-            ? // The server says what became of one with uploaded files (#213).
-              apiErrorMessage(instanceQuery.error) === "Source not found"
-              ? "This source doesn't exist — it may have been deleted."
-              : apiErrorMessage(instanceQuery.error)
-            : "Couldn't load this source."}
+          {gone ??
+            (notFound ? "This source doesn't exist — it may have been deleted." : "Couldn't load this source.")}
         </p>
         {!notFound && (
           <Button variant="outline" className="mt-3" onClick={() => instanceQuery.refetch()}>

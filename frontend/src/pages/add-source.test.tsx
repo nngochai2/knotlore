@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { uploads } from "@/api/uploads";
 import { ConfirmDialogProvider } from "@/components/confirm-dialog";
+import { useAddSource } from "@/hooks/use-add-source";
 import { pageState } from "@/lib/page-state";
 import { Ingest } from "@/pages/Ingest";
 
@@ -91,4 +92,29 @@ describe("step 3 for Word documents", () => {
     expect(html).toContain("Stop and continue without them");
     expect(html).not.toContain("Spec rules");
   });
+});
+
+it("leaves the uploads going when the wizard turns to another source", () => {
+  uploads.add("abc123", [{ file: { name: "b.docx", size: 10 } as File, replace: false }]);
+  pageState.set("ingest.uploadId", "abc123");
+  // No DOM to pick with: this does what the source picker does.
+  function Switch() {
+    useAddSource({
+      draft: { name: "", sourceType: "docx", sourcePath: "", sinks: ["neo4j"] },
+      isExisting: false,
+      selectedInstanceId: "",
+      selectedInstance: undefined,
+      takenNames: [],
+    }).forget();
+    return null;
+  }
+
+  renderToString(
+    <QueryClientProvider client={new QueryClient()}>
+      <Switch />
+    </QueryClientProvider>,
+  );
+
+  expect(pageState.get("ingest.uploadId")).toBeNull();
+  expect(uploads.items("abc123").map((i) => i.state)).toEqual(["arriving"]);
 });

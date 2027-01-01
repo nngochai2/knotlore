@@ -54,6 +54,7 @@ export function ConfigStep({
   instanceName,
   chosenStyle,
   uploaded = false,
+  neverRan = false,
 }: {
   sourceType: string;
   sourcePath: string;
@@ -72,6 +73,9 @@ export function ConfigStep({
   chosenStyle: string;
   /** The folder holds uploaded files, and is spoken of as those (#213). */
   uploaded?: boolean;
+  /** An upload source that never ran: its own files are the thing to suggest
+   * from, before any rules other documents were read with. */
+  neverRan?: boolean;
 }) {
   const queryClient = useQueryClient();
   const cards = configCards(configs, sourceType, instances);
@@ -121,7 +125,7 @@ export function ConfigStep({
 
   if (!ready) {
     return (
-      <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the configs for this source.</p>
+      <p className="text-sm text-[var(--ink-muted)]">Enter the path to see the rules for this source.</p>
     );
   }
   if (configsLoading) return <p className="text-sm text-[var(--ink-faint)]">Loading configs…</p>;
@@ -129,7 +133,7 @@ export function ConfigStep({
   if (cards.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-[var(--border)] p-4">
-        <p className="text-sm text-[var(--ink)]">There are no configs for this source yet.</p>
+        <p className="text-sm text-[var(--ink)]">There are no rules for this source yet.</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           {suggestable
             ? `Knotlore can read a sample of your ${uploaded ? "files" : "folder"} and suggest rules, with what each one is based on. You review them before anything is saved.`
@@ -143,15 +147,28 @@ export function ConfigStep({
                 : `Suggest rules from ${uploaded ? "these files" : "my folder"}`}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant={suggestable ? "outline" : "default"}
+          {!uploaded && (
+            <Button
+              size="sm"
+              variant={suggestable ? "outline" : "default"}
+              disabled={defaultRules.isPending}
+              onClick={() => defaultRules.mutate()}
+            >
+              {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
+            </Button>
+          )}
+        </div>
+        {uploaded && (
+          // Default rules often read little of one's own documents.
+          <button
+            type="button"
+            className="mt-2 cursor-pointer text-xs text-[var(--ink-muted)] underline"
             disabled={defaultRules.isPending}
             onClick={() => defaultRules.mutate()}
           >
-            {defaultRules.isPending ? "Creating…" : "Start from the default rules for this source"}
-          </Button>
-        </div>
+            {defaultRules.isPending ? "Creating…" : "or start from the default rules"}
+          </button>
+        )}
       </div>
     );
   }
@@ -160,15 +177,21 @@ export function ConfigStep({
   return (
     <div className="space-y-4">
       {suggestable && (
-        <div className="flex justify-end">
-          <Button size="sm" variant="outline" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
+        <div className={cn("flex", neverRan ? "justify-start" : "justify-end")}>
+          <Button
+            size="sm"
+            variant={neverRan ? "default" : "outline"}
+            disabled={suggest.isPending}
+            onClick={() => suggest.mutate()}
+          >
             {suggest.isPending
               ? `Reading your ${uploaded ? "files" : "folder"}…`
               : `Suggest from ${uploaded ? "these files" : "this folder"}`}
           </Button>
         </div>
       )}
-      <div role="group" aria-label="Config" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
+      {neverRan && <p className="text-xs text-[var(--ink-muted)]">Or use rules made for other sources:</p>}
+      <div role="group" aria-label="Rules" className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2.5">
         {cards.map((card) => {
           const chosen = card.id === configId;
           return (
@@ -268,7 +291,7 @@ function FolderPreview({ configId, sourcePath, uploaded }: { configId: string; s
               key={type}
               className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs font-medium text-[var(--ink)]"
             >
-              {count} {entityTypeName(type)}
+              {plural(count, entityTypeName(type).toLowerCase())}
             </li>
           ))}
         </ul>

@@ -6,8 +6,8 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { ApiError, apiErrorMessage } from "@/api/http";
-import { createInstance, getInstance, listDocuments, type Instance } from "@/api/instances";
+import { ApiError } from "@/api/http";
+import { createInstance, getInstance, goneMessage, listDocuments, type Instance } from "@/api/instances";
 import { getUploadState, uploads } from "@/api/uploads";
 import { NO_SOURCE_YET } from "@/components/file-adder";
 import { usePageRef, usePageState } from "@/hooks/use-page-state";
@@ -50,10 +50,7 @@ export function useAddSource({
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
     refetchInterval: 15000,
   });
-  const gone =
-    sourceQuery.error instanceof ApiError && sourceQuery.error.status === 404
-      ? apiErrorMessage(sourceQuery.error)
-      : null;
+  const gone = goneMessage(sourceQuery.error);
   const source = gone ? undefined : (sourceQuery.data ?? (id === selectedInstanceId ? selectedInstance : undefined));
   // Nothing made yet counts: it is what Add source is about to make.
   const unfinished = uploading && (source ? isUnfinished(source) : !isExisting);
@@ -101,7 +98,8 @@ export function useAddSource({
   const making = usePageRef<Promise<string> | null>("ingest.makingUpload", null);
   function ensureSource(): Promise<string> {
     if (id) return Promise.resolve(id);
-    making.current ??= createInstance({
+    if (making.current) return making.current;
+    const made: Promise<string> = createInstance({
       name: uploadSourceName(draft.name, takenNames),
       source_type: "docx",
       sinks: draft.sinks,
@@ -109,19 +107,23 @@ export function useAddSource({
       remove_if_unrun: true,
     })
       .then(({ instance_id }) => {
-        setNewId(instance_id);
+        if (making.current === made) setNewId(instance_id);
         void client.invalidateQueries({ queryKey: ["instances"] });
         return instance_id;
       })
-      .finally(() => {
-        making.current = null;
+      .catch((error: unknown) => {
+        if (making.current === made) making.current = null;
+        throw error;
       });
-    return making.current;
+    making.current = made;
+    return made;
   }
 
-  /** Forgets the source here; what happens to it is the server's business. */
+  /** Forgets the source here. Its uploads carry on: only Stop and Discard
+   * stop them. */
   function forget() {
-    if (id) uploads.stop(id);
+    // One still being made is no longer the wizard's.
+    making.current = null;
     setNewId(null);
     setResumed(null);
     setPlace(null);
@@ -142,7 +144,12 @@ export function useAddSource({
     removesAt: unfinished ? (stateQuery.data?.removes_at ?? null) : null,
     documents: filesQuery.data?.documents ?? [],
     fileCount: gone ? 0 : (filesQuery.data?.counts.all ?? 0),
-    stop: () => uploads.stop(key),
+    stop: () => {
+      uploads.stop(key);
+      refresh();
+      // One being checked as it was stopped is saved a moment later.
+      setTimeout(refresh, 3000);
+    },
     forget,
   };
 }

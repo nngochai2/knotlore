@@ -199,6 +199,8 @@ def test_whoever_still_has_it_open_is_told_what_happened(server):
     for answer in answers:
         assert answer.status_code == 404, answer.text
         detail = answer.json()["detail"]
+        # The source's page gets it marked as what became of one.
+        detail = detail["message"] if isinstance(detail, dict) else detail
         assert "wasn't run" in detail and "can recover its files until" in detail
         assert str(server.data) not in detail
 
@@ -209,6 +211,8 @@ def test_one_a_person_deleted_says_so_too(server):
         assert server.client.delete(f"/api/instances/{source}", headers=HEADER).status_code == 204
 
         detail = server.client.get(f"/api/instances/{source}").json()["detail"]
+        assert detail["gone"] is True
+        detail = detail["message"]
 
     assert "was deleted" in detail and "can recover its files until" in detail
 

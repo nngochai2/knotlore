@@ -261,7 +261,7 @@ export function createUploads(
       for (const item of items(instanceId)) {
         if (item.state !== "queued" && item.state !== "arriving" && item.state !== "checking") continue;
         sendingNow.get(item.id)?.abort();
-        update(instanceId, item.id, { state: "skipped", message: "Stopped before it was saved." });
+        update(instanceId, item.id, { state: "skipped", message: "Stopped." });
       }
     },
     /** Puts a finished batch's report away. */

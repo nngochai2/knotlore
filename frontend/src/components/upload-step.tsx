@@ -1,4 +1,5 @@
 /** Step 3's files, for a Word source whose documents are uploaded (#213). */
+import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiErrorMessage } from "@/api/http";
@@ -13,6 +14,9 @@ import type { AddSource } from "@/hooks/use-add-source";
 import { toast } from "@/hooks/use-toast";
 import { removalNote } from "@/lib/add-source";
 import { plural } from "@/lib/utils";
+
+/** Files listed before the rest are asked for. */
+const ROWS = 6;
 
 /** What whoever had a removed source open is told, in the server's words. */
 export function GoneNotice({ message, onStartOver }: { message: string; onStartOver: () => void }) {
@@ -35,7 +39,7 @@ export function UploadStep({
   add: AddSource;
   name: string;
   onName: (name: string) => void;
-  /** A source carried on with has its name; only a new one is asked for it. */
+  /** A source carried on with has its name already. */
   named: boolean;
 }) {
   const client = useQueryClient();
@@ -58,7 +62,11 @@ export function UploadStep({
     },
   });
   const discard = useMutation({
-    mutationFn: () => deleteInstance(add.id!),
+    // Stopped first, so nothing on its way fails against a source that is gone.
+    mutationFn: () => {
+      add.stop();
+      return deleteInstance(add.id!);
+    },
     onSuccess: () => {
       add.forget();
       void client.invalidateQueries({ queryKey: ["instances"] });
@@ -75,24 +83,29 @@ export function UploadStep({
     if (go) discard.mutate();
   }
 
+  // A source carried on with has a name, shown until something is typed.
+  const [typed, setTyped] = React.useState<string | null>(null);
+  const shownName = named ? (typed ?? add.source?.name ?? "") : name;
+  const [all, setAll] = React.useState(false);
+  const shown = all ? add.documents : add.documents.slice(0, ROWS);
   const more = add.fileCount - add.documents.length;
   return (
     <div className="space-y-3">
-      {!named && (
-        <div className="max-w-md">
-          <Label htmlFor="instance-name">Name (optional)</Label>
-          <Input
-            id="instance-name"
-            value={name}
-            onChange={(e) => onName(e.target.value)}
-            onBlur={() => {
-              const to = name.trim();
-              if (add.source && to && to !== add.source.name) rename.mutate(to);
-            }}
-            placeholder="Uploaded documents"
-          />
-        </div>
-      )}
+      <div className="max-w-md">
+        <Label htmlFor="instance-name">Name (optional)</Label>
+        <Input
+          id="instance-name"
+          value={shownName}
+          onChange={(e) => (named ? setTyped(e.target.value) : onName(e.target.value))}
+          onBlur={() => {
+            const to = shownName.trim();
+            if (add.source && to && to !== add.source.name) rename.mutate(to);
+            // Left blank, it keeps the name it has.
+            else if (named && !to) setTyped(null);
+          }}
+          placeholder="Uploaded documents"
+        />
+      </div>
       <FileAdder instanceId={add.id} ensureSource={add.ensureSource} currentNames={add.currentNames} />
       {add.waiting && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--ink-muted)]">
@@ -105,8 +118,8 @@ export function UploadStep({
       {add.fileCount > 0 && (
         <div>
           <h3 className="mb-1.5 text-sm font-medium text-[var(--ink)]">{plural(add.fileCount, "file")}</h3>
-          <ul className="max-h-48 overflow-y-auto rounded-lg border border-[var(--border)] text-sm [overflow-wrap:anywhere]">
-            {add.documents.map((document) => (
+          <ul className="rounded-lg border border-[var(--border)] text-sm [overflow-wrap:anywhere]">
+            {shown.map((document) => (
               <li
                 key={document.doc_id}
                 className="flex items-baseline justify-between gap-3 border-b border-[var(--border)] px-3 py-1.5 last:border-b-0"
@@ -125,7 +138,14 @@ export function UploadStep({
               </li>
             ))}
           </ul>
-          {more > 0 && <p className="mt-1 text-xs text-[var(--ink-muted)]">And {more} more.</p>}
+          {add.documents.length > ROWS && (
+            <button type="button" className="mt-1 cursor-pointer text-xs underline" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show ${add.documents.length - ROWS} more`}
+            </button>
+          )}
+          {all && more > 0 && (
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">And {more} more, listed on the source's page.</p>
+          )}
         </div>
       )}
       {add.id && (add.removesAt || add.unfinished) && (

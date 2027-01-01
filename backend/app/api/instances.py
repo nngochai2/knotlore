@@ -191,6 +191,12 @@ def create_instances_router(
         if store.overlaps(source_path):
             raise HTTPException(422, "That folder holds uploaded files, which belong to their own source.")
 
+    def removed_or_not_found(instance_id: str) -> HTTPException:
+        """For the source's page, which shows what became of one apart from
+        an address that never was a source."""
+        gone = None if runner.uploads is None else runner.uploads.gone(instance_id)
+        return HTTPException(404, {"message": gone, "gone": True} if gone else "Source not found")
+
     def not_found(instance_id: str) -> HTTPException:
         gone = None if runner.uploads is None else runner.uploads.gone(instance_id)
         return HTTPException(404, gone or "Source not found")
@@ -283,7 +289,7 @@ def create_instances_router(
     async def get_instance(instance_id: str) -> InstanceOut:
         row = instances.get_instance(instance_id)
         if row is None:
-            raise not_found(instance_id)
+            raise removed_or_not_found(instance_id)
         return out(row)
 
     @router.get("/{instance_id}/documents", response_model=DocumentListResponse)

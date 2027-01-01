@@ -21,7 +21,7 @@ A landing/home page was proposed: navbar + hero + three cards (Obsidian→Graph,
 ## Amendment (2026-12-06, #21)
 Knotlore's positioning (ADR-0027) and the v0.1 scope (ADR-0034) changed what the cards can offer: the vector sink is after v0.1, and v0.1's sources are Obsidian, docx and Azure DevOps (standing in for Jira and git history, which are deferred).
 - **Branding:** the navbar is the "Knotlore" wordmark, as text.
-- **One card per source, worded as what the graph gets from it,** the traceability source first: Azure DevOps project (work items, changesets and the files they changed), Spec documents, Obsidian vault. The graph is the only sink, so the cards don't name it. They live in `frontend/src/lib/landing.ts`, and a test keeps them in step with the source registry.
+- **One card per source, worded as what the graph gets from it,** the traceability source first: Azure DevOps project (work items, changesets and the files they changed), Word documents (called "Spec documents" until #213), Obsidian vault. The graph is the only sink, so the cards don't name it. They live in `frontend/src/lib/landing.ts`, and a test keeps them in step with the source registry.
 - **The cards cover every source × sink combination in v0.1.** The plain link stays ("Or start from a blank form") for when more sources or sinks arrive.
 - **A secondary row for someone who isn't starting an ingestion:** after `docker compose up` the sample project is already ingested, so plain links go to Instances ("See what the sample project ingested") and MCP / Plugins ("Connect your AI assistant").
 - **Not one-time:** `/` always shows the landing page, with nothing stored to skip it, and the shell's "Knotlore" wordmark links back to it.

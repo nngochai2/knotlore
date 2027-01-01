@@ -18,7 +18,7 @@ export const SOURCE_TYPES: { value: string; label: string; pathPlaceholder: stri
   },
   {
     value: "docx",
-    label: "Spec documents",
+    label: "Word documents",
     pathPlaceholder: "/path/to/folder",
     pathExample: "A folder there (in Docker, inside the container), e.g. /app/sample/sample_specs",
   },

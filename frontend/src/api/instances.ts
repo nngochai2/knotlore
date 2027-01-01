@@ -42,6 +42,13 @@ export function duplicateInstanceId(error: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+/** What the server says became of a removed source (#213), or null for any
+ * other error, such as an address that never was a source. */
+export function goneMessage(error: unknown): string | null {
+  const detail = errorDetail(error, 404) as { gone?: unknown; message?: unknown } | string | null | undefined;
+  return typeof detail === "object" && detail?.gone === true ? String(detail.message) : null;
+}
+
 export function renameInstance(instanceId: string, name: string) {
   return unwrap(api.PATCH("/api/instances/{instance_id}", { ...byId(instanceId), body: { name } }));
 }
