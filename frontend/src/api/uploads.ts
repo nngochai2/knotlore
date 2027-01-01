@@ -57,7 +57,7 @@ function failure(request: XMLHttpRequest): UploadError {
 }
 
 /** `XMLHttpRequest`, since `fetch` can't say how much of a body has been sent. */
-export const sendFile: Sender = (file, { instanceId, replace, onSent }) =>
+export const sendFile: Sender = (file, { instanceId, replace, onSent, signal }) =>
   new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const query = new URLSearchParams({ name: file.name, replace: String(replace) });
@@ -69,6 +69,8 @@ export const sendFile: Sender = (file, { instanceId, replace, onSent }) =>
     request.onload = () => (request.status >= 200 && request.status < 300 ? resolve() : reject(failure(request)));
     request.onerror = () =>
       reject(new UploadError(0, "The upload didn't finish. Check the connection and try again."));
+    request.onabort = () => reject(new UploadError(0, "Stopped."));
+    signal.addEventListener("abort", () => request.abort());
     request.send(file);
   });
 

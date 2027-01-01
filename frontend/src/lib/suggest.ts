@@ -25,6 +25,8 @@ export type SuggestedDraft = {
   /** How much of the folder the draft is based on, when not all of it. */
   sample?: { scanned: number; found: number } | null;
   sourcePath: string;
+  /** The folder holds uploaded files, and is spoken of as those (#213). */
+  uploaded?: boolean;
 };
 
 export function suggestedName(instanceName: string): string {
@@ -34,7 +36,12 @@ export function suggestedName(instanceName: string): string {
 /** The suggestion as a config not yet saved, under a new id. */
 export function suggestedDraft(
   result: ConfigSuggestion,
-  { instanceName, takenIds, sourcePath }: { instanceName: string; takenIds: string[]; sourcePath: string },
+  {
+    instanceName,
+    takenIds,
+    sourcePath,
+    uploaded,
+  }: { instanceName: string; takenIds: string[]; sourcePath: string; uploaded?: boolean },
 ): SuggestedDraft {
   const name = suggestedName(instanceName);
   return {
@@ -47,9 +54,10 @@ export function suggestedDraft(
     },
     suggestions: result.suggestions,
     unmapped: result.unmapped,
-    notice: sampledNotice(result),
+    notice: sampledNotice(result, uploaded),
     sample: result.sampled ? { scanned: result.scanned, found: result.found } : null,
     sourcePath,
+    uploaded,
   };
 }
 
@@ -59,10 +67,19 @@ const DOCUMENTS: Record<string, [string, string]> = {
 };
 
 /** Says when only part of the folder was read, or null. */
-export function sampledNotice(result: Pick<ConfigSuggestion, "sampled" | "scanned" | "found" | "source_type">) {
+export function sampledNotice(
+  result: Pick<ConfigSuggestion, "sampled" | "scanned" | "found" | "source_type">,
+  uploaded = false,
+) {
   if (!result.sampled) return null;
   const [one, many] = DOCUMENTS[result.source_type] ?? ["document", "documents"];
   const count = (n: number) => n.toLocaleString("en-US");
+  if (uploaded) {
+    return (
+      `The rules were drafted from ${count(result.scanned)} of your ${count(result.found)} files. ` +
+      "The review's counts cover them all."
+    );
+  }
   return (
     `Only part of your folder was read: ${count(result.scanned)} of ${count(result.found)} ` +
     `${result.found === 1 ? one : many}. The suggestions are based on those.`

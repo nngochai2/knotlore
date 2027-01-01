@@ -53,6 +53,7 @@ export function ConfigStep({
   onSuggested,
   instanceName,
   chosenStyle,
+  uploaded = false,
 }: {
   sourceType: string;
   sourcePath: string;
@@ -69,6 +70,8 @@ export function ConfigStep({
   /** What a config made from the default rules is named after. */
   instanceName: string;
   chosenStyle: string;
+  /** The folder holds uploaded files, and is spoken of as those (#213). */
+  uploaded?: boolean;
 }) {
   const queryClient = useQueryClient();
   const cards = configCards(configs, sourceType, instances);
@@ -98,7 +101,12 @@ export function ConfigStep({
   const suggest = useMutation({
     mutationFn: () => suggestConfig(sourceType, path),
     onSuccess: (result) => {
-      const draft = suggestedDraft(result, { instanceName, takenIds: configs.map((c) => c.id), sourcePath: path });
+      const draft = suggestedDraft(result, {
+        instanceName,
+        takenIds: configs.map((c) => c.id),
+        sourcePath: path,
+        uploaded,
+      });
       startGuided(draft.detail.id, true);
       onSuggested(draft);
     },
@@ -124,13 +132,15 @@ export function ConfigStep({
         <p className="text-sm text-[var(--ink)]">There are no configs for this source yet.</p>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
           {suggestable
-            ? "Knotlore can read a sample of your folder and suggest rules, with what each one is based on. You review them before anything is saved."
+            ? `Knotlore can read a sample of your ${uploaded ? "files" : "folder"} and suggest rules, with what each one is based on. You review them before anything is saved.`
             : "Start from the default rules, then fit them to your folder in the editor that opens."}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {suggestable && (
             <Button size="sm" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-              {suggest.isPending ? "Reading your folder…" : "Suggest rules from my folder"}
+              {suggest.isPending
+                ? `Reading your ${uploaded ? "files" : "folder"}…`
+                : `Suggest rules from ${uploaded ? "these files" : "my folder"}`}
             </Button>
           )}
           <Button
@@ -152,7 +162,9 @@ export function ConfigStep({
       {suggestable && (
         <div className="flex justify-end">
           <Button size="sm" variant="outline" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
-            {suggest.isPending ? "Reading your folder…" : "Suggest from this folder"}
+            {suggest.isPending
+              ? `Reading your ${uploaded ? "files" : "folder"}…`
+              : `Suggest from ${uploaded ? "these files" : "this folder"}`}
           </Button>
         </div>
       )}
@@ -189,7 +201,7 @@ export function ConfigStep({
             </Button>
           </div>
           {hasFolderPath(sourceType) ? (
-            <FolderPreview configId={selected.id} sourcePath={sourcePath} />
+            <FolderPreview configId={selected.id} sourcePath={sourcePath} uploaded={uploaded} />
           ) : (
             <p className="text-xs text-[var(--ink-muted)]">
               A preview against your project isn&apos;t available here. Edit rules previews them against the sample
@@ -205,7 +217,7 @@ export function ConfigStep({
 /** What the selected config extracts from the user's folder: counts by
  * entity type across it, and a few nodes from one document. A dry run on the
  * server: nothing is written (#152). */
-function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath: string }) {
+function FolderPreview({ configId, sourcePath, uploaded }: { configId: string; sourcePath: string; uploaded: boolean }) {
   const path = useDebouncedValue(sourcePath.trim(), PATH_SETTLE_MS);
   const [picked, setPicked] = usePageState<PickedDocument>("ingest.previewDocument", null);
   const document = previewDocumentFor(picked, path);
@@ -228,7 +240,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
   // Still typing: what's shown would be for a folder the field no longer names.
   const settling = sourcePath.trim() !== path;
   if (path === "" || settling || (query.isPending && query.fetchStatus !== "idle")) {
-    return <p className="text-xs text-[var(--ink-faint)]">Previewing your folder…</p>;
+    return <p className="text-xs text-[var(--ink-faint)]">Previewing your {uploaded ? "files" : "folder"}…</p>;
   }
   if (query.isError) {
     const folder = folderPreviewError(query.error);
@@ -247,7 +259,7 @@ function FolderPreview({ configId, sourcePath }: { configId: string; sourcePath:
     <div className={cn("space-y-3", query.isFetching && "opacity-60")} aria-busy={query.isFetching}>
       <div>
         <p className="text-xs text-[var(--ink-muted)]">
-          Across {plural(summary.documentCount, "document")} in your folder
+          Across {plural(summary.documentCount, "document")} {uploaded ? "you uploaded" : "in your folder"}
           {summary.counts.length === 0 && ", this config extracts nothing"}:
         </p>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">

@@ -16,7 +16,7 @@ export function getInstance(instanceId: string) {
 }
 
 export type SourceDocument = Schemas["DocumentOut"];
-export type DocumentFilter = "all" | "problems";
+export type DocumentFilter = "all" | "problems" | "unread";
 
 export const DOCUMENT_PAGE = 50;
 
@@ -30,7 +30,8 @@ export function listDocuments(instanceId: string, query: { q: string; state: Doc
 }
 
 export function createInstance(payload: CreateInstanceRequest) {
-  return unwrap(api.POST("/api/instances", { body: payload }));
+  // The header is what lets an upload source be made (#212).
+  return unwrap(api.POST("/api/instances", { body: payload, headers: APP_HEADER }));
 }
 
 /** The id of the instance that already owns this source and sinks, from a

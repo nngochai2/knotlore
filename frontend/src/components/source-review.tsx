@@ -205,7 +205,7 @@ export function SourceReview({
         detail,
         sourcePath: instance.source_path,
         stateScope: scope,
-        hint: <Hint status={instance.last_status} />,
+        hint: <Hint status={instance.last_status} uploaded={instance.uploads} />,
         saveBlocked: shared === null,
         beforeSave: async (data, counted, abandoned, counting) => {
           // Never over the question about leaving, or after it.
@@ -310,10 +310,10 @@ function SharedBy({ names }: { names: string[] }) {
   );
 }
 
-function Hint({ status }: { status: Instance["last_status"] }) {
+function Hint({ status, uploaded }: { status: Instance["last_status"]; uploaded: boolean }) {
   return (
     <>
-      Read from this source&apos;s folder. Nothing is saved until you click Save.
+      Read from this source&apos;s {uploaded ? "files" : "folder"}. Nothing is saved until you click Save.
       {(status === "failed" || status === "cancelled") && (
         <span className="text-[var(--warn)]">
           {" "}

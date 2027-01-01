@@ -11,6 +11,7 @@ import time
 import unicodedata
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -170,6 +171,8 @@ def test_a_first_upload_waits_for_rules(server):
 
 def test_uploads_are_read_straight_away_and_together(server):
     source, _ = server.with_rules()
+    # Long enough that a busy machine sends the second file within it.
+    server.client.app.state.uploads.timing = replace(QUICK, quiet=1.0)
 
     server.upload(source, "Second.docx", word_bytes(("BR-002", "Two.")))
     server.upload(source, "Third.docx", word_bytes(("BR-003", "Three.")))

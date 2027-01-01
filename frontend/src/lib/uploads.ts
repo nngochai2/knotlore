@@ -15,7 +15,7 @@ export class UploadError extends Error {
 
 export type Sender = (
   file: File,
-  options: { instanceId: string; replace: boolean; onSent: (bytes: number) => void },
+  options: { instanceId: string; replace: boolean; onSent: (bytes: number) => void; signal: AbortSignal },
 ) => Promise<void>;
 
 export type Refused = { name: string; size: number; reason: string };
@@ -145,6 +145,8 @@ export function createUploads(
   /** The file of each failure that can be tried again, by item. */
   const failed = new Map<number, File>();
   const empty: UploadItem[] = [];
+  /** What stops each file being sent, by item. */
+  const sendingNow = new Map<number, AbortController>();
   let running = 0;
   let nextId = 0;
 
@@ -160,16 +162,21 @@ export function createUploads(
 
   async function sendOne({ instanceId, id, file, replace }: (typeof queue)[number]) {
     update(instanceId, id, { state: "arriving", sent: 0 });
+    const { signal } = sendingNow.get(id)!;
     for (let tries = 1; ; tries++) {
+      if (signal.aborted) return;
       try {
         await send(file, {
           instanceId,
           replace,
+          signal,
           onSent: (sent) => update(instanceId, id, { sent, state: sent >= file.size ? "checking" : "arriving" }),
         });
         update(instanceId, id, { state: "saved", sent: file.size });
         return;
       } catch (error) {
+        // `stop` has already said what became of it.
+        if (signal.aborted) return;
         if (error instanceof UploadError && error.status === 503 && tries < BUSY_TRIES) {
           await wait(Math.min(500 * tries, 5000));
           update(instanceId, id, { state: "arriving", sent: 0 });
@@ -187,7 +194,10 @@ export function createUploads(
   function pump() {
     while (running < atOnce && queue.length > 0) {
       running++;
-      void sendOne(queue.shift()!).finally(() => {
+      const next = queue.shift()!;
+      sendingNow.set(next.id, new AbortController());
+      void sendOne(next).finally(() => {
+        sendingNow.delete(next.id);
         running--;
         pump();
         changed();
@@ -243,6 +253,16 @@ export function createUploads(
       return items(instanceId)
         .filter((i) => i.state === "queued" || i.state === "arriving" || i.state === "checking")
         .map((i) => i.name);
+    },
+    /** Gives up on what isn't saved yet, so one that hangs can't hold up
+     * the rest. */
+    stop(instanceId: string) {
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].instanceId === instanceId) queue.splice(i, 1);
+      for (const item of items(instanceId)) {
+        if (item.state !== "queued" && item.state !== "arriving" && item.state !== "checking") continue;
+        sendingNow.get(item.id)?.abort();
+        update(instanceId, item.id, { state: "skipped", message: "Stopped before it was saved." });
+      }
     },
     /** Puts a finished batch's report away. */
     clear(instanceId: string) {

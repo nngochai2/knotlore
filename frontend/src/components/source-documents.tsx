@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { usePageState } from "@/hooks/use-page-state";
+import { justReadNotice } from "@/lib/add-source";
 import { DOCUMENT_STATES, documentName, latestRunNotice, requirementCount } from "@/lib/documents";
 import { entityTypeName } from "@/lib/type-names";
 import { cn } from "@/lib/utils";
@@ -80,6 +81,7 @@ function Row({
       </div>
       <div>
         <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", state.style)}>{state.text}</span>
+        {document.unread && <span className="mt-1 block text-[11px] text-[var(--warn)]">Not all read</span>}
       </div>
       <div className="text-xs text-[var(--ink-muted)]">
         <span className="lg:hidden">{notes ? "Type: " : "Requirements: "}</span>
@@ -143,8 +145,9 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
   const latest = useQuery({
     queryKey: ["jobs", "latest", instance.id, runs],
     queryFn: () => listJobs({ instanceId: instance.id, limit: 1 }),
-    enabled: instance.last_status === "failed",
+    enabled: instance.last_status === "failed" || (instance.last_status === "completed" && instance.source_type === "docx"),
   });
+  const missed = instance.last_status === "completed" ? justReadNotice(latest.data?.jobs[0]) : null;
   const notice = ranNotCompleted ? latestRunNotice(instance.last_status, latest.data?.jobs[0]?.error ?? null) : null;
 
   // A run can leave fewer documents than the page shown starts at.
@@ -192,6 +195,9 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
     ["all", counts ? `All (${counts.all})` : "All"],
     ["problems", counts ? `With warnings or failures (${counts.warning + counts.failed})` : "With warnings or failures"],
   ];
+  if (counts && (counts.unread > 0 || filter === "unread")) {
+    filters.push(["unread", `Not all read (${counts.unread})`]);
+  }
 
   return (
     <div className="mt-4">
@@ -208,6 +214,15 @@ export function SourceDocuments({ instance, runs }: { instance: Instance; runs: 
           {notice}{" "}
           <Link to="?tab=runs" replace className="underline">
             See runs
+          </Link>
+        </p>
+      )}
+
+      {missed && (
+        <p role="status" className="mb-3 rounded-md bg-[var(--warn-soft)] p-2.5 text-sm text-[var(--warn)]">
+          {missed}{" "}
+          <Link to="?review=1" replace className="underline">
+            Review rules
           </Link>
         </p>
       )}

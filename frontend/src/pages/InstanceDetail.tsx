@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@/api/http";
+import { ApiError, apiErrorMessage } from "@/api/http";
 import { deleteInstance, getInstance, renameInstance } from "@/api/instances";
 import { listJobs, type Job } from "@/api/jobs";
 import { listConfigs } from "@/api/configs";
@@ -19,6 +19,7 @@ import { noDocumentsHint, outcomeCounts } from "@/lib/job-status";
 import { toast } from "@/hooks/use-toast";
 import { hasFolderPath } from "@/lib/folder-change";
 import { hasDocumentsTab } from "@/lib/documents";
+import { isUnfinished } from "@/lib/add-source";
 import { cn } from "@/lib/utils";
 import { useRestoredScroll } from "@/hooks/use-page-state";
 
@@ -135,7 +136,12 @@ export function InstanceDetail() {
           ← All sources
         </Link>
         <p className="text-sm text-[var(--ink-muted)]">
-          {notFound ? "This source doesn't exist — it may have been deleted." : "Couldn't load this source."}
+          {notFound
+            ? // The server says what became of one with uploaded files (#213).
+              apiErrorMessage(instanceQuery.error) === "Source not found"
+              ? "This source doesn't exist — it may have been deleted."
+              : apiErrorMessage(instanceQuery.error)
+            : "Couldn't load this source."}
         </p>
         {!notFound && (
           <Button variant="outline" className="mt-3" onClick={() => instanceQuery.refetch()}>
@@ -166,7 +172,7 @@ export function InstanceDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate(`/ingest?instance_id=${instance.id}`)}>
-            Run again
+            {isUnfinished(instance) ? "Finish adding" : "Run again"}
           </Button>
           <Button
             variant="outline"
@@ -177,7 +183,8 @@ export function InstanceDetail() {
           >
             Rename
           </Button>
-          {instance.source_type === "docx" && (
+          {/* There are no rules to review before the first run. */}
+          {instance.source_type === "docx" && !isUnfinished(instance) && (
             <Button id={REVIEW_BUTTON} variant="outline" onClick={() => setReview(true)}>
               Review rules
             </Button>

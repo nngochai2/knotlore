@@ -1,0 +1,150 @@
+/** The upload source Add source is filling (#213): made at the first file,
+ * carried on with if it was left unrun, and gone if someone removed it.
+ *
+ * What the user chose is page state (ADR-0045), so it is there again after
+ * leaving during an upload; the uploads themselves live outside the page. */
+import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { ApiError, apiErrorMessage } from "@/api/http";
+import { createInstance, getInstance, listDocuments, type Instance } from "@/api/instances";
+import { getUploadState, uploads } from "@/api/uploads";
+import { NO_SOURCE_YET } from "@/components/file-adder";
+import { usePageRef, usePageState } from "@/hooks/use-page-state";
+import { isUnfinished, uploadSourceName, waitingFor, type Place } from "@/lib/add-source";
+import { summary, throttled } from "@/lib/uploads";
+
+export function useAddSource({
+  draft,
+  isExisting,
+  selectedInstanceId,
+  selectedInstance,
+  takenNames,
+}: {
+  draft: { name: string; sourceType: string; sourcePath: string; sinks: string[] };
+  isExisting: boolean;
+  selectedInstanceId: string;
+  selectedInstance: Instance | undefined;
+  takenNames: string[];
+}) {
+  const client = useQueryClient();
+  const [chosenPlace, setPlace] = usePageState<Place | null>("ingest.place", null);
+  // A link that brings a folder's path means that folder.
+  const place: Place = chosenPlace ?? (draft.sourcePath ? "folder" : "upload");
+  const [newId, setNewId] = usePageState<string | null>("ingest.uploadId", null);
+  // Kept, so a source removed while it is open is still known to have been one.
+  const [resumed, setResumed] = usePageState<string | null>("ingest.resumedUpload", null);
+  React.useEffect(() => {
+    if (isExisting && selectedInstance?.uploads) setResumed(selectedInstance.id);
+  }, [isExisting, selectedInstance, setResumed]);
+
+  const uploading = isExisting
+    ? !!selectedInstance?.uploads || (!selectedInstance && resumed === selectedInstanceId && resumed !== null)
+    : draft.sourceType === "docx" && place === "upload";
+  const id = !uploading ? null : isExisting ? selectedInstanceId : newId;
+
+  const sourceQuery = useQuery({
+    queryKey: ["instance", id],
+    queryFn: () => getInstance(id!),
+    enabled: id !== null,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
+    refetchInterval: 15000,
+  });
+  const gone =
+    sourceQuery.error instanceof ApiError && sourceQuery.error.status === 404
+      ? apiErrorMessage(sourceQuery.error)
+      : null;
+  const source = gone ? undefined : (sourceQuery.data ?? (id === selectedInstanceId ? selectedInstance : undefined));
+  // Nothing made yet counts: it is what Add source is about to make.
+  const unfinished = uploading && (source ? isUnfinished(source) : !isExisting);
+
+  const key = id ?? NO_SOURCE_YET;
+  const items = React.useSyncExternalStore(uploads.subscribe, () => uploads.items(key), () => uploads.items(key));
+  const saved = summary(items).saved;
+  const waiting = uploading ? waitingFor(items) : null;
+
+  const stateQuery = useQuery({
+    queryKey: ["uploadState", id, "wizard"],
+    queryFn: () => getUploadState(id!),
+    enabled: id !== null && !gone,
+  });
+  const filesQuery = useQuery({
+    queryKey: ["documents", id, "wizard"],
+    queryFn: () => listDocuments(id!, { q: "", state: "all", offset: 0 }),
+    enabled: id !== null && !gone,
+  });
+
+  const refresh = React.useMemo(
+    () =>
+      throttled(() => {
+        for (const name of ["uploadState", "documents", "instance"]) {
+          void client.invalidateQueries({ queryKey: [name, id] });
+        }
+      }, 1500),
+    [client, id],
+  );
+  React.useEffect(() => {
+    if (saved > 0) refresh();
+  }, [saved, refresh]);
+
+  // Rules tried on the files before these ones say nothing about them now.
+  const files = stateQuery.data?.names.join("\n");
+  const path = source?.source_path;
+  React.useEffect(() => {
+    if (path === undefined || files === undefined) return;
+    void client.invalidateQueries({
+      predicate: (query) => query.queryKey[2] === "folder-preview" && query.queryKey[3] === path,
+    });
+  }, [client, path, files, saved]);
+
+  // One source, however many files are picked while it is being made.
+  const making = usePageRef<Promise<string> | null>("ingest.makingUpload", null);
+  function ensureSource(): Promise<string> {
+    if (id) return Promise.resolve(id);
+    making.current ??= createInstance({
+      name: uploadSourceName(draft.name, takenNames),
+      source_type: "docx",
+      sinks: draft.sinks,
+      uploads: true,
+      remove_if_unrun: true,
+    })
+      .then(({ instance_id }) => {
+        setNewId(instance_id);
+        void client.invalidateQueries({ queryKey: ["instances"] });
+        return instance_id;
+      })
+      .finally(() => {
+        making.current = null;
+      });
+    return making.current;
+  }
+
+  /** Forgets the source here; what happens to it is the server's business. */
+  function forget() {
+    if (id) uploads.stop(id);
+    setNewId(null);
+    setResumed(null);
+    setPlace(null);
+  }
+
+  return {
+    place,
+    setPlace,
+    uploading,
+    unfinished,
+    id,
+    newId,
+    source,
+    gone,
+    waiting,
+    ensureSource,
+    currentNames: async () => (id ? ((await stateQuery.refetch()).data?.names ?? []) : []),
+    removesAt: unfinished ? (stateQuery.data?.removes_at ?? null) : null,
+    documents: filesQuery.data?.documents ?? [],
+    fileCount: gone ? 0 : (filesQuery.data?.counts.all ?? 0),
+    stop: () => uploads.stop(key),
+    forget,
+  };
+}
+
+export type AddSource = ReturnType<typeof useAddSource>;
