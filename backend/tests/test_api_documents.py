@@ -63,6 +63,7 @@ def test_documents_are_listed_by_name_with_their_state(client, hashes):
         "warning": "No text for REQ-2.",
         "error": None,
         "last_read_at": "2026-01-01T10:00:00+00:00",
+        "file_id": None,
     }
     assert body["total"] == 3
     assert body["counts"] == {"all": 3, "warning": 1, "failed": 1}

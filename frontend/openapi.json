@@ -458,17 +458,34 @@
             "type": "array"
           },
           "source_path": {
-            "title": "Source Path",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
           },
           "source_type": {
             "title": "Source Type",
             "type": "string"
+          },
+          "uploads": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploads"
           }
         },
         "required": [
           "source_type",
-          "source_path",
           "sinks"
         ],
         "title": "CreateInstanceRequest",
@@ -895,6 +912,17 @@
             ],
             "title": "Error"
           },
+          "file_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
           "label": {
             "anyOf": [
               {
@@ -918,13 +946,21 @@
             "title": "Last Read At"
           },
           "state": {
-            "enum": [
-              "read",
-              "warning",
-              "failed"
+            "anyOf": [
+              {
+                "enum": [
+                  "read",
+                  "warning",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "type": "string"
+              }
             ],
-            "title": "State",
-            "type": "string"
+            "title": "State"
           },
           "warning": {
             "anyOf": [
@@ -944,7 +980,8 @@
           "state",
           "warning",
           "error",
-          "last_read_at"
+          "last_read_at",
+          "file_id"
         ],
         "title": "DocumentOut",
         "type": "object"
@@ -1530,6 +1567,10 @@
           "updated_at": {
             "title": "Updated At",
             "type": "string"
+          },
+          "uploads": {
+            "title": "Uploads",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1544,6 +1585,7 @@
           "last_status",
           "last_run_at",
           "last_config_id",
+          "uploads",
           "last_job_outcomes"
         ],
         "title": "InstanceOut",
@@ -1613,7 +1655,8 @@
               {
                 "enum": [
                   "source_not_found",
-                  "empty_source"
+                  "empty_source",
+                  "files_missing"
                 ],
                 "type": "string"
               },
@@ -2508,6 +2551,69 @@
         "title": "RelationshipWriteOut",
         "type": "object"
       },
+      "RemovedFileOut": {
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_in_use": {
+            "title": "Name In Use",
+            "type": "boolean"
+          },
+          "removed_at": {
+            "title": "Removed At",
+            "type": "string"
+          },
+          "still_in_graph": {
+            "title": "Still In Graph",
+            "type": "boolean"
+          },
+          "why": {
+            "enum": [
+              "removed",
+              "replaced"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "name",
+          "why",
+          "removed_at",
+          "expires_at",
+          "still_in_graph",
+          "name_in_use"
+        ],
+        "title": "RemovedFileOut",
+        "type": "object"
+      },
+      "RemovedFilesResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "RemovedFilesResponse",
+        "type": "object"
+      },
       "RetypeRelationshipRequest": {
         "properties": {
           "type": {
@@ -3070,6 +3176,126 @@
           }
         },
         "title": "UpdateInstanceRequest",
+        "type": "object"
+      },
+      "UploadLimitsOut": {
+        "properties": {
+          "keep_days": {
+            "title": "Keep Days",
+            "type": "integer"
+          },
+          "max_file_bytes": {
+            "title": "Max File Bytes",
+            "type": "integer"
+          },
+          "max_files": {
+            "title": "Max Files",
+            "type": "integer"
+          },
+          "max_total_bytes": {
+            "title": "Max Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_file_bytes",
+          "max_files",
+          "max_total_bytes",
+          "keep_days"
+        ],
+        "title": "UploadLimitsOut",
+        "type": "object"
+      },
+      "UploadLogOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "action",
+          "name"
+        ],
+        "title": "UploadLogOut",
+        "type": "object"
+      },
+      "UploadStateOut": {
+        "properties": {
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/UploadLogOut"
+            },
+            "title": "Log",
+            "type": "array"
+          },
+          "rules": {
+            "enum": [
+              "none",
+              "missing",
+              "ok"
+            ],
+            "title": "Rules",
+            "type": "string"
+          },
+          "rules_changed": {
+            "title": "Rules Changed",
+            "type": "boolean"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rules",
+          "rules_changed",
+          "unread",
+          "log"
+        ],
+        "title": "UploadStateOut",
+        "type": "object"
+      },
+      "UploadedFileOut": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "replaced": {
+            "title": "Replaced",
+            "type": "boolean"
+          },
+          "rules": {
+            "enum": [
+              "none",
+              "missing",
+              "ok"
+            ],
+            "title": "Rules",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "name",
+          "replaced",
+          "rules"
+        ],
+        "title": "UploadedFileOut",
         "type": "object"
       },
       "ValidationError": {
@@ -4180,6 +4406,24 @@
       },
       "post": {
         "operationId": "create_instance_api_instances_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-knotlore-request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knotlore-Request"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4229,6 +4473,22 @@
             "schema": {
               "title": "Instance Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knotlore-request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knotlore-Request"
             }
           }
         ],
@@ -4429,6 +4689,308 @@
         "summary": "List Documents",
         "tags": [
           "instances"
+        ]
+      }
+    },
+    "/api/instances/{instance_id}/files": {
+      "put": {
+        "operationId": "upload_file_api_instances__instance_id__files_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replace",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Replace",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knotlore-request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knotlore-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedFileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload File",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/instances/{instance_id}/files/removed": {
+      "get": {
+        "operationId": "removed_files_api_instances__instance_id__files_removed_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "title": "Instance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedFilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Removed Files",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/instances/{instance_id}/files/{file_id}": {
+      "delete": {
+        "operationId": "remove_file_api_instances__instance_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knotlore-request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knotlore-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove File",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/instances/{instance_id}/files/{file_id}/restore": {
+      "post": {
+        "operationId": "restore_file_api_instances__instance_id__files__file_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replace",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Replace",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-knotlore-request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Knotlore-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore File",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/instances/{instance_id}/uploads": {
+      "get": {
+        "operationId": "upload_state_api_instances__instance_id__uploads_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "title": "Instance Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload State",
+        "tags": [
+          "uploads"
         ]
       }
     },
@@ -4916,6 +5478,27 @@
         "summary": "Runtime",
         "tags": [
           "runtime"
+        ]
+      }
+    },
+    "/api/uploads/limits": {
+      "get": {
+        "operationId": "upload_limits_api_uploads_limits_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadLimitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Upload Limits",
+        "tags": [
+          "uploads"
         ]
       }
     }

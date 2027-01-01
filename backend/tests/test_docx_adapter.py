@@ -11,6 +11,7 @@ import pytest
 
 from app.pipeline.rules.schema import RuleContext, load_rule_file
 from app.pipeline.sources.docx import DocxSourceAdapter
+from word_files import word_bytes
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 DOCS_DIR = FIXTURES_DIR / "docs"
@@ -184,3 +185,17 @@ def test_discovered_documents_are_labelled_with_their_folder_relative_path(tmp_p
     [found] = DocxSourceAdapter(rule_file).discover(str(tmp_path))
 
     assert found.label == "specs/Billing spec.docx"
+
+
+def test_a_file_changed_after_it_was_listed_is_recorded_as_what_was_read(tmp_path):
+    """A run records the hash of the content it read, or putting the listed
+    content back would be taken for unchanged (#212)."""
+    (tmp_path / "Spec.docx").write_bytes(word_bytes(("BR-001", "One.")))
+    adapter = DocxSourceAdapter(load_rule_file(str(RULE_PATH)))
+    [listed] = adapter.discover(str(tmp_path))
+    (tmp_path / "Spec.docx").write_bytes(word_bytes(("BR-001", "Two.")))
+    [now] = adapter.discover(str(tmp_path))
+
+    loaded = adapter.load(listed)
+
+    assert loaded.doc.content_hash == now.content_hash != listed.content_hash

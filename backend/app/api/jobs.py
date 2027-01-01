@@ -135,6 +135,11 @@ def create_jobs_router(runner: JobRunner, configs: ConfigsStore) -> APIRouter:
         if config_path is None:
             raise not_found
 
+        # Two runs at once would each read files the other is about (#212).
+        if runner.uploads is not None and runner.uploads.is_upload_source(instance.id):
+            if runner.is_busy(instance.id):
+                raise HTTPException(409, "A job is already running for this source")
+
         job_id = await runner.start(
             instance_id=instance.id,
             source_type=instance.source_type,

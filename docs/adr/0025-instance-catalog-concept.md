@@ -50,3 +50,6 @@ An Instance's page lists its documents, so their latest state is kept per Instan
 
 - A run drops the state of documents it didn't find, after its removals. A run that finds none does so only when told the source is empty (`allow_empty_source`): where nothing is recorded it still succeeds ([ADR-0008](0008-doc-removal-triggers-cleanup.md)), and the list is left as it was.
 - Deleting an Instance deletes its states.
+
+## Amendment (2027-01-01, #212)
+An upload source's `source_path` is a folder Knotlore makes, which can't be changed by hand. Deleting the Instance also sets its files aside for 30 days. See [ADR-0051](0051-documents-uploaded-from-the-browser.md).

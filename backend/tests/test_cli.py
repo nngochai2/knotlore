@@ -9,6 +9,8 @@ from collections.abc import Collection
 import sys
 from pathlib import Path
 
+import pytest
+
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -17,6 +19,8 @@ import cli
 from fakes_jobs import WarningSource, doc
 from app.jobs.store import HashStore, InstanceStore, connect
 from app.llm import ollama_client
+from app.uploads.store import UploadStore
+from word_files import word_bytes
 from app.pipeline.types import DeleteReport, ExtractionResult, SinkReport
 
 
@@ -351,3 +355,46 @@ def test_run_ingest_prints_the_run_warnings_and_succeeds(tmp_path, capsys):
 
     assert code == 0
     assert "  WARNING History was cut." in capsys.readouterr().out
+
+
+def test_run_ingest_of_an_upload_source_removes_nothing_when_a_file_is_lost(tmp_path, monkeypatch, capsys):
+    """#212: the records say what should be in the folder."""
+    monkeypatch.setenv("KNOTLORE_DATA_DIR", str(tmp_path / "data"))
+    db = str(tmp_path / "db.sqlite3")
+    conn = connect(db)
+    uploads = UploadStore(conn, tmp_path / "data")
+    folder = uploads.create_source("one")
+    InstanceStore(conn).create_instance("one", "One", "docx", str(folder), ["neo4j"], "2026-01-01")
+    staged = uploads.new_staging_path()
+    staged.write_bytes(word_bytes())
+    uploads.add("one", staged, "Spec.docx", replace=False, address="x")
+    args = cli.parse_args(
+        ["ingest", "--source", "docx", "--path", str(folder), "--config",
+         str(BACKEND_ROOT / "tests" / "fixtures" / "br_requirements.yml"), "--sink", "neo4j", "--db", db]
+    )
+    sink = RecordingSink()
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 0
+    sink.deletes.clear()
+
+    (folder / "Spec.docx").unlink()
+
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 1
+    assert "Spec.docx" in capsys.readouterr().err
+    assert sink.deletes == []
+
+
+@pytest.mark.parametrize("path", ["data", "data/uploads"])
+def test_run_ingest_makes_no_second_source_over_uploaded_files(tmp_path, monkeypatch, capsys, path):
+    monkeypatch.setenv("KNOTLORE_DATA_DIR", str(tmp_path / "data"))
+    db = str(tmp_path / "db.sqlite3")
+    UploadStore(connect(db), tmp_path / "data").create_source("one")
+    args = cli.parse_args(
+        ["ingest", "--source", "docx", "--path", str(tmp_path / path), "--config",
+         str(BACKEND_ROOT / "tests" / "fixtures" / "br_requirements.yml"), "--sink", "neo4j", "--db", db]
+    )
+    sink = RecordingSink()
+
+    assert cli.run_ingest(args, sinks={"neo4j": lambda: sink}) == 1
+    assert "uploaded files" in capsys.readouterr().err
+    assert InstanceStore(connect(db)).list_instances() == []
+    assert sink.writes == []

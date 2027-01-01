@@ -350,8 +350,9 @@ def test_a_file_that_is_not_word_says_so_without_its_path(store, tmp_path):
     assert document.error == (
         "This file couldn't be opened as a Word document. It may be damaged, or not a .docx file."
     )
-    # The run keeps what the library said.
-    assert "Package not found" in (result.doc_statuses[0].error or "")
+    # The run keeps what the library said, and which file.
+    assert "not a zip file" in (result.doc_statuses[0].error or "")
+    assert "broken.docx" in (result.doc_statuses[0].error or "")
 
 
 def test_another_failure_names_the_document_not_the_path_on_the_server(store):
