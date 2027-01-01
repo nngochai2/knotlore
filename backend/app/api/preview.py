@@ -428,6 +428,7 @@ def create_preview_router(
     docker: DockerRuntime | None = None,
     hide: Callable[[str], str] = str,
     kept: KeptReadings[Parsed] | None = None,
+    used: Callable[[str], None] = lambda path: None,
 ) -> APIRouter:
     """`sources`/`config_from_dict` default to the real registries but are
     injectable, the same seam `create_jobs_router`'s `JobRunner` leaves at
@@ -478,6 +479,7 @@ def create_preview_router(
                 f"{detail.source_type!r} configs preview against the sample project only; "
                 "a source_path preview needs a folder source",
             )
+        used(source_path)
         listed: list[SourceDoc] | None = None
         if isinstance(adapter, DocxSourceAdapter) and kept is not None:
             adapter.kept = kept.session()

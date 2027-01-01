@@ -417,4 +417,6 @@ class DocxSourceAdapter:
             document_warning=" ".join(remarks) or None,
             unread_tables=unread_tables,
             unread_ids=unread_ids,
+            # Rules without layouts look for little, so silence says nothing.
+            unread=True if unread_remarks else (False if self.rule_file.layouts else None),
         )

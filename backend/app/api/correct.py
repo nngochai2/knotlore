@@ -217,6 +217,7 @@ def create_correct_router(
     docker: DockerRuntime | None = None,
     hide: Callable[[str], str] = str,
     kept: KeptReadings[Parsed] | None = None,
+    used: Callable[[str], None] = lambda path: None,
 ) -> APIRouter:
     """`kept` is what the previews keep too: parsing is most of the time a
     change takes to show, and picks come one after another."""
@@ -238,6 +239,7 @@ def create_correct_router(
     def documents_of(
         source_path: str, data: dict[str, Any]
     ) -> tuple[DocxSourceAdapter, dict[str, SourceDoc], list[str]]:
+        used(source_path)
         adapter = DocxSourceAdapter(CONFIG_FROM_DICT["docx"](data))
         if kept is not None:
             adapter.kept = kept.session()

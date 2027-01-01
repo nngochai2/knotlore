@@ -141,6 +141,11 @@ class UploadService:
         """For a server that is starting."""
         try:
             await asyncio.to_thread(self.store.recover)
+            # One the server stopped in the middle of removing.
+            for instance_id in self.store.deleted_ids():
+                if self.runner.instances.exists(instance_id):
+                    self.runner.instances.delete_instance(instance_id)
+            await self.remove_unrun()
             await asyncio.to_thread(self.store.purge)
         except Exception:
             logger.exception("couldn't tidy the uploaded files")
@@ -161,9 +166,33 @@ class UploadService:
         while True:
             await asyncio.sleep(self.timing.purge_every)
             try:
+                await self.remove_unrun()
                 await asyncio.to_thread(self.store.purge)
             except Exception:
                 logger.exception("couldn't delete expired uploaded files")
+
+    async def remove_unrun(self) -> None:
+        """Removes the sources Add source made and nobody ran or touched for
+        long enough (#213), setting their files aside like any deleted ones.
+
+        On the event loop, and with no `await` between looking again and
+        removing: a request that starts a run, or begins an upload, is then
+        either before the look or after the source is gone."""
+        for instance_id in self.store.left_unrun():
+            with self.store.unless_changing() as held:
+                # Files moving now: look again another time.
+                if not held or self.arriving[instance_id] or self.runner.is_busy(instance_id):
+                    continue
+                instance = self.runner.instances.get_instance(instance_id)
+                if instance is None or instance_id not in self.store.left_unrun():
+                    continue
+                try:
+                    self.store.delete_source(instance_id, instance.name, address="server", why="unrun")
+                except OSError:
+                    logger.exception("couldn't remove an unrun source")
+                    continue
+                self.runner.instances.delete_instance(instance_id)
+                logger.info("removed the unrun source %r, keeping its files", instance.name)
 
     def stop(self) -> None:
         for task in [*self._following.values(), *([self._purging] if self._purging else [])]:

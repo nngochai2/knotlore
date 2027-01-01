@@ -8,6 +8,7 @@ const doc = {
   error: null,
   warning: null,
   label: null,
+  unread: null,
 };
 
 describe("docLabel", () => {

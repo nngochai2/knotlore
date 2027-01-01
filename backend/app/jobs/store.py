@@ -73,7 +73,11 @@ CREATE TABLE IF NOT EXISTS instances (
 CREATE TABLE IF NOT EXISTS upload_sources (
     instance_id TEXT PRIMARY KEY,
     changes INTEGER NOT NULL DEFAULT 0,
-    changes_read INTEGER NOT NULL DEFAULT 0
+    changes_read INTEGER NOT NULL DEFAULT 0,
+    -- Made by Add source and never run, so removed once left alone (#213).
+    remove_if_unrun INTEGER NOT NULL DEFAULT 0,
+    -- When something was last done with it.
+    active_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS upload_files (
@@ -102,7 +106,9 @@ CREATE TABLE IF NOT EXISTS upload_deleted (
     instance_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     size INTEGER NOT NULL,
-    deleted_at TEXT NOT NULL
+    deleted_at TEXT NOT NULL,
+    -- 'unrun' for one removed because it was never run.
+    why TEXT
 );
 
 CREATE TABLE IF NOT EXISTS upload_log (
@@ -181,7 +187,34 @@ def connect(db_path: str) -> sqlite3.Connection:
     _add_job_error_codes(conn)
     _add_config_fingerprints(conn)
     _add_document_states(conn)
+    for table, column, declared in (
+        ("doc_states", "unread", "INTEGER"),
+        ("upload_sources", "remove_if_unrun", "INTEGER NOT NULL DEFAULT 0"),
+        ("upload_sources", "active_at", "TEXT"),
+        ("upload_deleted", "why", "TEXT"),
+    ):
+        _add_column(conn, table, column, declared)
     return conn
+
+
+def _add_column(conn: sqlite3.Connection, table: str, column: str, declared: str) -> None:
+    """Upgrades a database from before the column. Earlier rows have the
+    default."""
+
+    def has_column() -> bool:
+        return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
+
+    if has_column():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # `cli.py` may have upgraded it while this waited for the database.
+        if not has_column():
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declared}")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 # The latest state of each document an Instance has read or failed to read
@@ -266,6 +299,13 @@ def _record_read(
         "ON CONFLICT (instance_id, doc_id) DO UPDATE SET label = COALESCE(excluded.label, label), "
         "warning = excluded.warning, error = NULL, link_warning = NULL",
         (instance_id, doc_id, label, warning),
+    )
+
+
+def _record_unread(conn: sqlite3.Connection, instance_id: str, doc_id: str, unread: bool | None) -> None:
+    """With `_record_read`, which also fills a table that has no such column yet."""
+    conn.execute(
+        "UPDATE doc_states SET unread = ? WHERE instance_id = ? AND doc_id = ?", (unread, instance_id, doc_id)
     )
 
 
@@ -412,6 +452,9 @@ class DocumentRecord:
     last_read_at: str | None
     warning: str | None
     error: str | None
+    # Something in it that looks like it should have been read wasn't (#213).
+    # None where that can't be told.
+    unread: bool | None = None
 
     @property
     def state(self) -> DocumentState:
@@ -458,6 +501,7 @@ class HashStore:
         awaiting_links: bool = False,
         config_fingerprint: str | None = None,
         warning: str | None = None,
+        unread: bool | None = None,
     ) -> None:
         """`prompt_version`/`model` are the LLM re-extraction trigger fields
         (ADR-0020) — optional and `None` for sources/docs with no prose-
@@ -467,7 +511,8 @@ class HashStore:
         `awaiting_links` records that links into this document are still to be
         added from unchanged ones, until `mark_linked`.
 
-        `warning` is what this reading said about the document."""
+        `warning` is what this reading said about the document, and `unread`
+        whether it left something unread."""
         if awaiting_links:
             content_hash = _AWAITING_LINKS + content_hash
         with _LOCK, self._conn:
@@ -495,6 +540,7 @@ class HashStore:
                 ),
             )
             _record_read(self._conn, instance_id, doc_id, label, warning)
+            _record_unread(self._conn, instance_id, doc_id, unread)
 
     def record_failure(self, instance_id: str, doc_id: str, label: str | None, error: str) -> None:
         with _LOCK, self._conn:
@@ -522,7 +568,7 @@ class HashStore:
                 "UNION SELECT doc_id FROM doc_states WHERE instance_id = :i) "
                 "SELECT ids.doc_id, COALESCE(s.label, h.label), "
                 "CASE WHEN h.content_hash != :claimed THEN h.updated_at END, "
-                "s.warning, s.link_warning, s.error "
+                "s.warning, s.link_warning, s.error, s.unread "
                 "FROM ids "
                 "LEFT JOIN doc_hashes h ON h.instance_id = :i AND h.doc_id = ids.doc_id "
                 "LEFT JOIN doc_states s ON s.instance_id = :i AND s.doc_id = ids.doc_id",
@@ -535,8 +581,9 @@ class HashStore:
                 last_read_at=last_read_at,
                 warning=" ".join(filter(None, (warning, link_warning))) or None,
                 error=error,
+                unread=None if unread is None else bool(unread),
             )
-            for doc_id, label, last_read_at, warning, link_warning, error in rows
+            for doc_id, label, last_read_at, warning, link_warning, error, unread in rows
         ]
 
     def doc_ids_awaiting_links(self, instance_id: str) -> set[str]:
@@ -1378,8 +1425,11 @@ class JobStore:
         (rather than looked up from the instance here) so `JobRunner`/tests
         that only care about run mechanics don't need an `InstanceStore`
         round trip; the Jobs API resolves them from the instance before
-        calling this."""
+        calling this.
+
+        A source that has a job is never removed as unrun (#213)."""
         with _LOCK, self._conn:
+            self._conn.execute("UPDATE upload_sources SET remove_if_unrun = 0 WHERE instance_id = ?", (instance_id,))
             self._conn.execute(
                 "INSERT INTO jobs "
                 "(id, instance_id, source_type, source_path, sinks, config_id, status, progress, "

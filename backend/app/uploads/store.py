@@ -30,7 +30,8 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -64,6 +65,8 @@ class UploadLimits:
     max_xml: int = 50 * MB
     max_in_flight: int = 8
     keep_days: int = 30
+    # How long a source Add source made and nobody ran is left alone (#213).
+    unrun_days: int = 30
     log_days: int = 90
 
 
@@ -256,7 +259,10 @@ class UploadStore:
 
     def _changed(self, instance_id: str) -> None:
         """In the caller's transaction."""
-        self._conn.execute("UPDATE upload_sources SET changes = changes + 1 WHERE instance_id = ?", (instance_id,))
+        self._conn.execute(
+            "UPDATE upload_sources SET changes = changes + 1, active_at = ? WHERE instance_id = ?",
+            (self.now().isoformat(), instance_id),
+        )
 
     def changes(self, instance_id: str) -> tuple[int, int]:
         """(changes so far, how many of them a run has read)."""
@@ -285,11 +291,78 @@ class UploadStore:
             for held in map(resolved, (self.root, self.staging, self.removed_root))
         )
 
-    def create_source(self, instance_id: str) -> Path:
+    def create_source(self, instance_id: str, *, remove_if_unrun: bool = False) -> Path:
         folder = self.folder(instance_id)
         folder.mkdir(parents=True, exist_ok=True)
-        self._write("INSERT INTO upload_sources (instance_id) VALUES (?)", (instance_id,))
+        self._write(
+            "INSERT INTO upload_sources (instance_id, remove_if_unrun, active_at) VALUES (?, ?, ?)",
+            (instance_id, remove_if_unrun, self.now().isoformat()),
+        )
         return folder
+
+    # --- sources nobody ran (#213) -----------------------------------------
+
+    def touch(self, instance_id: str) -> None:
+        """Something was done with the source, so its time starts again."""
+        self._write(
+            "UPDATE upload_sources SET active_at = ? WHERE instance_id = ?", (self.now().isoformat(), instance_id)
+        )
+
+    def touch_path(self, path: str) -> None:
+        """For a request that names a folder, not a source: rules being
+        suggested or tried on its files."""
+        given = Path(path)
+        if given.parent == self.root:
+            self.touch(given.name)
+
+    def keep_source(self, instance_id: str) -> None:
+        """A run without a job, such as `cli.py`'s, is a run too."""
+        self._write("UPDATE upload_sources SET remove_if_unrun = 0 WHERE instance_id = ?", (instance_id,))
+
+    def removes_at(self, instance_id: str) -> str | None:
+        """When the source goes if nothing more happens to it, if it will."""
+        rows = self._rows(
+            "SELECT active_at FROM upload_sources WHERE instance_id = ? AND remove_if_unrun = 1", (instance_id,)
+        )
+        if not rows or rows[0][0] is None:
+            return None
+        return (datetime.fromisoformat(rows[0][0]) + timedelta(days=self.limits.unrun_days)).isoformat()
+
+    def left_unrun(self) -> list[str]:
+        cutoff = (self.now() - timedelta(days=self.limits.unrun_days)).isoformat()
+        return [
+            row[0]
+            for row in self._rows(
+                "SELECT instance_id FROM upload_sources u WHERE remove_if_unrun = 1 AND active_at <= ? "
+                "AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.instance_id = u.instance_id) "
+                "AND NOT EXISTS (SELECT 1 FROM doc_hashes h WHERE h.instance_id = u.instance_id)",
+                (cutoff,),
+            )
+        ]
+
+    @contextmanager
+    def unless_changing(self) -> Iterator[bool]:
+        """The lock over the files, if nothing holds it: yields whether it does."""
+        held = self._lock.acquire(blocking=False)
+        try:
+            yield held
+        finally:
+            if held:
+                self._lock.release()
+
+    def gone(self, instance_id: str) -> str | None:
+        """What became of a source that had uploaded files, while they are kept."""
+        rows = self._rows("SELECT deleted_at, why FROM upload_deleted WHERE instance_id = ?", (instance_id,))
+        if not rows:
+            return None
+        deleted_at, why = rows[0]
+        what = (
+            f"was removed because it wasn't run within {self.limits.unrun_days} days of its last change"
+            if why == "unrun"
+            else "was deleted"
+        )
+        until = (datetime.fromisoformat(deleted_at) + timedelta(days=self.limits.keep_days)).date()
+        return f"This source {what}. Whoever runs the server can recover its files until {until.isoformat()}."
 
     def forget_source(self, instance_id: str) -> None:
         """A source that couldn't be created after all."""
@@ -383,7 +456,9 @@ class UploadStore:
             )
         return file
 
-    def delete_source(self, instance_id: str, source_name: str, *, address: str) -> None:
+    def delete_source(
+        self, instance_id: str, source_name: str, *, address: str, why: Literal["unrun"] | None = None
+    ) -> None:
         """Sets the source's folder aside, names and all, for whoever runs the
         server. The caller deletes the Instance."""
         with self._lock:
@@ -391,8 +466,9 @@ class UploadStore:
             size = sum(f.size for f in self.live(instance_id))
             with CONNECTION_LOCK, self._conn:
                 self._conn.execute(
-                    "INSERT OR REPLACE INTO upload_deleted (instance_id, name, size, deleted_at) VALUES (?, ?, ?, ?)",
-                    (instance_id, source_name, size, self.now().isoformat()),
+                    "INSERT OR REPLACE INTO upload_deleted (instance_id, name, size, deleted_at, why) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (instance_id, source_name, size, self.now().isoformat(), why),
                 )
                 self._log("deleted source", instance_id, source_name, address)
             try:
@@ -413,7 +489,7 @@ class UploadStore:
 
     def _require_source(self, instance_id: str) -> None:
         if not self.is_upload_source(instance_id):
-            raise UploadRefused("This source takes no uploaded files.", status=404)
+            raise UploadRefused(self.gone(instance_id) or "This source takes no uploaded files.", status=404)
 
     # --- one change, safe to repeat ----------------------------------------
 
@@ -531,6 +607,9 @@ class UploadStore:
         return not target.is_file() or _md5(target) != plan["row"][2]
 
     # --- startup and time ---------------------------------------------------
+
+    def deleted_ids(self) -> list[str]:
+        return [row[0] for row in self._rows("SELECT instance_id FROM upload_deleted")]
 
     def recover(self) -> None:
         """For a server that is starting: finishes what was begun and drops

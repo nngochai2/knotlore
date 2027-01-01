@@ -54,6 +54,8 @@ class CreateInstanceRequest(BaseModel):
     sinks: list[str]
     # Its files are uploaded from the browser (#212). Word documents only.
     uploads: bool | None = None
+    # Add source's: an upload source removed if it is never run (#213).
+    remove_if_unrun: bool | None = None
 
 
 class CreateInstanceResponse(ResponseModel):
@@ -100,6 +102,9 @@ class DocumentOut(ResponseModel):
     error: str | None
     # When its content was last extracted, not when a run last saw it.
     last_read_at: str | None
+    # The last reading left something unread that looks like it should have
+    # been read (#213). Null where that isn't known, which is not "no".
+    unread: bool | None = None
     # Of an upload source: what remove takes.
     file_id: str | None = None
 
@@ -108,6 +113,7 @@ class DocumentCountsOut(ResponseModel):
     all: int
     warning: int
     failed: int
+    unread: int
 
 
 class DocumentListResponse(ResponseModel):
@@ -140,6 +146,7 @@ def _document_out(d: DocumentRecord) -> DocumentOut:
         warning=d.warning,
         error=d.error,
         last_read_at=d.last_read_at,
+        unread=d.unread,
     )
 
 
@@ -184,6 +191,10 @@ def create_instances_router(
         if store.overlaps(source_path):
             raise HTTPException(422, "That folder holds uploaded files, which belong to their own source.")
 
+    def not_found(instance_id: str) -> HTTPException:
+        gone = None if runner.uploads is None else runner.uploads.gone(instance_id)
+        return HTTPException(404, gone or "Source not found")
+
     def documents_of(instance_id: str) -> list[DocumentOut]:
         records = runner.hashes.documents(instance_id)
         store = uploading(instance_id)
@@ -214,6 +225,9 @@ def create_instances_router(
                 record is None or runner.hashes.get_hash(instance_id, record.doc_id) != file.md5
             ):
                 document.state = "waiting"
+            if document.state in ("failed", "waiting"):
+                # What the last reading missed was in another file, or unread.
+                document.unread = None
             listed.append(document)
         return listed
     router = APIRouter(prefix="/instances", tags=["instances"])
@@ -223,6 +237,8 @@ def create_instances_router(
         payload: CreateInstanceRequest, x_knotlore_request: str | None = Header(default=None)
     ) -> CreateInstanceResponse:
         validate_source_and_sinks(runner.sources, runner.sinks, payload.source_type, payload.sinks)
+        if payload.remove_if_unrun and not payload.uploads:
+            raise HTTPException(422, "Only an upload source can be removed if unrun")
         instance_id = uuid.uuid4().hex
         source_path = payload.source_path
         name = (payload.name or "").strip()
@@ -232,7 +248,9 @@ def create_instances_router(
                 raise HTTPException(422, "Only Word documents can be uploaded")
             if source_path is not None:
                 raise HTTPException(422, "An upload source has no source_path to give")
-            source_path = str(runner.uploads.create_source(instance_id))
+            source_path = str(
+                runner.uploads.create_source(instance_id, remove_if_unrun=bool(payload.remove_if_unrun))
+            )
             name = name or "Uploaded documents"
         elif source_path is None:
             raise HTTPException(422, "Give a source_path")
@@ -265,32 +283,38 @@ def create_instances_router(
     async def get_instance(instance_id: str) -> InstanceOut:
         row = instances.get_instance(instance_id)
         if row is None:
-            raise HTTPException(404, "Source not found")
+            raise not_found(instance_id)
         return out(row)
 
     @router.get("/{instance_id}/documents", response_model=DocumentListResponse)
     def list_documents(
         instance_id: str,
         q: str = "",
-        state: Literal["all", "problems"] = "all",
+        state: Literal["all", "problems", "unread"] = "all",
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> DocumentListResponse:
         if not instances.exists(instance_id):
-            raise HTTPException(404, "Source not found")
+            raise not_found(instance_id)
         documents = documents_of(instance_id)
         states = Counter(d.state for d in documents)
         wanted = _searchable(q.strip())
         matches = [
             d
             for d in documents
-            if wanted in _searchable(d.label or d.doc_id) and (state == "all" or d.state != "read")
+            if wanted in _searchable(d.label or d.doc_id)
+            and (state == "all" or (d.unread is True if state == "unread" else d.state != "read"))
         ]
         matches.sort(key=lambda d: (d.label is None, _searchable(d.label or d.doc_id), d.doc_id))
         return DocumentListResponse(
             documents=matches[offset : offset + limit],
             total=len(matches),
-            counts=DocumentCountsOut(all=len(documents), warning=states["warning"], failed=states["failed"]),
+            counts=DocumentCountsOut(
+                all=len(documents),
+                warning=states["warning"],
+                failed=states["failed"],
+                unread=sum(d.unread is True for d in documents),
+            ),
         )
 
     @router.patch("/{instance_id}", response_model=InstanceOut)
@@ -328,7 +352,7 @@ def create_instances_router(
     ) -> None:
         row = instances.get_instance(instance_id)
         if row is None:
-            raise HTTPException(404, "Source not found")
+            raise not_found(instance_id)
         store = uploading(instance_id)
         if store is not None:
             require_app_header(x_knotlore_request)

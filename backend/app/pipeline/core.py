@@ -261,13 +261,16 @@ class Pipeline:
                         label=label,
                         config_fingerprint=fingerprint,
                         warning=warning,
+                        unread=extraction.unread,
                         # New to this Instance, or still waiting from an
                         # earlier run.
                         awaiting_links=relinks
                         and (doc.doc_id not in previously_seen or doc.doc_id in awaiting),
                     )
 
-                result.doc_statuses.append(DocStatus(doc.doc_id, "updated", warning=warning, label=label))
+                result.doc_statuses.append(
+                    DocStatus(doc.doc_id, "updated", warning=warning, label=label, unread=extraction.unread)
+                )
             except Exception as exc:
                 # The run's details keep what was actually raised.
                 technical = str(exc.__cause__) if isinstance(exc, UnreadableDocumentError) else str(exc)

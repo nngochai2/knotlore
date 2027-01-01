@@ -91,8 +91,12 @@ class SuggestOut(ResponseModel):
 
 
 def create_suggest_router(
-    limits: Limits = Limits(), docker: DockerRuntime | None = None, hide: Callable[[str], str] = str
+    limits: Limits = Limits(),
+    docker: DockerRuntime | None = None,
+    hide: Callable[[str], str] = str,
+    used: Callable[[str], None] = lambda path: None,
 ) -> APIRouter:
+    """`used` hears of each folder asked about (#213)."""
     router = APIRouter(prefix="/configs", tags=["configs"])
 
     def folder_error(code: str, message: str) -> HTTPException:
@@ -127,6 +131,7 @@ def create_suggest_router(
             )
         if not payload.source_path.strip():
             raise HTTPException(422, "source_path can't be blank")
+        used(payload.source_path)
         # In a worker thread: reading a large folder takes a while.
         return await asyncio.to_thread(suggest, payload)
 

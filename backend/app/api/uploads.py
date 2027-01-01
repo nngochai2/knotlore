@@ -94,6 +94,9 @@ class UploadStateOut(ResponseModel):
     # The files in the source, so the page can ask about a clash before sending.
     names: list[str]
     log: list[UploadLogOut]
+    # When the source is removed if it isn't run and nothing more is done with
+    # it (#213). Null for one that stays.
+    removes_at: str | None
 
 
 def create_uploads_router(service: UploadService) -> APIRouter:
@@ -104,7 +107,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
     def source(instance_id: str) -> InstanceRow:
         instance = runner.instances.get_instance(instance_id)
         if instance is None:
-            raise HTTPException(404, "Source not found")
+            raise HTTPException(404, store.gone(instance_id) or "Source not found")
         if not store.is_upload_source(instance_id):
             raise HTTPException(422, "This source reads a folder on the server; its files aren't changed here.")
         return instance
@@ -127,6 +130,7 @@ def create_uploads_router(service: UploadService) -> APIRouter:
             unread=service.due(instance_id),
             names=[f.name for f in store.present(instance_id)],
             log=[UploadLogOut(time=e.time, action=e.action, name=e.name) for e in store.log(instance_id)],
+            removes_at=store.removes_at(instance_id),
         )
 
     async def receive(request: Request, name: str, path: Path) -> None:

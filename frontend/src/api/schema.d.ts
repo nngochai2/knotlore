@@ -868,6 +868,8 @@ export interface components {
         CreateInstanceRequest: {
             /** Name */
             name?: string | null;
+            /** Remove If Unrun */
+            remove_if_unrun?: boolean | null;
             /** Sinks */
             sinks: string[];
             /** Source Path */
@@ -968,6 +970,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "skipped" | "updated" | "failed" | "removed";
+            /** Unread */
+            unread: boolean | null;
             /** Warning */
             warning: string | null;
         };
@@ -988,6 +992,8 @@ export interface components {
             all: number;
             /** Failed */
             failed: number;
+            /** Unread */
+            unread: number;
             /** Warning */
             warning: number;
         };
@@ -1029,6 +1035,8 @@ export interface components {
             last_read_at: string | null;
             /** State */
             state: ("read" | "warning" | "failed") | "waiting";
+            /** Unread */
+            unread: boolean | null;
             /** Warning */
             warning: string | null;
         };
@@ -1853,6 +1861,8 @@ export interface components {
             log: components["schemas"]["UploadLogOut"][];
             /** Names */
             names: string[];
+            /** Removes At */
+            removes_at: string | null;
             /**
              * Rules
              * @enum {string}
@@ -2788,7 +2798,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                state?: "all" | "problems";
+                state?: "all" | "problems" | "unread";
                 limit?: number;
                 offset?: number;
             };
