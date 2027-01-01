@@ -79,21 +79,25 @@ export async function guardRemoval(
   known: { saved: number | null; now: number | null },
   count: { saved: () => Promise<number>; now: () => Promise<number> },
   ask: (question: { title: string; description: string }) => Promise<boolean>,
+  counting: (on: boolean) => void = () => {},
 ): Promise<boolean> {
   if (known.saved !== null && known.now !== null) return true;
   let saved: number;
   let now: number;
+  counting(true);
   try {
     // Counting the edit reads the folder as it is now, so the saved rules are
     // counted again too: documents added since would hide a drop.
     saved = await count.saved();
     now = known.now ?? (await count.now());
   } catch {
+    counting(false);
     return ask({
       title: "Save without counting?",
       description: `The folder couldn't be previewed, so what this edit removes isn't known. ${NEXT_RUN}`,
     });
   }
+  counting(false);
   if (now >= saved) return true;
   return ask({ title: "Fewer requirements are read", description: saveWarning(saved, now, null).text });
 }

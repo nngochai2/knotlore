@@ -13,13 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import re
-import threading
 from collections.abc import Sequence
-from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
-from docx import Document as DocxDocument
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -28,9 +24,10 @@ from app.api._schema_errors import from_validation_error
 from app.api.preview import discover_folder
 from app.configs.store import ConfigSchemaValidationError, check_new
 from app.pipeline.excerpts import clip
-from app.pipeline.registry import CONFIG_FROM_DICT, SOURCES
+from app.pipeline.registry import CONFIG_FROM_DICT
 from app.pipeline.rules.engine import Line
-from app.pipeline.sources.docx import body_blocks
+from app.pipeline.sources.docx import DocxSourceAdapter, Parsed
+from app.pipeline.sources.kept import KeptReadings
 from app.pipeline.suggest.correct import (
     Changes,
     Document,
@@ -48,12 +45,12 @@ from app.pipeline.suggest.correct import (
     id_pattern_from,
     marked,
 )
+from app.pipeline.types import SourceDoc
 from app.runtime import DockerRuntime
 
 # Rows of a table sent for picking: its first few, and those around the one asked about.
 _TOP_ROWS, _AROUND, _ROWS = 3, 4, 12
 _EXAMPLES = 5
-_CACHED = 1000
 
 
 class CellOut(ResponseModel):
@@ -216,28 +213,19 @@ def _changes_out(found: Changes) -> ChangesOut:
     )
 
 
-def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
+def create_correct_router(
+    docker: DockerRuntime | None = None, kept: KeptReadings[Parsed] | None = None
+) -> APIRouter:
+    """`kept` is what the previews keep too: parsing is most of the time a
+    change takes to show, and picks come one after another."""
     router = APIRouter(prefix="/configs", tags=["configs"])
-    # Parsed documents by file, size and time written: parsing is most of the
-    # time a change takes to show, and picks come one after another.
-    cache: dict[tuple[str, int, int], Document] = {}
-    lock = threading.Lock()
 
-    def load(name: str, path: str) -> Document | None:
-        stat = Path(path).stat()
-        key = (str(path), stat.st_size, stat.st_mtime_ns)
-        found = cache.get(key)
-        if found is None:
-            try:
-                blocks = body_blocks(DocxDocument(path))
-            except Exception:  # noqa: BLE001 - a run reports a broken file; here it has nothing to say
-                return None
-            found = Document(name, tuple(blocks))
-            with lock:
-                if len(cache) >= _CACHED:
-                    cache.pop(next(iter(cache)))
-                cache[key] = found
-        return replace(found, name=name)
+    def load(adapter: DocxSourceAdapter, name: str, doc: SourceDoc) -> Document | None:
+        try:
+            parsed = adapter.parsed(doc)[1]
+        except Exception:  # noqa: BLE001 - a run reports a broken file; here it has nothing to say
+            return None
+        return Document(name, tuple(parsed.blocks()), parsed.memo)
 
     def validated(data: dict[str, Any]) -> None:
         try:
@@ -245,15 +233,19 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         except ConfigSchemaValidationError as exc:
             raise from_validation_error(exc) from exc
 
-    def documents_of(source_path: str, data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
-        adapter = SOURCES["docx"][0](CONFIG_FROM_DICT["docx"](data))
+    def documents_of(
+        source_path: str, data: dict[str, Any]
+    ) -> tuple[DocxSourceAdapter, dict[str, SourceDoc], list[str]]:
+        adapter = DocxSourceAdapter(CONFIG_FROM_DICT["docx"](data))
+        if kept is not None:
+            adapter.kept = kept.session()
         by_name, names = discover_folder(adapter, source_path, docker)
-        return {name: by_name[name].path for name in names}, names
+        return adapter, by_name, names
 
-    def one(paths: dict[str, str], name: str) -> Document:
-        if name not in paths:
+    def one(adapter: DocxSourceAdapter, by_name: dict[str, SourceDoc], name: str) -> Document:
+        if name not in by_name:
             raise HTTPException(404, f"Document {name!r} not found")
-        found = load(name, paths[name])
+        found = load(adapter, name, by_name[name])
         if found is None:
             raise _refused(f"'{name}' couldn't be read as a Word document.")
         return found
@@ -272,8 +264,8 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         raise _refused(f"{req_id} isn't read from a table in '{document.name}'.")
 
     def show(payload: TableRequest) -> TableOut:
-        paths, names = documents_of(payload.source_path, payload.data)
-        document = one(paths, payload.document)
+        adapter, by_name, names = documents_of(payload.source_path, payload.data)
+        document = one(adapter, by_name, payload.document)
         if payload.table is None and payload.req_id is None:
             raise HTTPException(422, "Give a table or a req_id")
         number = payload.table or number_with(document, payload.data, payload.req_id or "")
@@ -313,10 +305,10 @@ def create_correct_router(docker: DockerRuntime | None = None) -> APIRouter:
         )
 
     def change(payload: CorrectRequest) -> CorrectionOut:
-        paths, names = documents_of(payload.source_path, payload.data)
-        picked = one(paths, payload.document)
+        adapter, by_name, names = documents_of(payload.source_path, payload.data)
+        picked = one(adapter, by_name, payload.document)
         _, rows = table_of(picked, payload.table)
-        documents = [d for d in (load(name, paths[name]) for name in names) if d is not None]
+        documents = [d for d in (load(adapter, name, by_name[name]) for name in names) if d is not None]
         for cell in (payload.id_cell, payload.text_cell):
             if cell is not None and not 0 <= cell.row < len(rows):
                 raise _refused("That table has no such row.")

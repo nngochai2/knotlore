@@ -73,6 +73,17 @@ describe("edited rules without a count", () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
+  it("says when Save is counting, and stops before it asks or writes", async () => {
+    const seen: string[] = [];
+    const ask = async () => (seen.push("asked"), false);
+    const counting = (on: boolean) => seen.push(on ? "counting" : "counted");
+    await guardRemoval({ saved: null, now: null }, count(24, 14), ask, counting);
+    expect(seen).toEqual(["counting", "counted", "asked"]);
+    seen.length = 0;
+    await guardRemoval({ saved: 24, now: 24 }, count(0, 0), ask, counting);
+    expect(seen).toEqual([]);
+  });
+
   it("asks when they can't be counted", async () => {
     const ask = vi.fn(async () => true);
     const broken = { saved: async () => 24, now: () => Promise.reject(new Error("gone")) };

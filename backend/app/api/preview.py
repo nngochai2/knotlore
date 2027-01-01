@@ -78,7 +78,9 @@ from app.pipeline.sources.azure_devops.adapter import (
     fixture_source_path,
 )
 from app.pipeline.sources.base import SourceNotFoundError, SourceUnavailableError
+from app.pipeline.sources.docx import DocxSourceAdapter, Parsed
 from app.pipeline.sources.files import NOTHING_REMOVED
+from app.pipeline.sources.kept import KeptReadings
 from app.pipeline.sources.obsidian import default_include_subfolder
 from app.pipeline.types import ExtractionResult, SourceDoc
 from app.runtime import DockerRuntime
@@ -325,11 +327,13 @@ def _run_dryrun_for_doc(
     counts: Counter[str] | None = None,
     to_check: list[DocumentToCheckOut] | None = None,
     every: dict[str, ExtractionResult] | None = None,
+    listed: list[SourceDoc] | None = None,
 ) -> ExtractionResult:
     """Run `Pipeline.run` (no `store`, so a full extraction pass -- the same
     shape `cli.py` uses without `--db`) with a `DryRunSink` as the only
     sink, then pull out the doc the caller actually wants, along with any
-    document that doc's preview covers."""
+    document that doc's preview covers. `listed` is what `discover` already
+    found, if it was asked, so the folder isn't listed and hashed twice."""
     sink = DryRunSink()
     job_result = Pipeline().run(
         source=adapter,
@@ -337,6 +341,7 @@ def _run_dryrun_for_doc(
         sinks=[sink],
         config=config,
         progress=lambda doc_id, fraction: None,
+        discover_guard=None if listed is None else lambda discover: listed,
     )
     # The run covered every document in the source, so the names of nodes
     # the target only links to are here too.
@@ -418,12 +423,14 @@ def create_preview_router(
     sources: dict[str, tuple[type, Callable[[str], Any]]] = SOURCES,
     config_from_dict: dict[str, Callable[[dict[str, Any]], Any]] = CONFIG_FROM_DICT,
     docker: DockerRuntime | None = None,
+    kept: KeptReadings[Parsed] | None = None,
 ) -> APIRouter:
     """`sources`/`config_from_dict` default to the real registries but are
     injectable, the same seam `create_jobs_router`'s `JobRunner` leaves at
     its defaults, so tests can preview against a fake source without a
     real fixtures directory. `docker` adds the hints a run's folder errors
-    get in the Docker quickstart (#139)."""
+    get in the Docker quickstart (#139). A folder preview keeps what it read
+    from Word documents in `kept` for the next one (#222)."""
     router = APIRouter(prefix="/configs", tags=["configs"])
 
     def load_detail(config_id: str, unsaved: dict[str, Any] | None) -> ConfigDetail:
@@ -467,7 +474,12 @@ def create_preview_router(
                 f"{detail.source_type!r} configs preview against the sample project only; "
                 "a source_path preview needs a folder source",
             )
+        listed: list[SourceDoc] | None = None
+        if isinstance(adapter, DocxSourceAdapter) and kept is not None:
+            adapter.kept = kept.session()
         by_name, documents = discover_folder(adapter, source_path, docker)
+        if isinstance(adapter, DocxSourceAdapter):
+            listed = list(by_name.values())
         chosen = document if document is not None else documents[0]
         target = by_name.get(chosen)
         if target is None:
@@ -478,7 +490,7 @@ def create_preview_router(
         to_check: list[DocumentToCheckOut] = []
         every: dict[str, ExtractionResult] = {}
         result = _run_dryrun_for_doc(
-            adapter, source_path, config, target.doc_id, names, counts, to_check, every
+            adapter, source_path, config, target.doc_id, names, counts, to_check, every, listed
         )
         labels = {doc.doc_id: name for name, doc in by_name.items()}
         layouts = [layout.id for layout in getattr(config, "layouts", ())]
